@@ -46,9 +46,13 @@ dependencies {
     // (CCT logging) transport, which cannot coexist with the zero-telemetry rule.
     // Sticker extraction is manual-eraser-only until a real on-device model exists.
 
+    // On-device standalone zero-telemetry ML inference
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.19.0")
+
     // Testing
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.mockito:mockito-core:5.5.0")
+    androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:core-ktx:1.6.1")
     androidTestImplementation("androidx.room:room-testing:2.6.1")

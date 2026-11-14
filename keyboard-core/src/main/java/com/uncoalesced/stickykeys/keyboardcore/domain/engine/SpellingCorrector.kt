@@ -97,26 +97,23 @@ internal class SpellingCorrector(
         // readings that far apart in meaning are not a typo to fix silently.
         if (isArticleRunOn(normalized)) return null
 
-        // Search the base trie for candidates within [MAX_EDIT_COST]. The typed word
-        // itself competes as its own zero-cost candidate, so a correction only fires
-        // when a nearby word beats what the user actually typed under the
-        // cost-penalized score. This deliberately replaces an absolute
-        // is-in-dictionary veto, which let junk dictionary entries (e.g. a terminal
-        // "thw") suppress obvious corrections like "thw" to "the".
+        // Inviolable Lexicon Veto: If what was typed is already a valid dictionary word,
+        // or a known personal word, never rewrite it. A keyboard must never destroy real words.
+        if (frequencyOf(normalized) != null) return null
+        if (personalWords.any { it.first == normalized }) return null
+
+        // Search the base trie for candidates within [MAX_EDIT_COST].
         val base = candidatesFor(normalized) ?: return null
         val eligible = withPersonalWords(normalized, base, personalWords)
+        if (eligible.isEmpty()) return null
 
         // Whether a correction fires at all is settled first, and without context.
-        //
-        // This ordering is the whole safety argument. The typed word competes as its own
-        // zero-cost candidate, and "it won, so leave it alone" is what stops a correctly
-        // spelled word being rewritten. Fold context into that decision and a strong
-        // enough follower can outscore a word the user typed perfectly -- which is
-        // real-word correction, the one thing this engine has always refused to do.
         val plainBest =
             eligible.maxByOrNull { it.first.score / penaltyFor(it.second) } ?: return null
+
         // The typed word won: it is credible enough as-is, leave it alone.
         if (plainBest.first.word == normalized) return null
+
         // Correction must itself clear a minimum credibility bar.
         if (plainBest.first.score / penaltyFor(plainBest.second) <= MIN_CORRECTION_SCORE) {
             return null
@@ -130,6 +127,7 @@ internal class SpellingCorrector(
         // anything is far more likely a word the dictionary does not know than a typo of a
         // common one. Leaving it alone is also what lets it be learned.
         if (plainBest.second > normalized.length * MAX_COST_PER_LETTER) return null
+
         // Second, a dropped repeated letter is as ordinary a slip as a mispressed key, so
         // when that reading is real and competitive the word is ambiguous: "helo" is one key
         // from "help" and one tap short of "hello".
@@ -153,6 +151,7 @@ internal class SpellingCorrector(
                         penaltyFor(it.second)
                 }
                 ?: return null
+
         // Context defended the typed word against a correction that would otherwise have
         // fired. Fewer corrections is always the safe direction, so this is allowed to.
         if (best.first.word == normalized) return null
@@ -275,12 +274,15 @@ internal class SpellingCorrector(
     }
 
     /**
-     * Divisor applied to a candidate's frequency, so a further-away word has to be
-     * proportionally more common to win.
+     * How much an edit hurts a candidate's score.
      *
-     * Expressed in whole edits rather than raw cost units, which keeps this the same curve
-     * it was before edit costs became weighted -- one edit still halves a candidate's
-     * score. Only the *ordering within* a given number of edits changed.
+     * Divided rather than subtracted because frequencies span three orders of magnitude:
+     * subtracting a flat cost makes an edit free to a common word and fatal to an ordinary
+     * one, which is how "teh" became "the" while "definately" stayed untouched.
+     *
+     * The denominator is [COST_SUBSTITUTE] so the scale matches the constants: one ordinary
+     * substitution doubles the penalty, halving the score. An adjacent slip hurts less, a
+     * dropped letter in between, two distant errors more.
      */
     private fun penaltyFor(cost: Int): Float = 1f + cost.toFloat() / COST_SUBSTITUTE
 
@@ -310,28 +312,17 @@ internal class SpellingCorrector(
         if (normalized.length < 2 || normalized.contains('\'')) return null
         if (frequencyOf(normalized) != null) return null
 
-        var best: Pair<String, Int>? = null
-        for (i in 1 until normalized.length) {
-            val candidate =
-                normalized.substring(0, i) + '\'' + normalized.substring(i)
-            val freq = frequencyOf(candidate) ?: continue
-            if (freq > (best?.second ?: 0)) best = candidate to freq
-        }
-        return best?.first?.let { displayContraction(it) }
+        return apostropheVariantsOf(normalized)
+            .maxByOrNull { it.second }
+            ?.first
     }
 
     /**
-     * Every contraction reachable by putting one apostrophe into [normalized].
+     * Every contraction reachable by putting one apostrophe into [normalized] that exists in
+     * the base dictionary, paired with its corpus frequency.
      *
-     * The same insertion sweep [restoreApostrophe] does, without the gate that stops it
-     * when the typed word is itself a dictionary entry. That gate is right for
-     * autocorrect, which replaces, and wrong here, which offers: "ill", "were", "well",
-     * "cant", "wont", "shell" and "its" are all real words *and* the bare forms of
-     * common contractions, and the only safe way to reach the second reading is to put
-     * it in the strip and let the user decide.
-     *
-     * Returns word and frequency so the caller can rank it against everything else
-     * rather than pinning it to a made-up score.
+     * Public to [PredictionEngine] so the suggestion strip can offer these alongside prefix
+     * completions -- see `PredictionEngine.apostropheSuggestions`.
      */
     internal fun apostropheVariantsOf(normalized: String): List<Pair<String, Int>> {
         if (normalized.length < 2 || normalized.contains('\'')) return emptyList()
@@ -342,11 +333,10 @@ internal class SpellingCorrector(
     }
 
     /**
-     * Capitalizes the one English pronoun that is always capitalized.
+     * Capitalizes the standalone pronoun in an "i" contraction: "i'm" -> "I'm".
      *
-     * The dictionary is lowercase throughout, which is right for every other word --
-     * case is restored from what the user typed. It cannot be for "i'm", "i'll", "i've"
-     * and "i'd", where the correct form does not depend on what was typed and a
+     * The corpus stores everything lowercase so the base dictionary only holds "i'm", and
+     * while the user understands "don't" lowercase (they didn't hit shift either), a
      * faithfully lowercase "i'll" reads as the feature being broken. Applied to the
      * contraction alone, so nothing else in the dictionary changes shape.
      */
@@ -506,7 +496,7 @@ internal class SpellingCorrector(
     }
 
     /** Frequency of an exact dictionary word, or null when it is not a terminal node. */
-    private fun frequencyOf(word: String): Int? {
+    internal fun frequencyOf(word: String): Int? {
         val buf = dictionary() ?: return null
         return trieFrequencyOf(buf, word)
     }
