@@ -1,0 +1,7 @@
+FluxBoard v1.0.0
+
+- BloomType on-device touch and glide learning with rollback on backspace reverts.
+- Expanded offline vocabulary and local bigram predictions.
+- Sticker crop, eraser with undo, text overlay, video-to-GIF/WebP trim, and PNG delivery fallback.
+- Scrollable layout selector and safe deletion for custom themes and layouts.
+- Upgrading from v0.1.7.5-BETA: Back up via LAN Transfer first; this release uses a rotated signing key.
