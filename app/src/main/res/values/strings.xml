@@ -172,4 +172,10 @@
         <item quantity="one">%1$d sticker</item>
         <item quantity="other">%1$d stickers</item>
     </plurals>
+    <string name="text_auto_cutout_title">Sticker Cutout</string>
+    <string name="text_isolating_subject">Isolating subject on-device...</string>
+    <string name="text_white_border">White Border</string>
+    <string name="text_touch_up">Refine</string>
+    <string name="text_manual_crop">Manual Crop</string>
+    <string name="text_cutout_failed">Could not automatically detect subject.</string>
 </resources>

@@ -93,6 +93,7 @@ class MainActivity : ComponentActivity() {
                     ) {
                         AppNavGraph(
                             initialImageUri = sharedImageUri,
+                            onInitialImageHandled = { sharedImageUri = null },
                             initialRoute = initialRoute,
                             onInitialRouteHandled = { initialRoute = null },
                         )

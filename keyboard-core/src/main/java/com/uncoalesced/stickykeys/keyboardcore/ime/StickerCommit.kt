@@ -56,13 +56,19 @@ internal class StickerCommit(
         hapticsManager.performStickerSendHaptic()
         val delivery =
             try {
+                android.util.Log.d(
+                    "StickerCommit",
+                    "Attempting sticker commit for id=${sticker.id}",
+                )
                 deliver(service, sticker)
             } catch (e: Exception) {
                 // The file provider and the host app can both throw from here, and an exception
                 // on this path would take the keyboard down in the middle of the user's typing.
+                android.util.Log.e("StickerCommit", "Delivery threw exception", e)
                 e.printStackTrace()
                 StickerDelivery.Failed
             }
+        android.util.Log.d("StickerCommit", "Delivery result: $delivery")
         val message = delivery.messageRes ?: return
         hapticsManager.performKeyPressHaptic()
         Toast.makeText(service, message, Toast.LENGTH_SHORT).show()
@@ -73,7 +79,10 @@ internal class StickerCommit(
         sticker: Sticker,
     ): StickerDelivery {
         val file = fileManager.getStickerFile(sticker.id)
-        if (!file.exists()) return StickerDelivery.Failed
+        if (!file.exists()) {
+            android.util.Log.w("StickerCommit", "Sticker file does not exist: ${file.absolutePath}")
+            return StickerDelivery.Failed
+        }
 
         val uri =
             FileProvider.getUriForFile(
@@ -82,25 +91,58 @@ internal class StickerCommit(
                 file,
             )
 
-        val editorInfo = service.currentInputEditorInfo ?: return StickerDelivery.Failed
-        val inputConnection = service.currentInputConnection ?: return StickerDelivery.Failed
+        val editorInfo = service.currentInputEditorInfo
+        if (editorInfo == null) {
+            android.util.Log.w("StickerCommit", "editorInfo is null")
+            return StickerDelivery.Failed
+        }
+        val inputConnection = service.currentInputConnection
+        if (inputConnection == null) {
+            android.util.Log.w("StickerCommit", "inputConnection is null")
+            return StickerDelivery.Failed
+        }
 
-        // The type the *content* actually is, from the resolver -- which now answers, because
-        // the provider reads the file header. The value recorded in Room is used only as a
-        // fallback: a sticker imported before a conversion, or edited outside the app, can
-        // disagree with what is on disk, and the receiving app will believe the bytes.
-        val mimeType =
-            service.contentResolver.getType(uri) ?: sticker.mimeType
+        var deliveryUri = uri
+        var deliveryMimeType = service.contentResolver.getType(uri) ?: sticker.mimeType
+
+        val contentMimeTypes = EditorInfoCompat.getContentMimeTypes(editorInfo)
+        android.util.Log.d(
+            "StickerCommit",
+            "Target: ${editorInfo.packageName}, mimeType=$deliveryMimeType, " +
+                "declaredTypes=${contentMimeTypes.joinToString()}",
+        )
+
+        // If the receiving app does not declare support for WebP, but supports PNG (e.g. Instagram Stories,
+        // SMS, Signal, Reddit), dynamically transcode to PNG in cache so the sticker is delivered seamlessly.
+        if (!fieldAcceptsMimeType(deliveryMimeType, contentMimeTypes)) {
+            if (fieldAcceptsMimeType("image/png", contentMimeTypes)) {
+                val pngFile = transcodeToPng(service, file, sticker.id)
+                if (pngFile != null && pngFile.exists()) {
+                    deliveryUri =
+                        FileProvider.getUriForFile(
+                            service,
+                            stickerProviderAuthority(service.packageName),
+                            pngFile,
+                        )
+                    deliveryMimeType = "image/png"
+                    android.util.Log.i(
+                        "StickerCommit",
+                        "Dynamically transcoded sticker to PNG for ${editorInfo.packageName}",
+                    )
+                }
+            }
+        }
 
         // A field that does not take this content gets a message: a tap with no visible response
         // is indistinguishable from the keyboard being broken, which is how this reported as
         // "stickers do not work".
-        if (!fieldAcceptsMimeType(mimeType, EditorInfoCompat.getContentMimeTypes(editorInfo))) {
+        if (!fieldAcceptsMimeType(deliveryMimeType, contentMimeTypes)) {
+            android.util.Log.w("StickerCommit", "Field does not accept mimeType $deliveryMimeType")
             return StickerDelivery.NotAccepted
         }
 
-        val clip = ClipDescription("Sticker", arrayOf(mimeType))
-        val contentInfo = InputContentInfoCompat(uri, clip, null)
+        val clip = ClipDescription("Sticker", arrayOf(deliveryMimeType))
+        val contentInfo = InputContentInfoCompat(deliveryUri, clip, null)
 
         var flags = 0
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
@@ -108,7 +150,7 @@ internal class StickerCommit(
         } else {
             service.grantUriPermission(
                 editorInfo.packageName,
-                uri,
+                deliveryUri,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION,
             )
         }
@@ -122,7 +164,7 @@ internal class StickerCommit(
         runCatching {
             service.grantUriPermission(
                 editorInfo.packageName,
-                uri,
+                deliveryUri,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION,
             )
         }
@@ -137,8 +179,39 @@ internal class StickerCommit(
                 flags,
                 null,
             )
+        android.util.Log.i("StickerCommit", "InputConnectionCompat.commitContent result=$committed")
         return if (committed) StickerDelivery.Delivered else StickerDelivery.NotAccepted
     }
+
+    private fun transcodeToPng(
+        service: InputMethodService,
+        sourceFile: java.io.File,
+        stickerId: String,
+    ): java.io.File? =
+        try {
+            val cacheDir =
+                java.io.File(service.cacheDir, "sticker_transcode").apply {
+                    if (!exists()) mkdirs()
+                }
+            val targetFile = java.io.File(cacheDir, "transcode_$stickerId.png")
+            if (targetFile.exists() && targetFile.length() > 0) {
+                targetFile
+            } else {
+                val bitmap = android.graphics.BitmapFactory.decodeFile(sourceFile.absolutePath)
+                if (bitmap != null) {
+                    java.io.FileOutputStream(targetFile).use { out ->
+                        bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+                    }
+                    bitmap.recycle()
+                    targetFile
+                } else {
+                    null
+                }
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("StickerCommit", "Failed to transcode sticker to PNG", e)
+            null
+        }
 
     private companion object {
         /**

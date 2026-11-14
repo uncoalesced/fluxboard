@@ -58,6 +58,14 @@ android {
     }
 
     buildTypes {
+        debug {
+            signingConfig =
+                if (hasReleaseSigning) {
+                    signingConfigs.getByName("release")
+                } else {
+                    signingConfigs.getByName("debug")
+                }
+        }
         // Tester diagnostics are excluded from this build type by source set, not by a
         // flag -- see keyboard-core/src/release and verifyNoUsageLoggingInRelease below.
         release {
