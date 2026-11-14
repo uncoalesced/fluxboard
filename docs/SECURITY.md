@@ -24,7 +24,7 @@ spare time, so that is a realistic number rather than an ambitious one.
 
 ## Supported versions
 
-Pre-1.0, only the newest release gets fixes. That is `v0.1.5-BETA`. Older alpha
+Only the latest release (`v1.0.0`) receives fixes. Older alpha and beta
 builds are not patched; update instead.
 
 ## In scope
