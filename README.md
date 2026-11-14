@@ -1,10 +1,10 @@
 <!-- Engineered by uncoalesced -->
 <p align="center">
-  <img src="assets/banner.png" alt="fluxboard v1.0.0-testing: a privacy-first keyboard with built-in stickers and GIFs" width="100%">
+  <img src="assets/banner.png" alt="fluxboard v1.0.0: a privacy-first keyboard with built-in stickers and GIFs" width="100%">
 </p>
 
 <p align="center">
-  <a href="https://github.com/uncoalesced/fluxboard/releases/latest"><img alt="Version v1.0.0-testing" src="https://img.shields.io/badge/version-v1.0.0--testing-AD2F4A?labelColor=333333&style=flat-square"></a>
+  <a href="https://github.com/uncoalesced/fluxboard/releases/latest"><img alt="Version v1.0.0" src="https://img.shields.io/badge/version-v1.0.0-AD2F4A?labelColor=333333&style=flat-square"></a>
   <a href="https://github.com/uncoalesced/fluxboard/actions/workflows/ci.yml"><img alt="CI status" src="https://img.shields.io/github/actions/workflow/status/uncoalesced/fluxboard/ci.yml?branch=main&label=CI&labelColor=333333&style=flat-square"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/github/license/uncoalesced/fluxboard?color=4B4B4B&labelColor=333333&style=flat-square"></a>
   <a href="https://github.com/uncoalesced/fluxboard/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/uncoalesced/fluxboard?color=4B4B4B&labelColor=333333&style=flat-square"></a>
@@ -41,16 +41,22 @@ Store screenshots. Add PNGs to fastlane/metadata/android/en-US/images/phoneScree
 
 ## Install
 
-v1.0.0-testing needs Android 8.0 (API 26) or newer.
+v1.0.0 needs Android 8.0 (API 26) or newer.
 
 | Source | Status | How to get it |
 |---|---|---|
-| GitHub Releases | Available | Download `FluxBoard-v1.0.0-testing-release.apk` from the [latest release](https://github.com/uncoalesced/fluxboard/releases/latest) |
+| GitHub Releases | Available | Download `FluxBoard-v1.0.0-release.apk` from the [latest release](https://github.com/uncoalesced/fluxboard/releases/latest) |
 | Obtainium | Available | Add `https://github.com/uncoalesced/fluxboard` as an app source |
 | Komi Store | Available | Search for FluxBoard, or add `uncoalesced/fluxboard` |
 | F-Droid | Planned | Store metadata already lives in [`fastlane/`](fastlane/metadata/android/en-US) |
 
-GitHub, Obtainium and Komi Store all deliver the same signed APK, so they update each other. GitHub shows a SHA-256 digest beside the file if you want to check it. F-Droid builds from source and signs with its own key, so an F-Droid install won't update over one from the other sources, and the reverse.
+GitHub, Obtainium and Komi Store all deliver the same APK signed with the same
+release key (`3aa818c7bc42aa8a8a5bc67367aa48ff61ea5f9fa19ff003ad9b0364a9a10d7a`),
+so they update each other. GitHub also shows a SHA-256 digest beside the APK file
+if you want to check it. F-Droid builds from source and signs with its own key, so
+an F-Droid install won't update over one from the other sources, and the reverse.
+
+Upgrading from `v0.1.7.5-BETA` or earlier: `v1.0.0` introduces a rotated release signing key, so Android will not install it directly over pre-November beta APKs. Back up your stickers, themes, layouts, and dictionary first with Device Transfer in Settings over Wi-Fi, then uninstall the older beta once before installing `v1.0.0`.
 
 After installing:
 
@@ -92,7 +98,7 @@ Plenty of apps promise privacy. Two of FluxBoard's biggest claims are enforced b
 
 The full picture, including every permission and why it exists, is in [PRIVACY.md](docs/PRIVACY.md). See also [SECURITY.md](docs/SECURITY.md) and [TERMS.md](docs/TERMS.md).
 
-## Known limitations in v1.0.0-testing
+## Known limitations in v1.0.0
 
 - No automatic background removal. ML Kit was taken out because it pulls in Play Services and a telemetry transport. Automatic removal will return only with an open, on-device model that ships in this repo.
 - Sticker links only work on your own network. The relay that would carry them further is written but not deployed.
@@ -121,7 +127,7 @@ Release signing reads a `keystore.properties` at the repo root that points at a 
 | | |
 |---|---|
 | Application ID | `com.uncoalesced.stickykeys` |
-| Version | v1.0.0-testing |
+| Version | v1.0.0 |
 | Min / target SDK | 26 (Android 8.0) / 36 |
 | License | [MIT](LICENSE) |
 | Source tag | Each release is tagged with its version name |
@@ -137,7 +143,7 @@ Release signing reads a `keystore.properties` at the repo root that points at a 
 | DI | Hilt (the IME's own ViewModels are built by hand) |
 | Persistence | Room for anything queryable, files on disk for sticker bytes |
 | Concurrency | Coroutines and Flow |
-| Size | About 8 MB installed, with a 100 MB ceiling enforced in CI |
+| Size | Compact APK, with a 100 MB ceiling enforced in CI |
 
 The Gradle modules are `app` (settings and sticker management), `keyboard-core` (the IME, prediction, theming, clipboard), `sticker-core` (data layer and image pipeline), `transfer` (device-to-device migration) and `baselineprofile`. More in [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -169,5 +175,5 @@ Using the app is also covered by [TERMS.md](docs/TERMS.md), which mostly repeats
     <img src="assets/logos/fluxboard-mark-light.svg" alt="FluxBoard mark" width="64">
   </picture>
   <br>
-  <sub>FluxBoard v1.0.0-testing</sub>
+  <sub>FluxBoard v1.0.0</sub>
 </p>
