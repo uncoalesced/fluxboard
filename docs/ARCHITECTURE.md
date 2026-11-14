@@ -2,7 +2,7 @@
 
 # Architecture
 
-What the code actually does, as of `v0.1.5-BETA`. Where a decision looks odd, the
+What the code actually does, as of `v1.0.0`. Where a decision looks odd, the
 reason is usually that the obvious version was tried and broke something.
 
 ## Principles
@@ -115,12 +115,17 @@ The dictionary is one shared `MappedByteBuffer`. Every read takes its own cursor
 via `duplicate()`, because navigating the shared instance's position corrupts
 concurrent lookups.
 
-`PredictionEngine` maps the dictionary, learns words and ranks completions. The
-glide decoder (`GlideDecoder`) and spelling correction (`SpellingCorrector`) are
-plain classes with no Android in them, built from a function that hands out
-cursors, so tests can run them on a JVM against the shipped `base_dict.bin`.
-`Flictionary.kt` describes the file format and holds the exact-word lookup they
-share.
+`PredictionEngine` maps the compiled dictionaries (`base_dict.bin`,
+`names_dict.bin`) and bigram model (`bigram_lm.bin`), learns unigrams and
+bigrams (`PersonalWordEntity`, `PersonalBigramEntity` in `keyboard_database`), and
+ranks completions. On-device adaptive key and trajectory modeling sits in
+`BloomSpatialProfile` (`bloom_profile.bin`), `SmartKeyHitbox`,
+`BloomTrajectoryAligner`, `BloomTypeDecoder`, `BloomTriggerPredictor`, and
+`BloomRevertHistory`. The glide decoder (`GlideDecoder`) and spelling correction
+(`SpellingCorrector`) are plain Kotlin classes with no Android dependencies, built
+from a function that hands out cursors so JVM tests can run against the shipped
+dictionary binaries directly. `Flictionary.kt` describes the trie format and
+holds the exact-word lookup they share.
 
 Edit costs are weighted by key geometry rather than uniform. Uniform costs make
 every one-edit candidate a tie, which hands the decision to raw frequency and
