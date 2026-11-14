@@ -16,11 +16,70 @@ Two version boundaries are worth knowing about. `v0.1.2-ALPHA` was never tagged,
 so read that section as everything after the `v0.1.1-ALPHA` tag. `v0.1.3` and
 `v0.1.5` were skipped as alpha numbers; `v0.1.5` was held back for the first beta.
 
-## [v1.0.0-testing] - Unreleased
+## [v1.0.0] - 2026-11-18
 
-The version string in the build is already `v1.0.0-testing` (versionCode 16), so
-development builds show no pre-release badge. The release itself, with its tag and
-signed APK, has not been made. Nothing under this heading has shipped.
+### Upgrading from v0.1.7.5-BETA
+
+`v1.0.0` is signed with a new release key
+(`SHA-256: 3aa818c7bc42aa8a8a5bc67367aa48ff61ea5f9fa19ff003ad9b0364a9a10d7a`),
+so Android will not install it directly over `v0.1.7.5-BETA` or earlier builds.
+Before updating, open Settings and use Device Transfer over Wi-Fi to back up your
+stickers, categories, themes, layouts, and personal dictionary, then uninstall the
+older beta once and install `v1.0.0`.
+
+*(Status note: entries below reflect code merged on `main` and the `ui/4q5-4q6-polish`
+branch prior to final release-candidate hardware verification on physical device.)*
+
+### Added
+
+- **BloomType on-device adaptive typing and glide engine:** Added 48-point arc-length
+  trajectory resampling (`BloomTrajectory`), DTW glide matching
+  (`BloomTrajectoryAligner`), on-device key centroid adaptation
+  (`BloomSpatialProfile` persisted in `bloom_profile.bin` with snapshot and
+  rollback on backspace revert), 2D key hitbox adaptation (`SmartKeyHitbox`),
+  `BloomTypeDecoder`, dynamic autocorrect commit scoring (`BloomTriggerPredictor`),
+  and the BloomType adaptive learning toggle in Keyboard Settings.
+- **Expanded offline vocabulary and personal bigrams:** Added `names_dict.bin` (over
+  22,000 Indian, global, and cultural words and names with typo blocklist filtering),
+  expanded conversational entries in `bigram_lm.bin`, added `BloomRevertHistory` undo
+  suppression, and upgraded `keyboard_database` to schema version 3 with
+  `PersonalBigramEntity` and `PersonalBigramDao`.
+- **Custom theme and layout deletion:** Added delete actions with confirmation
+  dialogs for custom themes in Theme Editor and custom layouts in Layout Editor
+  (guarding `preset_*` built-ins and falling back to built-in defaults if the active
+  item is deleted), plus a horizontally scrollable chip row for saved layouts.
+- **Baseline profiles and modular refactoring:** Added the `baselineprofile` module
+  and split monolithic IME and editor files (`TypingKeyboardView`, `KeyHandlers`,
+  `KeyGestures`, `GlideDecoder`, `Flictionary`, `SpellingCorrector`,
+  `TextBeforeCursor`, `ImeViewModelFactory`, `StickerCommit`, and dedicated screen
+  ViewModels) under ADR 0001.
+
+### Changed
+
+- **Watermelon redesign and simplified navigation:** Applied the Mosaic Watermelon
+  palette, bundled `JetBrains Mono` and `IBM Plex Sans` variable typography, added an
+  adaptive vector launcher icon, consolidated top-level navigation to three tabs
+  (`Keyboard`, `Stickers`, `Customize` with Device Transfer inside Settings), moved
+  typing stats to the top of Keyboard Settings, disabled animated IME height
+  transitions for reduced-motion compliance, and extracted Keyboard Settings section
+  titles and Diagnostics strings into string resources.
+- **Autocorrect restraint and suggestion behaviour:** Held back ambiguous corrections
+  in favour of suggestion-strip undo chips, preserved typed casing on suggested
+  completions, and persisted the last opened symbols page and emoji picker tab.
+- **Key edge targeting and number row:** Assigned outer row margins to the nearest
+  key and kept the optional number row on digits under sentence-start Shift.
+
+### Fixed
+
+- **Sticker editor, import, and delivery:** Fixed crop framing mismatches,
+  downsampled large photo imports, applied manual eraser strokes (with undo) to
+  saved stickers, fixed exported text overlay placement and size parity, made text
+  color swatches fully visible, reported batch import failures cleanly, guarded API
+  28+ `ImageDecoder` calls, derived `StickerFileProvider` authority from package
+  name with strict magic-byte sniffing, and stopped silent crashes on image decode
+  failures.
+- **Stream lifecycle leaks:** Consolidated URI bitmap loading so opened streams are
+  closed reliably across sticker imports and theme backgrounds.
 
 ## [v0.1.7.5-BETA] - 2026-08-29
 
