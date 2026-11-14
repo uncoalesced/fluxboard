@@ -2,7 +2,7 @@
 
 # Terms and conditions
 
-Last updated 10 August 2026. Applies to FluxBoard `v0.1.5-BETA` and later.
+Last updated 18 November 2026. Applies to FluxBoard `v1.0.0` and later.
 
 FluxBoard is free MIT-licensed software with no accounts and no service behind it,
 so most of what a normal terms document exists to cover does not apply here.
@@ -27,7 +27,7 @@ than for most software:
 > THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 > IMPLIED.
 
-This is a beta. It has bugs we know about, listed in the README, and bugs we do
+This software has bugs we know about, listed in the README, and bugs we do
 not. An input method sits between you and everything you type, so a defect can
 mean a mistyped message, a lost draft, or text going somewhere you did not
 intend. We test on real hardware and we write down what we could not verify, but
@@ -74,20 +74,20 @@ or accept any particular patch.
 Security reports are the exception in practice: [SECURITY.md](SECURITY.md) sets
 out how to send one privately and what to expect.
 
-## Beta builds specifically
+## Pre-release and debug builds
 
-While the version string says BETA or ALPHA, expect:
+Builds whose version string contains `ALPHA`, `BETA`, or `-testing` are
+pre-release builds:
 
-- Bugs that reach shipped builds. The one in `v0.1.5-BETA` before this release
-  made every setting appear to do nothing until the app restarted.
-- Changes that are not backwards compatible with saved themes and layouts,
-  although we try hard to avoid it and there are tests pinning that promise.
-- Release APKs signed with a different key than debug builds, so switching between
-  them requires an uninstall and loses local data.
+- Experimental features and rough edges are more likely to reach shipped APKs.
+- Debug builds use a separate signing key from stable release APKs, and `v1.0.0`
+  uses a rotated release signing key compared with `v0.1.7.5-BETA` and earlier,
+  so switching keys requires migrating data over Wi-Fi transfer and uninstalling
+  the older build once.
 
-The app tells you it is a beta on its own settings screen, derived from the
-version string rather than a separate flag, so a stable build cannot mislabel
-itself.
+The app checks whether it is a pre-release from its version string rather than
+from a separate flag, so a stable release build cannot label itself as a
+pre-release by mistake.
 
 ## If these terms change
 
