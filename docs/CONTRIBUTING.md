@@ -2,9 +2,9 @@
 
 # Contributing
 
-Bug reports are worth more to this project right now than patches. It is a beta, it
-runs on one test phone, and most of what is still wrong will be found by someone
-using it on hardware we do not have.
+Bug reports are worth more to this project right now than patches. FluxBoard is
+tested mainly on a single personal phone, and device-specific IME issues are still
+most likely to be found by someone running it on hardware we do not have.
 
 ## Reporting a bug
 
