@@ -101,6 +101,10 @@ release-candidate hardware verification on physical device.)*
   backspace its own repeat hold threshold while setting key long-press to `200 ms`,
   kept `names_dict` entries from vetoing common `base_dict` typo corrections, and
   normalized DTW glide cost by summed sample weights (`weightSum`).
+- **Transposition touch-coherence gating:** Paired adjacent swapped key touches in
+  `BloomTriggerPredictor` Gate 5 and `SpellingCorrector` spatial scoring so real
+  touch sequences such as `teh` (`the`), `thier` (`their`), and `nad` (`and`) are
+  not vetoed by index-by-index key distance checks.
 
 ## [v0.1.7.5-BETA] - 2026-08-29
 
