@@ -27,8 +27,10 @@ Before updating, open Settings and use Device Transfer over Wi-Fi to back up you
 stickers, categories, themes, layouts, and personal dictionary, then uninstall the
 older beta once and install `v1.0.0`.
 
-*(Status note: entries below reflect code merged on `main` and the `ui/4q5-4q6-polish`
-branch prior to final release-candidate hardware verification on physical device.)*
+*(Status note: entries below cover the converged `main` +
+`fix/bloom-vault-and-regression-hardening` (PR #63) + `feat/sticker-png-transcode`
+(PR #64) + `ui/4q5-4q6-polish` + `docs/v1-release-prep` tree prior to final
+release-candidate hardware verification on physical device.)*
 
 ### Added
 
@@ -39,6 +41,15 @@ branch prior to final release-candidate hardware verification on physical device
   rollback on backspace revert), 2D key hitbox adaptation (`SmartKeyHitbox`),
   `BloomTypeDecoder`, dynamic autocorrect commit scoring (`BloomTriggerPredictor`),
   and the BloomType adaptive learning toggle in Keyboard Settings.
+- **BloomMemoryVault persistence and store hardening:** Added `BloomMemoryVault`
+  cross-version snapshot persistence (`bloom_user_memory.bin`) preserving learned
+  words, bigrams, last-used timestamps, and spatial adaptation across APK updates;
+  `SmartKeyHitbox` 2D key centroid persistence (`bloom_tap_profile.bin`);
+  `BloomStateFiles` atomic locked deletion of all three `.bin` stores
+  (`bloom_profile.bin`, `bloom_tap_profile.bin`, `bloom_user_memory.bin`) when
+  "Clear learned data" runs, even if `PredictionEngine` has not been initialized in
+  that process; and thread-safe I/O locking, atomic `Files.move` writes, and
+  `NaN`/non-finite payload rejection across all three binary stores.
 - **Expanded offline vocabulary and personal bigrams:** Added `names_dict.bin` (over
   22,000 Indian, global, and cultural words and names with typo blocklist filtering),
   expanded conversational entries in `bigram_lm.bin`, added `BloomRevertHistory` undo
@@ -80,6 +91,16 @@ branch prior to final release-candidate hardware verification on physical device
   failures.
 - **Stream lifecycle leaks:** Consolidated URI bitmap loading so opened streams are
   closed reliably across sticker imports and theme backgrounds.
+- **Sticker PNG delivery fallback:** Transcoded still WebP stickers to cached PNG
+  (`cacheDir/sticker_transcode/`, capped at 25 entries) when the target input
+  field refuses `image/webp` but accepts `image/png`.
+- **First-glide and rapid backspace word-context regressions:** Kept the initial
+  glide gesture alive when sentence-start `LETTERS_UPPER` auto-capitalize is armed,
+  tracked all pending carets in an `ArrayDeque` so rapid `W, H, E -> DEL -> A`
+  sequences stay in sync and roll back learned bigrams cleanly on undo, gave
+  backspace its own repeat hold threshold while setting key long-press to `200 ms`,
+  kept `names_dict` entries from vetoing common `base_dict` typo corrections, and
+  normalized DTW glide cost by summed sample weights (`weightSum`).
 
 ## [v0.1.7.5-BETA] - 2026-08-29
 
