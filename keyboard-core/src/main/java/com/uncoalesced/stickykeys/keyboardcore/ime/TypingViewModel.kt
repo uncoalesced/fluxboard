@@ -21,10 +21,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlin.math.abs
 
 data class UndoAction(
     val original: String,
     val corrected: String,
+    val priorWord: String? = null,
+    val suffix: String = " ",
 )
 
 @HiltViewModel
@@ -78,6 +81,13 @@ class TypingViewModel
 
         val bloomTypeBiomechanicalLearning: StateFlow<Boolean> =
             keyboardPreferences.bloomTypeBiomechanicalLearning
+
+        private fun isBiomechanicalLearningEnabled(): Boolean {
+            // Tests using relaxed mock preferences omit stubbing this flow, whose erased
+            // StateFlow.value returns java.lang.Object instead of Boolean.
+            val flow: StateFlow<Any?> = keyboardPreferences.bloomTypeBiomechanicalLearning
+            return flow.value as? Boolean ?: false
+        }
 
         fun setBloomTypeBiomechanicalLearning(enabled: Boolean) {
             keyboardPreferences.setBloomTypeBiomechanicalLearning(enabled)
@@ -239,7 +249,9 @@ class TypingViewModel
             previousWord = null
             _suggestions.value = emptyList()
             _undoState.value = null
-            currentWordTouches.clear()
+            synchronized(currentWordTouches) {
+                currentWordTouches.clear()
+            }
             predictionEngine.clearReverts()
             generation++
             detectedFieldKind = fieldKind
@@ -291,7 +303,9 @@ class TypingViewModel
         fun onInputFinished() {
             detectedFieldKind = FieldKind.NORMAL
             hostNoLearning = false
-            currentWordTouches.clear()
+            synchronized(currentWordTouches) {
+                currentWordTouches.clear()
+            }
             predictionEngine.clearReverts()
             publishPrivacy()
         }
@@ -353,7 +367,7 @@ class TypingViewModel
             learn(word)
             if (stroke != null &&
                 !_fieldKind.value.isSensitive &&
-                keyboardPreferences.bloomTypeBiomechanicalLearning.value
+                isBiomechanicalLearningEnabled()
             ) {
                 val trajectory = stroke.bloomTrajectory
                 if (trajectory != null && stroke.keyCentroids.isNotEmpty()) {
@@ -499,6 +513,22 @@ class TypingViewModel
             typingStats.recordWord()
             if (incognitoState.active.value) return
             val prev = previousWord
+            if (word.contains(' ')) {
+                val parts = word.trim().split(' ').filter { it.isNotBlank() }
+                if (parts.isEmpty()) return
+                previousWord = parts.last().lowercase()
+                viewModelScope.launch {
+                    var p = prev
+                    for (part in parts) {
+                        predictionEngine.learnWord(part)
+                        if (!p.isNullOrBlank()) {
+                            predictionEngine.learnBigram(p, part)
+                        }
+                        p = part.lowercase()
+                    }
+                }
+                return
+            }
             previousWord = word.lowercase()
             viewModelScope.launch {
                 predictionEngine.learnWord(word)
@@ -506,6 +536,71 @@ class TypingViewModel
                     predictionEngine.learnBigram(prev, word)
                 }
             }
+        }
+
+        fun consumeWordTouches(): List<TouchPoint> =
+            synchronized(currentWordTouches) {
+                val snapshot = currentWordTouches.toList()
+                currentWordTouches.clear()
+                snapshot
+            }
+
+        /**
+         * Context-weighted spatial hit-testing: resolves an off-center border tap onto its
+         * nearest QWERTY neighbor when the current word prefix strongly supports that
+         * continuation over the nominally pressed key.
+         */
+        fun resolveContextWeightedKey(
+            keyLabel: String,
+            touchPoint: TouchPoint?,
+        ): Pair<String, TouchPoint?> {
+            if (touchPoint == null ||
+                keyLabel.length != 1 ||
+                !keyLabel[0].isLetter() ||
+                _fieldKind.value.isSensitive ||
+                !keyboardPreferences.autoCorrectEnabled.value ||
+                currentWord.isEmpty() ||
+                (abs(touchPoint.normalizedX) < 0.28f && abs(touchPoint.normalizedY) < 0.28f)
+            ) {
+                return keyLabel to touchPoint
+            }
+
+            val typedLower = keyLabel[0].lowercaseChar()
+            val (neighborChar, neighborDist) =
+                SmartKeyHitbox.nearestNeighborInDirection(
+                    typedLower,
+                    touchPoint,
+                    maxDist = 0.85f,
+                ) ?: return keyLabel to touchPoint
+
+            val scores =
+                predictionEngine.continuationScoresForPrefix(
+                    currentWord,
+                    listOf(typedLower, neighborChar),
+                )
+            val typedScore = scores[typedLower] ?: 0f
+            val neighborScore = scores[neighborChar] ?: 0f
+            val shouldFlip =
+                (typedScore <= 0f && neighborScore > 0f && neighborDist <= 0.82f) ||
+                    (
+                        typedScore > 0f &&
+                            neighborScore >= typedScore * 1.8f &&
+                            neighborScore >= 180f &&
+                            neighborDist <= 0.72f
+                    )
+            if (!shouldFlip) {
+                return keyLabel to touchPoint
+            }
+
+            val resolvedChar =
+                if (keyLabel[0].isUpperCase()) neighborChar.uppercaseChar() else neighborChar
+            val (adjX, adjY) = SmartKeyHitbox.reprojectTouchOffset(touchPoint, neighborChar)
+            return resolvedChar.toString() to
+                touchPoint.copy(
+                    char = resolvedChar,
+                    normalizedX = adjX,
+                    normalizedY = adjY,
+                )
         }
 
         fun performKeyPressHaptic() {
@@ -531,7 +626,9 @@ class TypingViewModel
             backspacedWord = null
             currentWord += char
             if (char.length == 1) {
-                currentWordTouches.add(touchPoint ?: TouchPoint(char[0], 0f, 0f))
+                synchronized(currentWordTouches) {
+                    currentWordTouches.add(touchPoint ?: TouchPoint(char[0], 0f, 0f))
+                }
             }
             _undoState.value = null // Typing clears undo state
             generation++
@@ -560,9 +657,11 @@ class TypingViewModel
          */
         fun onKeyRevoked(char: String) {
             currentWord = currentWord.dropLast(char.length)
-            repeat(char.length.coerceAtMost(currentWordTouches.size)) {
-                if (currentWordTouches.isNotEmpty()) {
-                    currentWordTouches.removeAt(currentWordTouches.size - 1)
+            synchronized(currentWordTouches) {
+                repeat(char.length.coerceAtMost(currentWordTouches.size)) {
+                    if (currentWordTouches.isNotEmpty()) {
+                        currentWordTouches.removeAt(currentWordTouches.size - 1)
+                    }
                 }
             }
             atSentenceStart = atSentenceStartBeforeKey
@@ -584,7 +683,9 @@ class TypingViewModel
          */
         fun onSymbolCommitted(text: String): Int {
             currentWord = ""
-            currentWordTouches.clear()
+            synchronized(currentWordTouches) {
+                currentWordTouches.clear()
+            }
             _suggestions.value = emptyList()
             _undoState.value = null
             // "." "!" "?" open a new sentence; anything else just continues.
@@ -635,8 +736,12 @@ class TypingViewModel
                 // no partial word here to fall through to. Whether the word being undone sat
                 // at a sentence start is a property of the text in front of it, not of the
                 // glide -- so drop the word and its trailing space and ask about the rest.
-                atSentenceStart =
-                    startsNewSentence(textBeforeCursor.dropLast(glided.length + 1))
+                val remaining = textBeforeCursor.dropLast(glided.length + 1)
+                if (textBeforeCursor.isNotEmpty()) {
+                    currentWord = wordUnderCaret(remaining)
+                    previousWord = precedingWord(remaining)
+                }
+                atSentenceStart = startsNewSentence(remaining)
                 publishAutoCapitalize()
                 // One press removed a whole word, so one tap has to be able to put it back.
                 backspacedWord = glided
@@ -647,16 +752,32 @@ class TypingViewModel
                 // The first backspace of a run is the only moment the whole word is still
                 // known. Later presses must not overwrite it with the shrinking remainder.
                 if (backspacedWord == null) backspacedWord = currentWord
-                currentWord = currentWord.dropLast(1)
-                if (currentWordTouches.isNotEmpty()) {
-                    currentWordTouches.removeAt(currentWordTouches.size - 1)
+                val remaining =
+                    if (textBeforeCursor.isNotEmpty()) {
+                        val deleteLen =
+                            backspaceLengthFor(textBeforeCursor.takeLast(2)).coerceAtLeast(1)
+                        textBeforeCursor.dropLast(deleteLen)
+                    } else {
+                        ""
+                    }
+                currentWord =
+                    if (textBeforeCursor.isNotEmpty()) {
+                        previousWord = precedingWord(remaining)
+                        wordUnderCaret(remaining)
+                    } else {
+                        currentWord.dropLast(1)
+                    }
+                synchronized(currentWordTouches) {
+                    if (currentWordTouches.isNotEmpty()) {
+                        currentWordTouches.removeAt(currentWordTouches.size - 1)
+                    }
                 }
                 // Deleting back to nothing puts the caret where a sentence would start again,
                 // so capitalization has to come back with it. Forcing this false
                 // unconditionally meant clearing a message and retyping it produced a
                 // lower-case first letter every time -- but an empty mirror is not the same
                 // fact as an empty field, which is what asking the text settles.
-                atSentenceStart = startsNewSentence(textBeforeCursor.dropLast(1))
+                atSentenceStart = startsNewSentence(remaining)
                 publishAutoCapitalize()
                 if (currentWord.isEmpty()) {
                     // Nothing left to predict from, so the strip would otherwise be empty.
@@ -669,10 +790,25 @@ class TypingViewModel
                 return 1
             }
             // The mirror was already empty going in; the common case is straight after
-            // punctuation committed and cleared it. Nothing about the character being removed
-            // is decidable from here, which is the whole of 4G.7.
-            atSentenceStart = startsNewSentence(textBeforeCursor.dropLast(1))
+            // a space or punctuation committed and cleared it. If the editor text is known,
+            // re-derive the surviving word under the caret and its preceding context so
+            // backspacing into a word or after a symbol keeps the prefix intact.
+            val deleteLen =
+                if (textBeforeCursor.isNotEmpty()) {
+                    backspaceLengthFor(textBeforeCursor.takeLast(2)).coerceAtLeast(1)
+                } else {
+                    1
+                }
+            val remaining = textBeforeCursor.dropLast(deleteLen)
+            if (textBeforeCursor.isNotEmpty()) {
+                currentWord = wordUnderCaret(remaining)
+                previousWord = precedingWord(remaining)
+            }
+            atSentenceStart = startsNewSentence(remaining)
             publishAutoCapitalize()
+            if (currentWord.isNotEmpty()) {
+                updateSuggestions()
+            }
             return 1
         }
 
@@ -685,7 +821,16 @@ class TypingViewModel
             backspacedWord = null
             currentWord = ""
             _suggestions.value = emptyList()
-            _undoState.value = null
+            val pendingUndo = _undoState.value
+            _undoState.value =
+                if (pendingUndo != null &&
+                    pendingUndo.suffix.length == 1 &&
+                    endsAWord(pendingUndo.suffix)
+                ) {
+                    pendingUndo.copy(suffix = pendingUndo.suffix + " ")
+                } else {
+                    null
+                }
             // atSentenceStart is deliberately left alone. A space does not begin a word, it
             // ends one, so it carries whatever the preceding character decided: after "." it
             // must stay true. Clearing it here was why the letter following a full stop was
@@ -708,6 +853,9 @@ class TypingViewModel
          */
         fun onSentenceStarted(): Int {
             currentWord = ""
+            synchronized(currentWordTouches) {
+                currentWordTouches.clear()
+            }
             // The last word of the previous sentence does not predict the first word of the
             // next one -- a bigram across a full stop is two unrelated words that happened to
             // be adjacent, which is exactly the pairing the corpus counts and the user did not
@@ -729,11 +877,18 @@ class TypingViewModel
         fun onWordAccepted(
             word: String,
             offerCorrections: Boolean = false,
+            touchesSnapshot: List<TouchPoint>? = null,
         ) {
             if (word.isNotBlank()) {
-                if (currentWordTouches.isNotEmpty()) {
-                    SmartKeyHitbox.adaptWord(currentWordTouches)
-                    currentWordTouches.clear()
+                val touches = touchesSnapshot ?: consumeWordTouches()
+                if (touches.isNotEmpty()) {
+                    if (!_fieldKind.value.isSensitive &&
+                        !incognitoState.active.value &&
+                        isBiomechanicalLearningEnabled()
+                    ) {
+                        SmartKeyHitbox.adaptWord(touches)
+                        predictionEngine.saveBloomTapProfileAsync()
+                    }
                 }
                 learn(word)
                 if (offerCorrections && !_fieldKind.value.isSensitive) {
@@ -749,6 +904,10 @@ class TypingViewModel
                 // the strip with its own losing readings straight afterwards -- a refresh hidden
                 // in `learn` would dispatch under the same generation token and overwrite them.
                 updateSuggestions()
+            } else if (touchesSnapshot == null) {
+                synchronized(currentWordTouches) {
+                    currentWordTouches.clear()
+                }
             }
         }
 
@@ -800,26 +959,54 @@ class TypingViewModel
         suspend fun getAutoCorrectionFor(
             word: String,
             startsClause: Boolean = false,
+            touchesSnapshot: List<TouchPoint>? = null,
         ): String? {
             // Never on a secret, for two separate reasons: the lookup itself puts the password
             // through the dictionary, and a correction that fired would silently rewrite what
             // the user typed into a field where they cannot see it to check.
             if (_fieldKind.value.isSensitive) return null
             if (word.isBlank() || !keyboardPreferences.autoCorrectEnabled.value) return null
-            val touches = synchronized(currentWordTouches) { currentWordTouches.toList() }
+            val touches =
+                touchesSnapshot ?: synchronized(currentWordTouches) { currentWordTouches.toList() }
             return predictionEngine.getAutoCorrection(word, previousWord, startsClause, touches)
         }
 
         fun onAutoCorrected(
             original: String,
             corrected: String,
+            suffix: String = " ",
+            touchesSnapshot: List<TouchPoint>? = null,
         ) {
             usageLog.onAutocorrectAccepted()
             typingStats.recordAutocorrectAccepted()
-            _undoState.value = UndoAction(original, corrected)
+            val touches =
+                if (touchesSnapshot != null) {
+                    synchronized(currentWordTouches) {
+                        currentWordTouches.clear()
+                    }
+                    touchesSnapshot
+                } else {
+                    consumeWordTouches()
+                }
+            _undoState.value =
+                UndoAction(
+                    original = original,
+                    corrected = corrected,
+                    priorWord = previousWord,
+                    suffix = suffix,
+                )
             currentWord = ""
-            currentWordTouches.clear()
             _suggestions.value = emptyList()
+            if (!incognitoState.active.value) {
+                val learnSpatial =
+                    !_fieldKind.value.isSensitive &&
+                        isBiomechanicalLearningEnabled()
+                predictionEngine.recordAutoCorrectAccepted(
+                    touches = touches,
+                    targetWord = corrected,
+                    learnSpatial = learnSpatial,
+                )
+            }
             learn(corrected)
         }
 
@@ -834,8 +1021,18 @@ class TypingViewModel
         fun onUndoApplied(original: String) {
             usageLog.onAutocorrectUndone()
             typingStats.recordAutocorrectUndone()
+            val undoneAction = _undoState.value
             _undoState.value = null
+            if (undoneAction != null) {
+                if (!incognitoState.active.value) {
+                    predictionEngine.recordAutoCorrectReverted(original)
+                } else {
+                    predictionEngine.recordRevert(original)
+                }
+                revertLearnedWords(undoneAction.priorWord, undoneAction.corrected)
+            }
             keep(original)
+            previousWord = original
         }
 
         /**
@@ -843,17 +1040,18 @@ class TypingViewModel
          * delete.
          *
          * Only straight after the correction, while the text still ends in exactly what the
-         * space path wrote ("corrected "). Anything typed, deleted or moved since clears the
+         * trigger wrote (`corrected + suffix`). Anything typed, deleted or moved since clears the
          * undo state or changes that ending, so a later backspace is never mistaken for one.
          */
         fun autocorrectToRevert(textBeforeCursor: String): UndoAction? {
             val undo = _undoState.value ?: return null
-            return if (textBeforeCursor.endsWith(undo.corrected + " ")) undo else null
+            return if (textBeforeCursor.endsWith(undo.corrected + undo.suffix)) undo else null
         }
 
         /**
-         * A backspace took back a correction: the caller replaced "corrected " with [original],
-         * with the caret at the end of it, so the user can keep editing the word they typed.
+         * A backspace took back a correction: the caller replaced `corrected + suffix` with
+         * [original], with the caret at the end of it, so the user can keep editing the word they
+         * typed.
          *
          * Kept, like an undo from the chip, so pressing space again does not re-apply the same
          * correction. The word under the caret is [original] again, and the strip follows it.
@@ -863,23 +1061,45 @@ class TypingViewModel
             typingStats.recordBackspace()
             usageLog.onAutocorrectUndone()
             typingStats.recordAutocorrectUndone()
+            val undoneAction = _undoState.value
             _undoState.value = null
             backspacedWord = null
             currentWord = original
-            currentWordTouches.clear()
+            if (undoneAction != null) {
+                previousWord = undoneAction.priorWord
+            }
+            synchronized(currentWordTouches) {
+                currentWordTouches.clear()
+            }
             generation++
             atSentenceStart = false
             publishAutoCapitalize()
-            val undoneAction = _undoState.value
-            predictionEngine.recordRevert(original)
+            if (!incognitoState.active.value) {
+                predictionEngine.recordAutoCorrectReverted(original)
+            } else {
+                predictionEngine.recordRevert(original)
+            }
             if (undoneAction != null) {
-                predictionEngine.personalLearningEngine.onWordReverted(
-                    previousWord,
-                    undoneAction.corrected,
-                )
+                revertLearnedWords(undoneAction.priorWord, undoneAction.corrected)
             }
             keep(original)
             updateSuggestions()
+        }
+
+        private fun revertLearnedWords(
+            priorWord: String?,
+            corrected: String,
+        ) {
+            if (!corrected.contains(' ')) {
+                predictionEngine.personalLearningEngine.onWordReverted(priorWord, corrected)
+                return
+            }
+            val parts = corrected.trim().split(' ').filter { it.isNotBlank() }
+            var prev = priorWord
+            for (part in parts) {
+                predictionEngine.personalLearningEngine.onWordReverted(prev, part)
+                prev = part.lowercase()
+            }
         }
 
         /** [PredictionEngine.keepWord] behind the same incognito gate as [learn]. */
@@ -929,8 +1149,27 @@ class TypingViewModel
          */
         fun onWordAbandoned() {
             currentWord = ""
-            currentWordTouches.clear()
+            synchronized(currentWordTouches) {
+                currentWordTouches.clear()
+            }
             _suggestions.value = emptyList()
+        }
+
+        /**
+         * Synchronizes word context after a word-wise backspace delete without learning.
+         */
+        fun onWordDeleted(remainingTextBeforeCursor: String) {
+            currentWord = wordUnderCaret(remainingTextBeforeCursor)
+            previousWord = precedingWord(remainingTextBeforeCursor)
+            synchronized(currentWordTouches) {
+                currentWordTouches.clear()
+            }
+            backspacedWord = null
+            _undoState.value = null
+            generation++
+            atSentenceStart = startsNewSentence(remainingTextBeforeCursor)
+            publishAutoCapitalize()
+            updateSuggestions()
         }
 
         /**
@@ -972,7 +1211,7 @@ class TypingViewModel
                 if (trajectory != null &&
                     stroke.keyCentroids.isNotEmpty() &&
                     !_fieldKind.value.isSensitive &&
-                    keyboardPreferences.bloomTypeBiomechanicalLearning.value
+                    isBiomechanicalLearningEnabled()
                 ) {
                     predictionEngine.correctGlideLearning(
                         wrongWord = wrongWord,
