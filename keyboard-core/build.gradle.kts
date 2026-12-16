@@ -74,6 +74,7 @@ dependencies {
     // Incognito indicator icon (Icons.Default.Lock); version from Compose BOM
     implementation("androidx.compose.material:material-icons-core")
     implementation(project(":sticker-core"))
+    implementation(project(":sherpa-onnx"))
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
 
