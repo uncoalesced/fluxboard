@@ -40,11 +40,10 @@ object KeyboardLayouts {
     /**
      * Each digit paired with the symbol shift produces from it, in row order.
      *
-     * One table, used three ways: the corner hint on the unshifted key, the key itself while
-     * shift is armed, and the first entry of the digit's long-press strip. They have to agree
-     * -- a hint that advertises one character while the hold produces another is the exact
-     * thing `KeyGestures` warns about -- so they come from here rather than from three lists
-     * that would drift.
+     * One table, used two ways: the corner hint on the unshifted key and the key itself while
+     * shift is armed, which have to agree. The long-press strip deliberately does not lead
+     * with the shifted symbol, since it is already one shift-tap away; see `DIGIT_ALTERNATES`
+     * in `KeyAlternates`.
      */
     val digitShiftPairs: List<Pair<String, String>> =
         listOf(
