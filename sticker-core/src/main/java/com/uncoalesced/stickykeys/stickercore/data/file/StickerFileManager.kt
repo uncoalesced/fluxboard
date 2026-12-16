@@ -4,6 +4,8 @@ package com.uncoalesced.stickykeys.stickercore.data.file
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -33,14 +35,14 @@ class StickerFileManager
             id: String,
             bytes: ByteArray,
         ) {
-            getStickerFile(id).writeBytes(bytes)
+            replaceAtomically(getStickerFile(id), bytes)
         }
 
         fun saveThumbnail(
             id: String,
             bytes: ByteArray,
         ) {
-            getThumbnailFile(id).writeBytes(bytes)
+            replaceAtomically(getThumbnailFile(id), bytes)
         }
 
         fun deleteFiles(id: String) {
@@ -48,3 +50,22 @@ class StickerFileManager
             getThumbnailFile(id).delete()
         }
     }
+
+/**
+ * Writes [bytes] to a sibling temp file and renames it over [target], so a full disk or a kill
+ * mid-write leaves the old file whole. Edit > Overwrite reaches this with the only copy of a
+ * sticker; writing in place truncated it first. An atomic move replaces the target in one step.
+ */
+internal fun replaceAtomically(
+    target: File,
+    bytes: ByteArray,
+) {
+    val tmp = File(target.parentFile, target.name + ".tmp")
+    try {
+        tmp.writeBytes(bytes)
+        Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+    } catch (e: Exception) {
+        tmp.delete()
+        throw e
+    }
+}
