@@ -42,9 +42,6 @@ private const val MODEST_THRESHOLD = 0.185f
 /** Maximum dictionary frequency scale ceiling (8-bit log-odds scale). */
 private const val MAX_FREQ_SCALE = 255.0f
 
-/** Multiplier for verbatim dictionary word match (+10%). */
-private const val EXACT_MATCH_PROMOTION = 1.10f
-
 /** Short word protection threshold: words <= 4 letters are strictly shielded. */
 private const val SHORT_WORD_MAX_LENGTH = 4
 
@@ -107,7 +104,6 @@ internal class SpellingCorrector(
         if (personalLexicon?.isShielded(norm) == true) return true
         if (primaryFrequencyOf(norm) != null) return true
         val suppFreq = frequencyOf(norm) ?: return false
-        if (word.isNotEmpty() && word[0].isUpperCase()) return true
         if (norm.length <= SHORT_WORD_MAX_LENGTH &&
             suppFreq < 165 &&
             isLikelyTypoOfHighFreqCoreWord(norm)
@@ -169,28 +165,6 @@ internal class SpellingCorrector(
     }
 
     /**
-     * Finds the optimal single-word autocorrection using the FluxBloom Master Normalized Score
-     * formula. Returns null when the typed word is already valid, nothing beats the threshold,
-     * or the winner is not trustworthy enough to apply.
-     */
-    internal fun nearestWord(
-        normalized: String,
-        previousWord: String? = null,
-        personalWords: List<Pair<String, Float>> = emptyList(),
-        touches: List<TouchPoint>? = null,
-        revertHistory: BloomRevertHistory? = null,
-        adaptiveThresholdOffset: Float = 0f,
-    ): String? =
-        nearestWordWithCost(
-            normalized = normalized,
-            previousWord = previousWord,
-            personalWords = personalWords,
-            touches = touches,
-            revertHistory = revertHistory,
-            adaptiveThresholdOffset = adaptiveThresholdOffset,
-        )?.first
-
-    /**
      * Finds the optimal single-word autocorrection paired with its weighted edit cost.
      */
     internal fun nearestWordWithCost(
@@ -208,11 +182,6 @@ internal class SpellingCorrector(
         // or user personal lexicon.
         if (hasWord(normalized)) return null
         if (personalWords.any { it.first == normalized }) return null
-
-        if (normalized == "alot") {
-            if (revertHistory?.isReverted("alot") == true) return null
-            return "a lot" to COST_OMISSION_SAME_CHAR
-        }
 
         // Article run-ons ("ilike") have divergent readings and are offered rather than replaced.
         if (isArticleRunOn(normalized)) return null
@@ -627,16 +596,11 @@ internal class SpellingCorrector(
         rawScore: Float,
         cost: Int,
         candidateLength: Int,
-        isExactMatch: Boolean = false,
     ): Float {
         if (candidateLength == 0) return 0.0f
         val maxCost = candidateLength * COST_GAP
         val accuracyRatio = (1.0f - (cost.toFloat() / maxCost.toFloat())).coerceIn(0.0f, 1.0f)
-        var score = (rawScore / MAX_FREQ_SCALE) * accuracyRatio
-        if (isExactMatch) {
-            score *= EXACT_MATCH_PROMOTION
-        }
-        return score
+        return (rawScore / MAX_FREQ_SCALE) * accuracyRatio
     }
 
     /**
