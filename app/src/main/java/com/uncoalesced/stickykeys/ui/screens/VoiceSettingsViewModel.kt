@@ -33,10 +33,13 @@ class VoiceSettingsViewModel
         @ApplicationContext private val appContext: Context,
         private val preferences: KeyboardPreferences,
         private val downloadBridge: VoiceDownloadBridge,
+        private val store: VoiceModelStore,
     ) : ViewModel() {
-        val manifest: VoiceModelManifest = VoiceManifestLoader.loadFromAssets(appContext.assets)
-        val assessment: HardwareVoiceAssessment = DeviceVoiceProfile.probe(appContext)
-        private val store = VoiceModelStore(appContext)
+        private val _manifest = MutableStateFlow<VoiceModelManifest?>(null)
+        val manifest: StateFlow<VoiceModelManifest?> = _manifest.asStateFlow()
+
+        private val _assessment = MutableStateFlow<HardwareVoiceAssessment?>(null)
+        val assessment: StateFlow<HardwareVoiceAssessment?> = _assessment.asStateFlow()
 
         private val _installedIds = MutableStateFlow<Set<String>>(emptySet())
         val installedIds: StateFlow<Set<String>> = _installedIds.asStateFlow()
@@ -55,7 +58,6 @@ class VoiceSettingsViewModel
         val savedBenchmarkLatencyMs = preferences.voiceBenchmarkLatencyMs
         val savedBenchmarkModelId = preferences.voiceBenchmarkModelId
         val wifiOnlyDownloads = preferences.voiceWifiOnlyDownloads
-        val demotedTier = preferences.voiceDemotedTier
 
         private val _downloadProgress =
             MutableStateFlow<Map<String, VoiceDownloadProgress>>(emptyMap())
@@ -63,16 +65,24 @@ class VoiceSettingsViewModel
             _downloadProgress.asStateFlow()
 
         init {
-            refreshInstalled()
-            manifest.models.forEach { spec ->
-                viewModelScope.launch {
-                    downloadBridge.observeDownload(spec.id).collect { progress ->
-                        _downloadProgress.value =
-                            _downloadProgress.value.toMutableMap().apply {
-                                put(spec.id, progress)
+            viewModelScope.launch(Dispatchers.IO) {
+                val loadedManifest = VoiceManifestLoader.loadFromAssets(appContext.assets)
+                val hardware = DeviceVoiceProfile.probe(appContext)
+                _manifest.value = loadedManifest
+                _assessment.value = hardware
+                store.cleanupAbandonedStaging(activeDownloadIds())
+                _installedIds.value = store.installedModelIds(loadedManifest)
+
+                loadedManifest.models.forEach { spec ->
+                    viewModelScope.launch {
+                        downloadBridge.observeDownload(spec.id).collect { progress ->
+                            _downloadProgress.value =
+                                _downloadProgress.value.toMutableMap().apply {
+                                    put(spec.id, progress)
+                                }
+                            if (!progress.isRunning && progress.progressPercent == 100) {
+                                refreshInstalled()
                             }
-                        if (!progress.isRunning && progress.progressPercent == 100) {
-                            refreshInstalled()
                         }
                     }
                 }
@@ -80,9 +90,10 @@ class VoiceSettingsViewModel
         }
 
         fun refreshInstalled() {
+            val loadedManifest = _manifest.value ?: return
             viewModelScope.launch(Dispatchers.IO) {
-                store.cleanupAbandonedStaging()
-                _installedIds.value = store.installedModelIds(manifest)
+                store.cleanupAbandonedStaging(activeDownloadIds())
+                _installedIds.value = store.installedModelIds(loadedManifest)
             }
         }
 
@@ -113,32 +124,35 @@ class VoiceSettingsViewModel
         }
 
         fun deleteModel(modelId: String) {
+            val loadedManifest = _manifest.value ?: return
+            if (_isBenchmarkRunning.value) return
             viewModelScope.launch(Dispatchers.IO) {
                 val removed = store.deleteModel(modelId)
                 if (removed && preferences.voiceModelOverride.value == modelId) {
                     preferences.setVoiceModelOverride(null)
                 }
-                _installedIds.value = store.installedModelIds(manifest)
+                _installedIds.value = store.installedModelIds(loadedManifest)
                 _statusMessage.value =
                     if (removed) {
                         "Removed $modelId"
                     } else {
-                        "Model is active in memory; wait a moment and try again"
+                        "Model is busy in memory; try again shortly"
                     }
             }
         }
 
         fun sideloadFiles(uris: List<Uri>) {
+            val loadedManifest = _manifest.value ?: return
             if (uris.isEmpty()) return
             viewModelScope.launch(Dispatchers.IO) {
                 _statusMessage.value = "Verifying SHA-256 and installing..."
                 val result =
                     store.installSideloadedFiles(
-                        manifest = manifest,
+                        manifest = loadedManifest,
                         uris = uris,
                         resolver = appContext.contentResolver,
                     )
-                _installedIds.value = store.installedModelIds(manifest)
+                _installedIds.value = store.installedModelIds(loadedManifest)
                 _statusMessage.value =
                     result.fold(
                         onSuccess = { spec -> "Installed ${spec.displayName} (SHA-256 verified)" },
@@ -148,60 +162,86 @@ class VoiceSettingsViewModel
         }
 
         fun runBenchmark(targetModelId: String? = null) {
+            val loadedManifest = _manifest.value ?: return
+            val hardware = _assessment.value ?: return
             if (_isBenchmarkRunning.value) return
+            _isBenchmarkRunning.value = true
             viewModelScope.launch(Dispatchers.Default) {
-                val installed = store.installedModelIds(manifest)
-                _installedIds.value = installed
-                val chosenId =
-                    targetModelId
-                        ?: DeviceVoiceProfile.chooseActiveModelId(
-                            assessment = assessment,
-                            preference =
-                                VoiceQualityPreference.fromPref(
-                                    preferences.voiceQualityPreference.value,
-                                ),
-                            manualOverrideModelId = preferences.voiceModelOverride.value,
-                            demotedTierModelId = preferences.voiceDemotedTier.value,
-                            benchmarkLatency5sMs = preferences.voiceBenchmarkLatencyMs.value,
-                            thermalStatus = DeviceVoiceProfile.currentThermalStatus(appContext),
-                            installedModelIds = installed,
-                        )
-                val spec = manifest.findModel(chosenId)
-                if (spec == null || chosenId !in installed) {
-                    _statusMessage.value = "Install a voice model first before benchmarking"
-                    return@launch
-                }
-                _isBenchmarkRunning.value = true
-                _statusMessage.value = "Running 5s audio benchmark on ${spec.displayName}..."
-                val threads = assessment.cpuCores.coerceIn(1, 4)
-                val outcome =
-                    runCatching {
-                        VoiceBenchmarkRunner.run5sBenchmark(
-                            assets = appContext.assets,
-                            factory = SherpaVoiceBackendFactory,
-                            spec = spec,
-                            modelDir = store.modelDir(spec.id),
-                            threads = threads,
-                        )
+                try {
+                    val installed = store.installedModelIds(loadedManifest)
+                    _installedIds.value = installed
+                    val chosenId =
+                        targetModelId
+                            ?: DeviceVoiceProfile.chooseActiveModelId(
+                                assessment = hardware,
+                                preference =
+                                    VoiceQualityPreference.fromPref(
+                                        preferences.voiceQualityPreference.value,
+                                    ),
+                                manualOverrideModelId = preferences.voiceModelOverride.value,
+                                demotedTierModelId = preferences.voiceDemotedTier.value,
+                                benchmarkLatency5sMs = preferences.voiceBenchmarkLatencyMs.value,
+                                thermalStatus = DeviceVoiceProfile.currentThermalStatus(appContext),
+                                installedModelIds = installed,
+                                benchmarkModelId = preferences.voiceBenchmarkModelId.value,
+                            )
+                    val spec = loadedManifest.findModel(chosenId)
+                    if (spec == null || chosenId !in installed) {
+                        _statusMessage.value = "Install a voice model first before benchmarking"
+                        return@launch
                     }
-                _isBenchmarkRunning.value = false
-                outcome.fold(
-                    onSuccess = { result ->
-                        _lastBenchmark.value = result
-                        preferences.recordVoiceBenchmark(result.modelId, result.elapsedMs)
-                        val verdict =
-                            if (result.passes500MsCap) {
-                                "Pass (<= 500 ms cap)"
-                            } else {
-                                "Slow (> 500 ms); lower tier recommended"
+                    _statusMessage.value = "Running 5s audio benchmark on ${spec.displayName}..."
+                    val threads = hardware.cpuCores.coerceIn(1, 4)
+                    val outcome =
+                        runCatching {
+                            VoiceBenchmarkRunner.run5sBenchmark(
+                                assets = appContext.assets,
+                                factory = SherpaVoiceBackendFactory,
+                                spec = spec,
+                                modelDir = store.modelDir(spec.id),
+                                threads = threads,
+                            )
+                        }
+                    outcome.fold(
+                        onSuccess = { result ->
+                            _lastBenchmark.value = result
+                            preferences.recordVoiceBenchmark(result.modelId, result.elapsedMs)
+                            val isParakeet =
+                                result.modelId == VoiceModelManifest.MODEL_ID_PARAKEET
+                            val passed =
+                                if (isParakeet) {
+                                    result.parakeetProjectedOk
+                                } else {
+                                    result.passes500MsCap
+                                }
+                            if (passed) {
+                                preferences.setVoiceDemotedTier(null)
                             }
-                        _statusMessage.value =
-                            "${spec.displayName}: ${result.elapsedMs} ms -- $verdict"
-                    },
-                    onFailure = { err ->
-                        _statusMessage.value = "Benchmark failed: ${err.message}"
-                    },
-                )
+                            val verdict =
+                                if (passed) {
+                                    if (isParakeet) {
+                                        "Pass (15s projected <= 500 ms cap)"
+                                    } else {
+                                        "Pass (<= 500 ms cap)"
+                                    }
+                                } else {
+                                    "Slow (> 500 ms cap); lower tier recommended"
+                                }
+                            _statusMessage.value =
+                                "${spec.displayName}: ${result.elapsedMs} ms -- $verdict"
+                        },
+                        onFailure = { err ->
+                            _statusMessage.value = "Benchmark failed: ${err.message}"
+                        },
+                    )
+                } finally {
+                    _isBenchmarkRunning.value = false
+                }
             }
         }
+
+        private fun activeDownloadIds(): Set<String> =
+            _downloadProgress.value
+                .filterValues { it.isRunning }
+                .keys
     }
