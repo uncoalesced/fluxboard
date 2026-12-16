@@ -95,6 +95,22 @@ class GlideSuggestionsTest {
             assertEquals(listOf("hell", "hallo"), viewModel.suggestions.value)
         }
 
+    /**
+     * Glide "hello", send an emoji from the picker, come back and tap "hallo": the replace
+     * sized itself to the glide and deleted the emoji. The resync MainIMEView runs on the way
+     * back to typing must void the offer.
+     */
+    @Test
+    fun `a resync after a panel visit voids the glide offer`() =
+        runTest(dispatcher) {
+            viewModel.onInputStarted(initialCapsMode = 0)
+            commitGlideAsTheViewDoes("hello", listOf("hello", "hallo"))
+
+            viewModel.onEditorContextChanged("hello " + String(Character.toChars(0x1F600)))
+
+            assertEquals(null, viewModel.consumeGlideCommit())
+        }
+
     /** The winner is already in the text; offering it again is a tap that does nothing. */
     @Test
     fun `the committed word is not offered back`() =
