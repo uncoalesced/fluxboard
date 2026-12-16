@@ -7,6 +7,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
+import com.uncoalesced.stickykeys.keyboardcore.layout.KeyDefinition
+import java.util.Currency
+import java.util.Locale
 
 // What a long press offers: the LongPress model, the alternates tables, and the strip state
 // that tracks which cell is under the finger.
@@ -79,6 +82,52 @@ private val PUNCTUATION_ALTERNATES =
  */
 internal val CURRENCY_ALTERNATES = listOf("€", "¥", "$", "¢", "₹")
 internal const val CURRENCY_DEFAULT_INDEX = 2
+
+/**
+ * The currency symbol for [locale], or `$` when it has none a key face can show.
+ *
+ * A locale with no region ("en") has no currency and makes `Currency.getInstance` throw. The
+ * symbol is asked for in the same locale, because the default-locale form of a foreign
+ * currency is often prefixed ("US$", "CA$"), and anything longer than one character is
+ * refused for the same reason: it would not fit on the key.
+ */
+internal fun currencySymbolFor(locale: Locale): String {
+    val symbol = runCatching { Currency.getInstance(locale).getSymbol(locale) }.getOrNull()
+    return if (symbol != null && symbol.codePointCount(0, symbol.length) == 1) symbol else "$"
+}
+
+/**
+ * [rows] with the shipped currency key showing [symbol] on its face.
+ *
+ * The hold strip keeps every currency, gains [symbol] if it is not already there, and opens on
+ * it, so `$` stays reachable everywhere. Matched by the key's alternates as well as its output,
+ * so a `$` the user placed on a custom layout is left alone.
+ */
+internal fun withLocalCurrency(
+    rows: List<List<KeyDefinition>>,
+    symbol: String,
+): List<List<KeyDefinition>> {
+    if (symbol == "$") return rows
+    val strip =
+        if (symbol in CURRENCY_ALTERNATES) {
+            CURRENCY_ALTERNATES
+        } else {
+            listOf(symbol) + CURRENCY_ALTERNATES
+        }
+    return rows.map { row ->
+        row.map { key ->
+            if (key.output == "$" && key.alternates == CURRENCY_ALTERNATES) {
+                key.copy(
+                    output = symbol,
+                    alternates = strip,
+                    alternatesDefaultIndex = strip.indexOf(symbol),
+                )
+            } else {
+                key
+            }
+        }
+    }
+}
 
 /**
  * What holding a digit on the number row offers.
