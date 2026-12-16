@@ -3,6 +3,7 @@ package com.uncoalesced.stickykeys.keyboardcore.ime
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import com.uncoalesced.stickykeys.keyboardcore.clipboard.ClipChipTracker
 import com.uncoalesced.stickykeys.keyboardcore.data.local.KeyboardPreferences
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.PredictionEngine
 import com.uncoalesced.stickykeys.stickercore.domain.repository.StickerRepository
@@ -27,8 +28,7 @@ internal class ImeViewModelFactory(
     private val clipboardDao: com.uncoalesced.stickykeys.keyboardcore.data.local.dao.ClipboardDao,
     private val repository: StickerRepository,
     private val emojiRepository: com.uncoalesced.stickykeys.keyboardcore.emoji.EmojiRepository,
-    private val clipChip: com.uncoalesced.stickykeys.keyboardcore.clipboard.ClipChipTracker =
-        com.uncoalesced.stickykeys.keyboardcore.clipboard.ClipChipTracker(),
+    private val clipChip: ClipChipTracker = ClipChipTracker(),
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
