@@ -207,6 +207,20 @@ class TypingViewModel
          */
         val numpadColumn: StateFlow<List<String>?> = _numpadColumn
 
+        private val _englishVariant = MutableStateFlow(EnglishVariant.US)
+
+        /** Resolved regional English variant driving dictionary, currency and decimal format. */
+        val englishVariant: StateFlow<EnglishVariant> = _englishVariant
+
+        /** Updates the active regional variant and swaps the engine's mapped dictionary. */
+        fun setEnglishVariant(variant: EnglishVariant) {
+            if (_englishVariant.value == variant) return
+            _englishVariant.value = variant
+            viewModelScope.launch {
+                predictionEngine.setEnglishVariant(variant)
+            }
+        }
+
         /**
          * The last copy, offered in the strip as a one-tap paste. The strip still filters it
          * through `visibleClip`, which knows the field and the privacy state.
