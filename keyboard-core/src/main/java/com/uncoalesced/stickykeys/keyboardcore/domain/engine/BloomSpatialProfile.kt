@@ -250,6 +250,7 @@ class BloomSpatialProfile {
 
     private fun charToIndex(char: Char): Int? {
         val c = char.lowercaseChar()
+        // English-only 'a'..'z' indexing; keeps BLOM v1 52-float layout unchanged.
         if (c !in 'a'..'z') return null
         return (c - 'a') * 2
     }
