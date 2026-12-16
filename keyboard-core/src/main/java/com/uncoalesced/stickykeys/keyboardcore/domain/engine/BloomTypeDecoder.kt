@@ -261,7 +261,8 @@ class BloomTypeDecoder(
                 }
 
                 // Pruning: stroke must pass near the key and progress forward
-                if (minDist <= 2.2f && bestIdx >= (beam.pathSampleIndex - 1).coerceAtLeast(0)) {
+                // bestIdx is never behind searchStart: the loop starts there.
+                if (minDist <= 2.2f) {
                     next.add(
                         BloomBeam(
                             offset = childOffset,
