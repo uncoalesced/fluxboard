@@ -217,19 +217,9 @@ internal class SpellingCorrector(
         // Article run-ons ("ilike") have divergent readings and are offered rather than replaced.
         if (isArticleRunOn(normalized)) return null
 
-        val effectivePersonalWords =
-            if (personalLexicon != null) {
-                val fromLex =
-                    personalLexicon
-                        .snapshot()
-                        .filter { it.value >= BloomPersonalLexicon.SHIELD_STRIKE_THRESHOLD }
-                        .map { (w, count) ->
-                            w to minOf(255f, 128f + count * 5f)
-                        }
-                (personalWords + fromLex).distinctBy { it.first }
-            } else {
-                personalWords
-            }
+        // Callers pass PredictionEngine.personalCorrectionTargets, which already merges the
+        // in-memory lexicon; merging it again here only repeated the work.
+        val effectivePersonalWords = personalWords
 
         // Spatial alignment boost for candidates matching physical touch points
         fun scoreCandidate(
@@ -446,19 +436,9 @@ internal class SpellingCorrector(
                 normalized,
                 maxCostOverride = minOf(MAX_EDIT_COST, normalized.length * MAX_COST_PER_LETTER),
             ) ?: return (split + doubledOffers).distinct().take(limit)
-        val effectivePersonalWords =
-            if (personalLexicon != null) {
-                val fromLex =
-                    personalLexicon
-                        .snapshot()
-                        .filter { it.value >= BloomPersonalLexicon.SHIELD_STRIKE_THRESHOLD }
-                        .map { (w, count) ->
-                            w to minOf(255f, 128f + count * 5f)
-                        }
-                (personalWords + fromLex).distinctBy { it.first }
-            } else {
-                personalWords
-            }
+        // Callers pass PredictionEngine.personalCorrectionTargets, which already merges the
+        // in-memory lexicon; merging it again here only repeated the work.
+        val effectivePersonalWords = personalWords
         val near =
             withPersonalWords(normalized, base, effectivePersonalWords)
                 .filter { it.first.word != normalized }
