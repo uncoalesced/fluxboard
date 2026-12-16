@@ -190,14 +190,18 @@ fun TypingKeyboardView(
     // session-scoped: a caps lock set while writing one message must not still be on when the
     // user taps into a search box somewhere else, and neither must the symbols page.
     val inputSession by typingViewModel.inputSession.collectAsState()
-    LaunchedEffect(inputSession, fieldKind) {
+    // Keyed on whether the field is a PIN, not on fieldKind itself: the privacy padlock flips
+    // NORMAL to PRIVATE in place, and re-running this then dropped caps lock and the symbols
+    // page under the user's finger.
+    val isPin = fieldKind == FieldKind.PIN
+    LaunchedEffect(inputSession, isPin) {
         // The field's own type wins over the letter-case reset. Both of these effects used to
         // force a LETTERS_* mode unconditionally, which is exactly what would have flipped a
         // numeric pad back to QWERTY the instant it was shown -- a keypad that looks right in
         // a screenshot and is gone by the time a finger reaches it.
         modeState.value =
             when {
-                fieldKind == FieldKind.PIN -> KeyboardMode.PIN
+                isPin -> KeyboardMode.PIN
                 shouldAutoCapitalize -> KeyboardMode.LETTERS_UPPER
                 else -> KeyboardMode.LETTERS_LOWER
             }
