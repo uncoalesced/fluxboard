@@ -94,19 +94,6 @@ internal fun precedingWord(textBeforeCursor: String): String? {
     return word.ifEmpty { null }?.lowercase()
 }
 
-/**
- * Whether the caret sits where a new sentence begins.
- *
- * Same reasoning as [wordUnderCaret]: derived from the editor rather than from what the last
- * keystroke happened to set, so moving the caret into the middle of existing text does not
- * leave auto-capitalize armed.
- */
-internal fun startsNewSentence(textBeforeCursor: String): Boolean {
-    val trimmed = textBeforeCursor.trimEnd { it == ' ' }
-    if (trimmed.isEmpty()) return true
-    return trimmed.last() in SENTENCE_ENDINGS || trimmed.last() == '\n'
-}
-
 /** Marks that close a sentence, so the next letter is capitalized. */
 internal const val SENTENCE_ENDINGS = ".!?"
 
