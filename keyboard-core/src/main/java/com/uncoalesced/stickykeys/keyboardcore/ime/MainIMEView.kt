@@ -119,6 +119,22 @@ fun MainIMEView(
         appModeState.value = AppMode.TYPING
     }
 
+    // Panels edit through this keyboard's own controller, so their edits look predicted and
+    // onUpdateSelection never resyncs. Without one read on the way back, a glide offer still in
+    // the strip sizes its replace to the glide and deletes the emoji just sent. One bounded read
+    // per panel visit, never per key.
+    val leftTyping = remember { mutableStateOf(false) }
+    LaunchedEffect(currentAppMode) {
+        if (currentAppMode != AppMode.TYPING) {
+            leftTyping.value = true
+        } else if (leftTyping.value) {
+            leftTyping.value = false
+            typingViewModel.onEditorContextChanged(
+                interceptingController.textBeforeCursor(WORD_CONTEXT_CHARS),
+            )
+        }
+    }
+
     // Sizing is read once, here, and published to every mode. rememberImePanelHeight() is
     // called from five different views and none of them should have to know about preferences
     // to be the right height.
