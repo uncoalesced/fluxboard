@@ -375,20 +375,17 @@ class PersonalLearningEngine(
         lexicon.clear()
         bigramCache.clear()
         quarantinedTypos.clear()
-        // Not left to onMemoryCleared alone: that hook exists only once PredictionEngine has
-        // been created in this process, and a vault left on disk restores every cleared word.
-        stateDir?.let { dir ->
-            try {
-                BloomStateFiles.deleteAll(dir)
-            } catch (e: Exception) {
-            }
-        }
         onMemoryCleared?.invoke()
         scope.launch {
             try {
                 synchronized(dbLock) {
                     personalDao.clear()
                     personalBigramDao?.clearAll()
+                    // Not left to onMemoryCleared alone: that hook exists only once PredictionEngine
+                    // has been created in this process, and a vault left on disk restores cleared words.
+                    stateDir?.let { dir ->
+                        BloomStateFiles.deleteAll(dir)
+                    }
                 }
             } catch (e: Exception) {
             }
