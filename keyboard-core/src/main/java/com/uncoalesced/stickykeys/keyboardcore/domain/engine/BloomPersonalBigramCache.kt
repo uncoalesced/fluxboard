@@ -159,29 +159,6 @@ class BloomPersonalBigramCache(
             .toList()
     }
 
-    /** Decays all transition counts by [amount], purging those reaching <= 0. */
-    fun decayAll(amount: Int = 1) {
-        if (amount <= 0) return
-        for ((prev, nextMap) in transitions) {
-            for ((next, _) in nextMap) {
-                nextMap.compute(next) { _, current ->
-                    val updated = (current ?: 0) - amount
-                    if (updated <= 0) {
-                        lastUsedTimestamps[prev]?.remove(next)
-                        if (current != null) pairCount.decrementAndGet()
-                        null
-                    } else {
-                        updated
-                    }
-                }
-            }
-            if (nextMap.isEmpty()) {
-                transitions.remove(prev)
-                lastUsedTimestamps.remove(prev)
-            }
-        }
-    }
-
     /** Total count of individual bigram transition pairs across all previous words. */
     fun totalTransitionsCount(): Int = pairCount.get()
 
