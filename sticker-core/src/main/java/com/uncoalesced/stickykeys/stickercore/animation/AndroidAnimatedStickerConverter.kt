@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
 import com.aureusapps.android.webpandroid.encoder.WebPAnimEncoder
 import com.shakster.gifkt.GifEncoder
 import kotlinx.coroutines.Dispatchers
@@ -49,11 +50,23 @@ class AndroidAnimatedStickerConverter
 
                     for (i in 0 until frameCount) {
                         val timeUs = (startMs + i * intervalMs) * 1000L
+                        // CLOSEST, not CLOSEST_SYNC: the sync frame is the nearest keyframe,
+                        // one every 1-2 s on most phones, so a clip played as a slideshow.
+                        // Decoding at the output size also avoids a full 4K bitmap per frame.
                         val rawBmp =
-                            retriever.getFrameAtTime(
-                                timeUs,
-                                MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                            )
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                                retriever.getScaledFrameAtTime(
+                                    timeUs,
+                                    MediaMetadataRetriever.OPTION_CLOSEST,
+                                    quality.maxDimensionPx,
+                                    quality.maxDimensionPx,
+                                )
+                            } else {
+                                retriever.getFrameAtTime(
+                                    timeUs,
+                                    MediaMetadataRetriever.OPTION_CLOSEST,
+                                )
+                            }
 
                         if (rawBmp != null) {
                             val scaledBmp = scaleToMaxDimension(rawBmp, quality.maxDimensionPx)
