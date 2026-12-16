@@ -223,6 +223,19 @@ internal class KeyAlternatesState {
     var cellWidthPx by androidx.compose.runtime.mutableFloatStateOf(1f)
         private set
 
+    /** Right edge the strip has to stay inside, in root coordinates. Set by the owning grid. */
+    var maxRightPx: Float = Float.POSITIVE_INFINITY
+
+    /**
+     * The strip's left edge as drawn, in root coordinates, after clamping it on screen.
+     *
+     * One number for drawing and selection. The strip used to clamp only when drawing, so near
+     * the right edge a finger over the drawn `:` cell selected `,`, and the last cells of the
+     * full-stop strip could never be reached.
+     */
+    var stripLeftPx by androidx.compose.runtime.mutableFloatStateOf(0f)
+        private set
+
     val visible: Boolean get() = anchor != null
 
     fun show(
@@ -234,6 +247,8 @@ internal class KeyAlternatesState {
         this.options = options
         this.anchor = anchor
         this.cellWidthPx = cellWidthPx.coerceAtLeast(1f)
+        val stripWidth = this.cellWidthPx * options.size
+        this.stripLeftPx = anchor.left.coerceIn(0f, maxOf(0f, maxRightPx - stripWidth))
         // Not always zero. A release with no drag commits whatever is selected here, so this
         // is what decides the "just hold it" character.
         this.selectedIndex = defaultIndex.coerceIn(0, maxOf(0, options.lastIndex))
@@ -241,9 +256,8 @@ internal class KeyAlternatesState {
 
     /** Track the finger across the strip. [x] is in root coordinates. */
     fun moveTo(x: Float) {
-        val bounds = anchor ?: return
-        if (options.isEmpty()) return
-        val offset = ((x - bounds.left) / cellWidthPx).toInt()
+        if (anchor == null || options.isEmpty()) return
+        val offset = ((x - stripLeftPx) / cellWidthPx).toInt()
         selectedIndex = offset.coerceIn(0, options.lastIndex)
     }
 
