@@ -199,6 +199,16 @@
     <string name="text_english_variant_auto">Automatic (from system locale)</string>
     <string name="text_voice_typing">Voice typing (offline)</string>
     <string name="text_voice_typing_summary">Download, sideload, or benchmark on-device speech models</string>
+    <string name="voice_settings_title">Voice typing (offline)</string>
+    <string name="voice_settings_device_profile">Device capability profile</string>
+    <string name="voice_settings_model_selection">Model selection</string>
+    <string name="voice_settings_wifi_only">Wi-Fi only for models over 100 MB</string>
+    <string name="voice_settings_wifi_only_summary">Prompts before downloading large models over mobile data</string>
+    <string name="voice_settings_load_file">Load model file</string>
+    <string name="voice_settings_run_benchmark">Run 5s test</string>
+    <string name="voice_settings_benchmarking">Benchmarking...</string>
+    <string name="voice_settings_available_models">Available offline models</string>
+    <string name="voice_settings_notices_title">Offline &amp; third-party notices</string>
     <plurals name="sticker_count">
         <item quantity="one">%1$d sticker</item>
         <item quantity="other">%1$d stickers</item>
