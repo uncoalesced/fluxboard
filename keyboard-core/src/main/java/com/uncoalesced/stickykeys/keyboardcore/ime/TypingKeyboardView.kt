@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,6 +47,7 @@ import com.uncoalesced.stickykeys.keyboardcore.R
 import com.uncoalesced.stickykeys.keyboardcore.theme.KeyStyle
 import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysTheme
 import com.uncoalesced.stickykeys.keyboardcore.theme.TypeScale
+import java.text.DecimalFormatSymbols
 
 @Composable
 fun TypingKeyboardView(
@@ -74,11 +76,30 @@ fun TypingKeyboardView(
     // each keystroke, which is enough on its own to stop it skipping.
     val fieldKind by typingViewModel.fieldKind.collectAsState()
     val shouldAutoCapitalize by typingViewModel.shouldAutoCapitalize.collectAsState()
+    val locale = LocalConfiguration.current.locales[0]
+    val currencySymbol = remember(locale) { currencySymbolFor(locale) }
+    // A number field's own column, or everything a number can take when the pad was opened
+    // from the 1234 key in a text field.
+    val numberFieldColumn by typingViewModel.numpadColumn.collectAsState()
+    val numpadSymbols =
+        numberFieldColumn ?: remember(locale) {
+            fullNumpadColumn(DecimalFormatSymbols.getInstance(locale).decimalSeparator)
+        }
 
     val keyRows =
-        remember(activeLayoutConfig, mode, showNumberRow, fieldKind, shouldAutoCapitalize) {
+        remember(
+            activeLayoutConfig,
+            mode,
+            showNumberRow,
+            fieldKind,
+            shouldAutoCapitalize,
+            currencySymbol,
+        ) {
             if (fieldKind == FieldKind.PIN) {
                 return@remember KeyboardRows(KeyboardLayouts.pinRows)
+            }
+            if (mode == KeyboardMode.NUMPAD) {
+                return@remember KeyboardRows(KeyboardLayouts.numpadRows)
             }
             val isLetterMode =
                 mode == KeyboardMode.LETTERS_LOWER ||
@@ -122,7 +143,14 @@ fun TypingKeyboardView(
                 // symbol pages used to live outside KeyboardLayoutConfig entirely, which is
                 // the single reason they could not be remapped, weighted, or given the corner
                 // hints and long-press alternates the letter pages have had all along.
-                KeyboardRows(KeyboardLayouts.symbolRowsForMode(mode, activeLayoutConfig))
+                // The currency key shows the local symbol. Swapped in here rather than stored,
+                // so a saved layout never freezes one locale's currency into itself.
+                KeyboardRows(
+                    withLocalCurrency(
+                        KeyboardLayouts.symbolRowsForMode(mode, activeLayoutConfig),
+                        currencySymbol,
+                    ),
+                )
             }
         }
 
@@ -202,6 +230,9 @@ fun TypingKeyboardView(
         modeState.value =
             when {
                 isPin -> KeyboardMode.PIN
+                // A number, phone or date field opens on the pad. Read once per session like
+                // capsCharacters: the pad's own ABC key must be able to leave it.
+                typingViewModel.numpadColumn.value != null -> KeyboardMode.NUMPAD
                 // A field that wants every letter in capitals (CAP_CHARACTERS): a code, a plate.
                 typingViewModel.capsCharacters.value -> KeyboardMode.LETTERS_CAPS_LOCK
                 shouldAutoCapitalize -> KeyboardMode.LETTERS_UPPER
@@ -474,29 +505,48 @@ fun TypingKeyboardView(
                     // coordinate space without the grid knowing it exists. KeyboardRowsView
                     // never reads glideTracker.trailPoints, so a moving finger repaints only
                     // the overlay -- the grid does not recompose for it.
-                    Box(modifier = Modifier.weight(1f)) {
-                        KeyboardRowsView(
-                            keyRows = keyRows,
-                            mode = mode,
-                            palette = StickyKeysTheme.colors,
-                            hasBackgroundImage = bgBitmap != null,
-                            onKeyPress = onKeyPress,
-                            onKeyRevoke = onKeyRevoke,
-                            modifier = Modifier.fillMaxSize(),
-                            onScrub = onScrub,
-                            onDeleteWord = onDeleteWord,
-                            // Null when the feature is off, which is what disables it: the
-                            // gesture branch is skipped entirely rather than running and
-                            // discarding its result, so a user who turns glide off gets the
-                            // old pointer handling back exactly.
-                            glide = if (glideEnabled) glideTracker else null,
-                            onGlide = onGlide,
-                            enterAction = enterAction,
-                            edgeInset = contentPadding,
-                            onTouchPress = onTouchPress,
-                        )
-                        if (glideEnabled) {
-                            GlideTrailOverlay(glideTracker = glideTracker)
+                    // The number pad's symbol column sits beside the grid, inside the same
+                    // fixed panel, so opening the pad never resizes the window. The grid's
+                    // weight is its own width in key units, which keeps a column cell as wide
+                    // as a digit.
+                    val numpad = mode == KeyboardMode.NUMPAD
+                    val gridWeight = if (numpad) NUMPAD_GRID_UNITS else 1f
+                    Row(modifier = Modifier.weight(1f)) {
+                        if (numpad) {
+                            NumpadSymbolColumn(
+                                symbols = numpadSymbols,
+                                onKeyPress = onKeyPress,
+                                modifier =
+                                    Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .padding(start = contentPadding),
+                            )
+                        }
+                        Box(modifier = Modifier.weight(gridWeight).fillMaxHeight()) {
+                            KeyboardRowsView(
+                                keyRows = keyRows,
+                                mode = mode,
+                                palette = StickyKeysTheme.colors,
+                                hasBackgroundImage = bgBitmap != null,
+                                onKeyPress = onKeyPress,
+                                onKeyRevoke = onKeyRevoke,
+                                modifier = Modifier.fillMaxSize(),
+                                onScrub = onScrub,
+                                onDeleteWord = onDeleteWord,
+                                // Null when the feature is off, which is what disables it: the
+                                // gesture branch is skipped entirely rather than running and
+                                // discarding its result, so a user who turns glide off gets the
+                                // old pointer handling back exactly.
+                                glide = if (glideEnabled) glideTracker else null,
+                                onGlide = onGlide,
+                                enterAction = enterAction,
+                                edgeInset = contentPadding,
+                                onTouchPress = onTouchPress,
+                            )
+                            if (glideEnabled) {
+                                GlideTrailOverlay(glideTracker = glideTracker)
+                            }
                         }
                     }
                 }
@@ -518,3 +568,6 @@ fun TypingKeyboardView(
         }
     }
 }
+
+/** The number pad grid's width in key units: three digits and the control column. */
+private const val NUMPAD_GRID_UNITS = 4.2f
