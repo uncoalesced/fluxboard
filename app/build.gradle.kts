@@ -31,8 +31,8 @@ android {
         applicationId = "com.uncoalesced.stickykeys"
         minSdk = 26
         targetSdk = 36
-        versionCode = 16
-        versionName = "v1.0.0-testing"
+        versionCode = 17
+        versionName = "v1.0.0-beta-2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
