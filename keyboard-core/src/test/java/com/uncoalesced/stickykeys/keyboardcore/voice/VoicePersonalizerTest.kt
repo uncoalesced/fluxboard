@@ -34,7 +34,7 @@ class VoicePersonalizerTest {
                 EnglishVariant.GB,
                 isIncognitoOrSensitive = false,
             )
-        assertEquals("Centre colour organise", gb.finalText)
+        assertEquals("Centre colour organise", gb)
 
         val ca =
             personalizer.personalize(
@@ -42,7 +42,7 @@ class VoicePersonalizerTest {
                 EnglishVariant.CA,
                 isIncognitoOrSensitive = false,
             )
-        assertEquals("CENTRE colour organize", ca.finalText)
+        assertEquals("CENTRE colour organize", ca)
 
         val us =
             personalizer.personalize(
@@ -50,24 +50,33 @@ class VoicePersonalizerTest {
                 EnglishVariant.US,
                 isIncognitoOrSensitive = false,
             )
-        assertEquals("Center color organize", us.finalText)
+        assertEquals("Center color organize", us)
+
+        val ph =
+            personalizer.personalize(
+                "Center color organize",
+                EnglishVariant.PH,
+                isIncognitoOrSensitive = false,
+            )
+        assertEquals("Center color organize", ph)
     }
 
     @Test
-    fun `personal lexicon shields known words unless incognito mode is active`() {
+    fun `personal lexicon shields two-strike words unless incognito mode is active`() {
         val entries = VoicePersonalizer.parseVarconStream(sampleVarcon.byteInputStream())
         val lexicon = BloomPersonalLexicon()
+        // One strike is not shielded yet; two strikes shield against VarCon rewrite.
+        lexicon.recordOccurrence("center", increment = 1)
         lexicon.recordOccurrence("color", increment = 2)
         val personalizer = VoicePersonalizer(entries, lexicon)
 
-        // Normal session shields user's typed word "color" against VarCon UK conversion
         val normal =
             personalizer.personalize(
                 "color and center",
                 EnglishVariant.GB,
                 isIncognitoOrSensitive = false,
             )
-        assertEquals("color and centre", normal.finalText)
+        assertEquals("color and centre", normal)
 
         // Incognito bypasses personal lexicon completely
         val incognito =
@@ -76,7 +85,7 @@ class VoicePersonalizerTest {
                 EnglishVariant.GB,
                 isIncognitoOrSensitive = true,
             )
-        assertEquals("colour and centre", incognito.finalText)
+        assertEquals("colour and centre", incognito)
     }
 
     @Test
