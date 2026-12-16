@@ -20,6 +20,7 @@ import java.security.MessageDigest
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(RobolectricTestRunner::class)
@@ -164,6 +165,7 @@ class VoiceSessionShutdownTest {
                 personalizer = personalizer,
                 backendFactory = fakeFactory,
                 audioSourceFactory = { fakeAudio },
+                commitDispatcher = { it() },
                 onLatencyDemotion = { demoted.set(it) },
             )
 
@@ -317,6 +319,7 @@ class VoiceSessionShutdownTest {
                 personalizer = VoicePersonalizer(emptyMap()),
                 backendFactory = slowFactory,
                 audioSourceFactory = { fakeAudio },
+                commitDispatcher = { it() },
                 onLatencyDemotion = { lower ->
                     demoted.set(lower)
                     demotedLatch.countDown()
@@ -331,6 +334,163 @@ class VoiceSessionShutdownTest {
         )
         assertTrue(demotedLatch.await(5, TimeUnit.SECONDS))
         assertEquals(VoiceModelManifest.MODEL_ID_TINY, demoted.get())
+        controller.shutdown()
+    }
+
+    @Test
+    fun `stopListening commitPending flushes tail and closes composing span`() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val root = tempFolder.newFolder("voice_models_flush")
+        val store = VoiceModelStore(root)
+        val payload = "tiny-flush".toByteArray()
+        val digest =
+            MessageDigest
+                .getInstance("SHA-256")
+                .digest(payload)
+                .joinToString("") { "%02x".format(it) }
+        val spec =
+            VoiceModelSpec(
+                id = VoiceModelManifest.MODEL_ID_TINY,
+                displayName = "Tiny",
+                tier = ChipClass.CLASS_A,
+                architecture = VoiceModelArchitecture.MOONSHINE_V2,
+                languageTag = "en",
+                diskBytes = payload.size.toLong(),
+                estimatedRuntimeRamMb = 140,
+                supportsDialects = setOf("en-US"),
+                license = "MIT",
+                deviceVerified = false,
+                files =
+                    listOf(
+                        ModelFileSpec(
+                            "encoder_model.ort",
+                            "tiny.ort",
+                            payload.size.toLong(),
+                            digest,
+                        ),
+                    ),
+            )
+        val manifest =
+            VoiceModelManifest(
+                schemaVersion = 1,
+                baseUrl = VoiceModelManifest.ALLOWED_MODELS_BASE_URL,
+                vad =
+                    VoiceVadSpec(
+                        "silero-vad-v5",
+                        "voice/silero_vad_v5.onnx",
+                        1,
+                        "0".repeat(64),
+                        "MIT",
+                    ),
+                models = listOf(spec),
+            )
+        val stage = tempFolder.newFolder("stage_flush")
+        File(stage, "encoder_model.ort").writeBytes(payload)
+        assertTrue(store.promoteFromStaging(spec, stage).isSuccess)
+
+        val finishCalls = AtomicInteger(0)
+        val idleLatch = CountDownLatch(1)
+        val flushedOnce = AtomicInteger(0)
+        val firstRead = CountDownLatch(1)
+        val fakeAudio =
+            object : PcmAudioSource {
+                @Volatile
+                private var open = true
+
+                override fun start(): Boolean = true
+
+                override fun readChunk(dest: ShortArray): Int {
+                    if (!open) return -1
+                    dest.fill(500)
+                    firstRead.countDown()
+                    Thread.sleep(15)
+                    return dest.size
+                }
+
+                override fun stop() {
+                    open = false
+                }
+
+                override fun close() {
+                    open = false
+                }
+            }
+        val factory =
+            object : VoiceBackendFactory {
+                override fun createRecognizer(
+                    spec: VoiceModelSpec,
+                    modelDir: File,
+                    threads: Int,
+                ): SpeechRecognizerBackend =
+                    object : SpeechRecognizerBackend {
+                        override fun transcribe(
+                            samples: FloatArray,
+                            sampleRate: Int,
+                        ): String = "flushed text"
+
+                        override fun close() = Unit
+                    }
+
+                override fun createVad(
+                    assets: AssetManager,
+                    vadAssetPath: String,
+                ): VadBackend =
+                    object : VadBackend {
+                        private var pendingFlush = false
+
+                        override fun acceptWaveform(samples: FloatArray) = Unit
+
+                        override fun isSpeechDetected(): Boolean = true
+
+                        override fun hasSegment(): Boolean = pendingFlush
+
+                        override fun popSegment(): FloatArray? {
+                            if (!pendingFlush) return null
+                            pendingFlush = false
+                            return FloatArray(512) { 0.1f }
+                        }
+
+                        override fun flush() {
+                            flushedOnce.incrementAndGet()
+                            pendingFlush = true
+                        }
+
+                        override fun reset() = Unit
+
+                        override fun close() = Unit
+                    }
+            }
+        val committed = CopyOnWriteArrayList<String>()
+        val controller =
+            VoiceSessionController(
+                context = ctx,
+                store = store,
+                personalizer = VoicePersonalizer(emptyMap()),
+                backendFactory = factory,
+                audioSourceFactory = { fakeAudio },
+                commitDispatcher = { it() },
+            )
+        controller.startSession(
+            manifest = manifest,
+            spec = spec,
+            englishVariant = EnglishVariant.US,
+            isIncognitoOrSensitive = false,
+            commitTarget =
+                VoiceCommitTarget(
+                    setComposingText = { committed.add(it) },
+                    finishComposingText = {
+                        finishCalls.incrementAndGet()
+                        idleLatch.countDown()
+                    },
+                ),
+        )
+        assertTrue(firstRead.await(2, TimeUnit.SECONDS))
+        Thread.sleep(80)
+        controller.stopListening(commitPending = true)
+        assertTrue(idleLatch.await(3, TimeUnit.SECONDS))
+        assertTrue(flushedOnce.get() >= 1)
+        assertTrue(finishCalls.get() >= 1)
+        assertTrue(committed.any { it.contains("flushed text") })
         controller.shutdown()
     }
 }
