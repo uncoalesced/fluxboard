@@ -175,8 +175,13 @@ class PredictionEngine
                     loadBloomTapProfile()
                     personalLearningEngine.prewarmSync()
                     reconcileCrossVersionMemory()
-                    if (buffer == null) {
-                        mapDictionary()
+                    dictSwapMutex.withLock {
+                        if (buffer == null) {
+                            buffer = mapAssetFile(activeDictAsset)
+                        }
+                        if (namesBuffer == null) {
+                            namesBuffer = mapAssetFile("names_dict.bin")
+                        }
                     }
                     isInitialized = true
                 }
@@ -328,11 +333,13 @@ class PredictionEngine
             bloomSpatialProfile.reset()
             SmartKeyHitbox.resetCentroids()
             adaptiveThreshold.reset()
-            // Each delete takes its store's I/O lock, so a save already in flight on the
-            // background scope cannot write the file back after the user cleared it.
-            try {
-                BloomStateFiles.deleteAll(context.filesDir)
-            } catch (e: Exception) {
+            // Deleted on the background scope alongside BloomStateFiles synchronization so clearing
+            // learned data never stalls Main on fd.sync().
+            scope.launch {
+                try {
+                    BloomStateFiles.deleteAll(context.filesDir)
+                } catch (e: Exception) {
+                }
             }
         }
 
