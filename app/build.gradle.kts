@@ -302,6 +302,9 @@ dependencies {
     implementation(project(":sticker-core"))
     implementation(project(":keyboard-core"))
     implementation(project(":transfer"))
+    // Already packaged through sticker-core; needed here to checkpoint both databases
+    // through Room's own connection before a transfer packs them.
+    implementation(libs.room.runtime)
 
     // Installs the generated baseline profile on devices whose store did not. Already on the
     // classpath transitively through Compose; declared so the profile cannot silently lose it.
