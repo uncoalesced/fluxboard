@@ -611,6 +611,15 @@ class StickyKeysIME :
     }
 
     /**
+     * The field's full length, for End. [moveCursor]'s read is capped at [MAX_SCAN], so End in a
+     * long note stopped 2000 characters down. One larger read, on a button press only.
+     */
+    private fun docEnd(ic: android.view.inputmethod.InputConnection): Int? =
+        ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)?.let {
+            it.startOffset + (it.text?.length ?: 0)
+        }
+
+    /**
      * Moves the caret entirely inside the InputConnection.
      *
      * This replaces `sendKeyEvent(KEYCODE_DPAD_*)`, which was the focus-escape bug. Android
@@ -628,15 +637,6 @@ class StickyKeysIME :
      * length -- an unbounded `getExtractedText` per scrub step would pull the whole field
      * across a binder transaction dozens of times a second.
      */
-    /**
-     * The field's full length, for End. [moveCursor]'s read is capped at [MAX_SCAN], so End in a
-     * long note stopped 2000 characters down. One larger read, on a button press only.
-     */
-    private fun docEnd(ic: android.view.inputmethod.InputConnection): Int? =
-        ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)?.let {
-            it.startOffset + (it.text?.length ?: 0)
-        }
-
     override fun moveCursor(
         move: CursorMove,
         extend: Boolean,
