@@ -30,9 +30,11 @@
     <string name="text_done">Done</string>
     <string name="text_back">Back</string>
     <string name="text_connecting_to_sender">Connecting to Sender...</string>
-    <string name="text_verifying_checksum_extracting">Verifying checksum &amp; Extracting...</string>
+    <string name="text_saving_received_data">Saving received data…</string>
     <string name="text_migration_successful">Migration Successful!</string>
-    <string name="text_please_restart_the_app_to_see_all_transferred_data">Please restart the app to see all transferred data.</string>
+    <string name="text_close_to_finish_transfer">FluxBoard closes once to put the transferred data in place. Open it again afterwards. If you choose Later, it happens the next time FluxBoard starts.</string>
+    <string name="text_close_fluxboard">Close FluxBoard</string>
+    <string name="text_later">Later</string>
     <string name="desc_pairing_qr_code">Pairing QR Code</string>
     <string name="text_camera_permission_title">Camera access for pairing</string>
     <string name="text_camera_permission_rationale">FluxBoard uses the camera only to read the pairing QR code shown on your other device. Nothing is recorded, stored, or sent anywhere.</string>
