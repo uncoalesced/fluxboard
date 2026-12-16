@@ -4,6 +4,7 @@ package com.uncoalesced.stickykeys.ui.screens
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -72,6 +73,7 @@ fun KeyboardSettingsScreen(
     viewModel: KeyboardSettingsViewModel = hiltViewModel(),
     onNavigateToThemeEditor: () -> Unit = {},
     onNavigateToLayoutEditor: () -> Unit = {},
+    onNavigateToVoiceSettings: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsState()
 
@@ -89,6 +91,7 @@ fun KeyboardSettingsScreen(
             val bloomTypeLearning by viewModel.bloomTypeLearning.collectAsState()
             val personalizedLearning by viewModel.personalizedLearning.collectAsState()
             val englishVariantOverride by viewModel.englishVariantOverride.collectAsState()
+            val voiceOnboardingDone by viewModel.voiceOnboardingDone.collectAsState()
             val keyboardHeight by viewModel.keyboardHeightPercent.collectAsState()
             val keyboardBottomPadding by viewModel.keyboardBottomPaddingDp.collectAsState()
 
@@ -154,6 +157,8 @@ fun KeyboardSettingsScreen(
             val summaryDoubleSpace = stringResource(R.string.text_double_space_period_summary)
             val labelEnglishVariant = stringResource(R.string.text_english_variant)
             val labelEnglishVariantAuto = stringResource(R.string.text_english_variant_auto)
+            val labelVoiceTyping = stringResource(R.string.text_voice_typing)
+            val summaryVoiceTyping = stringResource(R.string.text_voice_typing_summary)
 
             val labelHeight = stringResource(R.string.text_keyboard_height)
             val summaryHeight = stringResource(R.string.text_keyboard_height_summary)
@@ -204,7 +209,16 @@ fun KeyboardSettingsScreen(
                 // Hides itself once the keyboard is both enabled and selected. Above the
                 // stats, because until it is gone there is nothing to count.
                 com.uncoalesced.stickykeys.ui.components
-                    .KeyboardSetupCard()
+                    .KeyboardSetupCard(
+                        showVoiceSetup = !voiceOnboardingDone,
+                        onEnableVoiceTyping = {
+                            viewModel.setVoiceOnboardingDone(true)
+                            onNavigateToVoiceSettings()
+                        },
+                        onSkipVoiceTyping = {
+                            viewModel.setVoiceOnboardingDone(true)
+                        },
+                    )
 
                 // YOUR TYPING
                 //
@@ -310,6 +324,8 @@ fun KeyboardSettingsScreen(
                         labelDoubleSpace,
                         labelPersonalizedLearning,
                         labelEnglishVariant,
+                        labelVoiceTyping,
+                        summaryVoiceTyping,
                     )
                 ) {
                     SettingsGroup(
@@ -417,6 +433,32 @@ fun KeyboardSettingsScreen(
                                 checked = doubleSpacePeriod,
                                 onCheckedChange = { viewModel.setDoubleSpacePeriod(it) },
                             )
+                        }
+                        if (matches(labelVoiceTyping, summaryVoiceTyping)) {
+                            Row(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clickable(onClick = onNavigateToVoiceSettings)
+                                        .padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = labelVoiceTyping,
+                                        style = MaterialTheme.typography.titleMedium,
+                                    )
+                                    Text(
+                                        text = summaryVoiceTyping,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                TextButton(onClick = onNavigateToVoiceSettings) {
+                                    Text("Manage")
+                                }
+                            }
                         }
                     }
                 }
