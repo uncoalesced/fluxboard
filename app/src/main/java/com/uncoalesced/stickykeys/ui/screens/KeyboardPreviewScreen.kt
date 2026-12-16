@@ -98,7 +98,6 @@ private class PreviewKeyboardController(
 
     override fun sendEnter() = commitText("\n")
 
-    override fun handleEditorAction() = Unit
 
     override fun switchMode(mode: AppMode) = Unit
 
