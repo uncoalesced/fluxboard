@@ -751,7 +751,10 @@ class TypingViewModel
             if (currentWord.isNotEmpty()) {
                 // The first backspace of a run is the only moment the whole word is still
                 // known. Later presses must not overwrite it with the shrinking remainder.
-                if (backspacedWord == null) backspacedWord = currentWord
+                // Never in a sensitive field: the strip would show the deleted password.
+                if (backspacedWord == null && !_fieldKind.value.isSensitive) {
+                    backspacedWord = currentWord
+                }
                 val remaining =
                     if (textBeforeCursor.isNotEmpty()) {
                         val deleteLen =
