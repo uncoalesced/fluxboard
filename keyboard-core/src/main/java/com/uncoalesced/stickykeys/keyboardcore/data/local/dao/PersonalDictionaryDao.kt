@@ -38,8 +38,26 @@ interface PersonalDictionaryDao {
     @Query("DELETE FROM personal_dictionary WHERE word = :word")
     fun deleteWord(word: String): Int
 
-    @Query("DELETE FROM personal_dictionary WHERE lastUsedTimestamp < :cutoffTimestamp")
+    /**
+     * Idle words fade rather than vanish. Only one-off words (frequency below 2) are deleted
+     * here; [halveIdleEntries] halves the rest. Deleting every idle word meant a surname typed
+     * 200 times was gone after 31 quiet days, and autocorrect started "fixing" it again.
+     */
+    @Query(
+        "DELETE FROM personal_dictionary " +
+            "WHERE lastUsedTimestamp < :cutoffTimestamp AND frequency < 2",
+    )
     fun pruneOldEntries(cutoffTimestamp: Long): Int
+
+    /** Halves idle words and restarts their idle clock, so the next halving is a period away. */
+    @Query(
+        "UPDATE personal_dictionary SET frequency = frequency / 2, lastUsedTimestamp = :now " +
+            "WHERE lastUsedTimestamp < :cutoffTimestamp",
+    )
+    fun halveIdleEntries(
+        cutoffTimestamp: Long,
+        now: Long,
+    ): Int
 
     @Query("DELETE FROM personal_dictionary")
     fun clear(): Int
