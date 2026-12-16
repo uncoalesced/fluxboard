@@ -3,6 +3,7 @@ package com.uncoalesced.stickykeys.keyboardcore.theme
 
 import android.content.Context
 import com.uncoalesced.stickykeys.keyboardcore.data.local.KeyboardPreferences
+import com.uncoalesced.stickykeys.keyboardcore.domain.engine.writeFileAtomically
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -160,10 +161,17 @@ class ThemeManager
             }
         }
 
+        private val saveLock = Any()
+
         suspend fun saveCustomTheme(theme: KeyboardTheme) {
             withContext(Dispatchers.IO) {
                 val file = File(customThemesDir, "${theme.id}.json")
-                file.writeText(theme.toJson().toString(2))
+                // Temp file then rename: a kill mid-write used to leave truncated JSON, which
+                // the next load quarantined as .corrupt, silently losing the user's theme. The
+                // editor saves per slider frame, so writers are serialised for the shared temp.
+                synchronized(saveLock) {
+                    writeFileAtomically(file, theme.toJson().toString(2).toByteArray())
+                }
 
                 // Reload
                 loadThemes()
