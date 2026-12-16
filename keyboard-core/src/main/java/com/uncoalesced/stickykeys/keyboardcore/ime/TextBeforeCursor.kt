@@ -1,6 +1,8 @@
 // Engineered by uncoalesced
 package com.uncoalesced.stickykeys.keyboardcore.ime
 
+import android.text.InputType
+
 // Pure reads of the text before the caret: word boundaries, sentence starts, double-space
 // handling. Kept out of TypingViewModel so each can be tested without a keyboard.
 
@@ -107,6 +109,68 @@ internal fun startsNewSentence(textBeforeCursor: String): Boolean {
 
 /** Marks that close a sentence, so the next letter is capitalized. */
 internal const val SENTENCE_ENDINGS = ".!?"
+
+/**
+ * The caps mode, out of [reqModes], that applies at the end of [text].
+ *
+ * Android's `TextUtils.getCapsMode`, ported line for line so it can run on this keyboard's own
+ * copy of the recent text on every key -- a blocking read of the host per keystroke is what
+ * this codebase forbids -- and in plain JVM tests, where the framework method is a stub.
+ * `CapsModeOracleTest` holds it to the platform's answers. Its rules are the platform's: a
+ * sentence starts after `.`, `!` or `?` *and a space*, so `google.com` and `3.5` stay lower
+ * case; a period after a word that already holds one is an abbreviation (`e.g. `, `U.S. `,
+ * and `Wait... `); quotes and brackets on either side are looked through.
+ */
+internal fun capsModeAt(
+    text: CharSequence,
+    reqModes: Int,
+): Int {
+    var mode = 0
+    if (reqModes and InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS != 0) {
+        mode = mode or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+    }
+    val wordsOrSentences =
+        InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+    if (reqModes and wordsOrSentences == 0) return mode
+    // Back over opening punctuation.
+    var i = text.length
+    while (i > 0) {
+        val c = text[i - 1]
+        if (c != '"' && c != '\'' && c.category != CharCategory.START_PUNCTUATION) break
+        i--
+    }
+    // Start of a paragraph, with optional whitespace.
+    var j = i
+    while (j > 0 && (text[j - 1] == ' ' || text[j - 1] == '\t')) j--
+    if (j == 0 || text[j - 1] == '\n') return mode or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+    // Or the start of a word, for a field that wants every word.
+    if (reqModes and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES == 0) {
+        if (i != j) mode = mode or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+        return mode
+    }
+    // A sentence needs a space after its terminator.
+    if (i == j) return mode
+    // Back over closing punctuation.
+    while (j > 0) {
+        val c = text[j - 1]
+        if (c != '"' && c != '\'' && c.category != CharCategory.END_PUNCTUATION) break
+        j--
+    }
+    if (j == 0) return mode
+    val end = text[j - 1]
+    if (end != '.' && end != '?' && end != '!') return mode
+    if (end == '.') {
+        // A word ending in a period that also contains one is an abbreviation.
+        var k = j - 2
+        while (k >= 0) {
+            val c = text[k]
+            if (c == '.') return mode
+            if (!c.isLetter()) break
+            k--
+        }
+    }
+    return mode or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+}
 
 /**
  * How close together two taps must be to count as one gesture.
