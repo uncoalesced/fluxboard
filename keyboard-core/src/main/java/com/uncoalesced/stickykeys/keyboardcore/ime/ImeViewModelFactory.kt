@@ -27,6 +27,8 @@ internal class ImeViewModelFactory(
     private val clipboardDao: com.uncoalesced.stickykeys.keyboardcore.data.local.dao.ClipboardDao,
     private val repository: StickerRepository,
     private val emojiRepository: com.uncoalesced.stickykeys.keyboardcore.emoji.EmojiRepository,
+    private val clipChip: com.uncoalesced.stickykeys.keyboardcore.clipboard.ClipChipTracker =
+        com.uncoalesced.stickykeys.keyboardcore.clipboard.ClipChipTracker(),
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -40,9 +42,10 @@ internal class ImeViewModelFactory(
                 incognitoState,
                 usageLog,
                 typingStats,
+                clipChip,
             ) as T
         } else if (modelClass.isAssignableFrom(ClipboardIMEViewModel::class.java)) {
-            return ClipboardIMEViewModel(clipboardDao) as T
+            return ClipboardIMEViewModel(clipboardDao, clipChip) as T
         } else if (modelClass.isAssignableFrom(EmojiPickerViewModel::class.java)) {
             return EmojiPickerViewModel(
                 repository,
