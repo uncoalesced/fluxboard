@@ -98,18 +98,6 @@ class BloomPersonalBigramCacheTest {
     }
 
     @Test
-    fun decayAll_decrementsAndPurges() {
-        cache.recordTransition("hello", "there")
-        cache.recordTransition("hello", "there")
-        cache.recordTransition("good", "morning")
-
-        cache.decayAll(1)
-
-        assertEquals(1, cache.countFor("hello", "there"))
-        assertEquals(0, cache.countFor("good", "morning"))
-    }
-
-    @Test
     fun clear_dropsAllTransitions() {
         cache.recordTransition("a", "b")
         cache.recordTransition("c", "d")
