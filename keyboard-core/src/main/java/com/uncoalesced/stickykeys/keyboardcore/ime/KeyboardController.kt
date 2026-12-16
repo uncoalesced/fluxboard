@@ -49,8 +49,6 @@ interface KeyboardController {
 
     fun sendEnter()
 
-    fun handleEditorAction() = Unit
-
     fun switchMode(mode: AppMode)
 
     /**
