@@ -393,8 +393,6 @@ private class FakeController(
 
     override fun sendEnter() = Unit
 
-    override fun handleEditorAction() = Unit
-
     override fun switchMode(mode: AppMode) = Unit
 
     override fun moveCursor(
