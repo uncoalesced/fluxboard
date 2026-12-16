@@ -195,6 +195,8 @@
     <string name="desc_delete_layout">Delete layout</string>
     <string name="title_delete_layout">Delete Layout?</string>
     <string name="msg_delete_layout_confirm">Are you sure you want to delete \'%1$s\'? This cannot be undone.</string>
+    <string name="text_english_variant">English variant</string>
+    <string name="text_english_variant_auto">Automatic (from system locale)</string>
     <plurals name="sticker_count">
         <item quantity="one">%1$d sticker</item>
         <item quantity="other">%1$d stickers</item>
