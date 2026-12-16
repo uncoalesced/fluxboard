@@ -93,6 +93,7 @@ fun keyGlyph(
         // Per the supplied symbols-page reference, which labels this key "{&=".
         "SYMBOLS_SHIFT" -> KeyGlyph.Label("{&=")
         "ABC" -> KeyGlyph.Label("ABC")
+        "NUMPAD" -> KeyGlyph.Label("1234")
         "SPACE" -> KeyGlyph.Label(" ")
         else -> KeyGlyph.Label(keyOutput)
     }
