@@ -4,6 +4,7 @@ package com.uncoalesced.stickykeys.keyboardcore.data.local
 import android.content.Context
 import android.content.SharedPreferences
 import com.uncoalesced.stickykeys.keyboardcore.haptics.DEFAULT_HAPTICS_PERCENT
+import com.uncoalesced.stickykeys.keyboardcore.ime.EnglishVariant
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -176,11 +177,25 @@ class KeyboardPreferences
             MutableStateFlow(prefs.getBoolean("glide_typing", true))
         val glideTypingEnabled: StateFlow<Boolean> = _glideTypingEnabled.asStateFlow()
 
+        /** Manual English variant tag (`"auto"` follows system locales). */
+        private val _englishVariantOverride =
+            MutableStateFlow(
+                prefs.getString("english_variant_override", "auto") ?: "auto",
+            )
+        val englishVariantOverride: StateFlow<String> = _englishVariantOverride.asStateFlow()
+
         // The "media_metadata" key is deliberately not read or written any more. It backed a
         // v0.1.6-BETA opt-in for showing the playing track, which needed a
         // NotificationListenerService -- and Play Protect blocks the install of any sideloaded
         // app that declares one. The service is gone (see keyboard-core's manifest), so the
         // preference has nothing left to enable. Any stored value is simply ignored.
+
+        /** Sets the manual English variant override (`"auto"` or an [EnglishVariant.tag]). */
+        fun setEnglishVariantOverride(tag: String) {
+            val normalized = EnglishVariant.fromTag(tag)?.tag ?: EnglishVariant.OVERRIDE_AUTO
+            prefs.edit().putString("english_variant_override", normalized).apply()
+            _englishVariantOverride.value = normalized
+        }
 
         /** Turns glide typing on or off. */
         fun setGlideTyping(enabled: Boolean) {
