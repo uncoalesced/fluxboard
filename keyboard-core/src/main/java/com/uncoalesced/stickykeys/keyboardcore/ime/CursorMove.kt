@@ -57,8 +57,15 @@ internal fun cursorTargetFor(
     val toLineEnd = after.indexOf('\n').let { if (it < 0) after.length else it }
 
     return when (move) {
-        CursorMove.LEFT -> if (before.isEmpty()) null else caret - 1
-        CursorMove.RIGHT -> if (after.isEmpty()) null else caret + 1
+        // Whole surrogate pairs, or the caret parks inside an emoji and splits it.
+        CursorMove.LEFT -> if (before.isEmpty()) null else caret - backspaceLengthFor(before)
+        CursorMove.RIGHT ->
+            when {
+                after.isEmpty() -> null
+                after.length >= 2 && after[0].isHighSurrogate() && after[1].isLowSurrogate() ->
+                    caret + 2
+                else -> caret + 1
+            }
         CursorMove.DOC_START -> if (caret == 0) null else 0
         CursorMove.DOC_END -> if (after.isEmpty()) null else caret + after.length
         CursorMove.UP -> {
