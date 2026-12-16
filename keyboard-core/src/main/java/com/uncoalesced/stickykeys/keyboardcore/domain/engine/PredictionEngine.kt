@@ -16,6 +16,7 @@ import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.MappedByteBuffer
 import java.nio.channels.FileChannel
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -29,6 +30,16 @@ private const val PERSONAL_TARGET_BASE = 128f
 
 /** The top of the base dictionary's frequency scale. */
 private const val MAX_FREQUENCY = 255f
+
+/**
+ * What a learned word used [count] times is worth on the base dictionary's 1-255 scale.
+ *
+ * One rule everywhere. The strip used to score a learned word at `count * 5` while
+ * autocorrect scored the same word at `128 + count * 5`, so autocorrect would correct *to* a
+ * word the strip never offered.
+ */
+private fun personalScore(count: Int): Float =
+    (PERSONAL_TARGET_BASE + count * PERSONAL_WEIGHT).coerceAtMost(MAX_FREQUENCY)
 
 /**
  * Most personal words scored per correction. Each costs one small edit-distance table, and
@@ -252,9 +263,20 @@ class PredictionEngine
             }
         }
 
+        /** Set while a vault save is queued; see [syncMemoryVaultAsync]. */
+        private val vaultSaveQueued = AtomicBoolean(false)
+
+        /** Set while a profile save is queued; see [saveBloomSpatialProfileAsync]. */
+        private val profileSaveQueued = AtomicBoolean(false)
+
         private fun syncMemoryVaultAsync() {
             if (personalLearningEngine.bigramDao == null) return
+            // Coalesced: every learned word used to queue a full vault encode and write. One
+            // queued save covers the burst; clearing the flag first means a word learned while
+            // it runs queues the next one, so nothing is lost.
+            if (!vaultSaveQueued.compareAndSet(false, true)) return
             scope.launch {
+                vaultSaveQueued.set(false)
                 try {
                     BloomMemoryVault.saveCurrentState(
                         vaultFile = File(context.filesDir, "bloom_user_memory.bin"),
@@ -268,7 +290,9 @@ class PredictionEngine
         }
 
         private fun saveBloomSpatialProfileAsync() {
+            if (!profileSaveQueued.compareAndSet(false, true)) return
             scope.launch {
+                profileSaveQueued.set(false)
                 saveBloomSpatialProfile()
             }
         }
@@ -350,15 +374,23 @@ class PredictionEngine
                     personalLearningEngine.lexicon
                         .wordsMatchingPrefix(normalized, 5)
                         .filter { it.second >= BloomPersonalLexicon.SHIELD_STRIKE_THRESHOLD }
-                        .map { Suggestion(it.first, it.second * PERSONAL_WEIGHT) }
+                        .map { Suggestion(it.first, personalScore(it.second)) }
+                // The in-memory lexicon mirrors the table up to its 5,000-word cap. The Room
+                // query is a full-table LIKE scan per keystroke, so it runs only when the
+                // lexicon came up short, which is when a word past the cap could matter.
                 val dbPersonal =
-                    try {
-                        personalDao
-                            .getSuggestionsForPrefix(normalized, 5)
-                            .filter { it.frequency >= BloomPersonalLexicon.SHIELD_STRIKE_THRESHOLD }
-                            .map { Suggestion(it.word, it.frequency * PERSONAL_WEIGHT) }
-                    } catch (e: Exception) {
+                    if (l1Personal.size >= 5) {
                         emptyList()
+                    } else {
+                        try {
+                            personalDao
+                                .getSuggestionsForPrefix(normalized, 5)
+                                .filter {
+                                    it.frequency >= BloomPersonalLexicon.SHIELD_STRIKE_THRESHOLD
+                                }.map { Suggestion(it.word, personalScore(it.frequency)) }
+                        } catch (e: Exception) {
+                            emptyList()
+                        }
                     }
                 val personalSuggestions = (l1Personal + dbPersonal).distinctBy { it.word }
 
@@ -571,7 +603,9 @@ class PredictionEngine
             keyCentroids: (Char) -> Pair<Float, Float>?,
             isSensitive: Boolean = false,
         ) {
-            if (isSensitive) return
+            // Same gate as every other learning write: a host that asked not to be learned
+            // from (an incognito tab) must not move the spatial profile either.
+            if (isSensitive || personalLearningEngine.isIncognitoOrPassword) return
             val normalized = word.lowercase().trim()
             if (normalized.length < 2 || !trajectory.isUsable) return
 
@@ -623,7 +657,8 @@ class PredictionEngine
             keyCentroids: (Char) -> Pair<Float, Float>?,
             isSensitive: Boolean = false,
         ) {
-            if (isSensitive || !trajectory.isUsable) return
+            if (isSensitive || personalLearningEngine.isIncognitoOrPassword) return
+            if (!trajectory.isUsable) return
             bloomSpatialProfile.rollbackLastLearning()
             recordRevert(wrongWord)
             learnGlideWord(chosenWord, trajectory, keyCentroids, isSensitive)
@@ -783,9 +818,7 @@ class PredictionEngine
                         .filter { it.second >= BloomPersonalLexicon.SHIELD_STRIKE_THRESHOLD }
                 if (personalMatches.isNotEmpty()) {
                     val topCount = personalMatches.first().second
-                    val personalBoost =
-                        (PERSONAL_TARGET_BASE + topCount * PERSONAL_WEIGHT)
-                            .coerceAtMost(MAX_FREQUENCY)
+                    val personalBoost = personalScore(topCount)
                     result[cand] = (result[cand] ?: 0f) + personalBoost
                 }
             }
@@ -873,7 +906,9 @@ class PredictionEngine
                 // never corrected. A single occurrence is not enough -- otherwise every
                 // one-off typo would permanently disable its own correction.
                 if (personalLearningEngine.lexicon.isShielded(normalized)) return@withContext null
-                val personalEntry = personalDao.getWord(normalized)
+                // Guarded like every other DAO call here: a SQLiteException on this path
+                // escaped into an unhandled coroutine and took the keyboard down on a space.
+                val personalEntry = runCatching { personalDao.getWord(normalized) }.getOrNull()
                 if (personalEntry != null &&
                     personalEntry.frequency >= BloomPersonalLexicon.SHIELD_STRIKE_THRESHOLD
                 ) {
@@ -977,7 +1012,9 @@ class PredictionEngine
                 ) {
                     return@withContext emptyList()
                 }
-                val personalEntry = personalDao.getWord(normalized)
+                // Guarded like every other DAO call here: a SQLiteException on this path
+                // escaped into an unhandled coroutine and took the keyboard down on a space.
+                val personalEntry = runCatching { personalDao.getWord(normalized) }.getOrNull()
                 if (personalEntry != null &&
                     personalEntry.frequency >= BloomPersonalLexicon.SHIELD_STRIKE_THRESHOLD
                 ) {
@@ -1021,11 +1058,7 @@ class PredictionEngine
                         .getFrequentWords(
                             minFrequency = BloomPersonalLexicon.SHIELD_STRIKE_THRESHOLD,
                             limit = MAX_PERSONAL_TARGETS,
-                        ).map {
-                            it.word to
-                                (PERSONAL_TARGET_BASE + it.frequency * PERSONAL_WEIGHT)
-                                    .coerceAtMost(MAX_FREQUENCY)
-                        }
+                        ).map { it.word to personalScore(it.frequency) }
                 } catch (e: Exception) {
                     emptyList()
                 }
@@ -1033,12 +1066,7 @@ class PredictionEngine
                 personalLearningEngine.lexicon
                     .snapshot()
                     .filter { it.value >= BloomPersonalLexicon.SHIELD_STRIKE_THRESHOLD }
-                    .map { (w, count) ->
-                        w to
-                            (PERSONAL_TARGET_BASE + count * PERSONAL_WEIGHT).coerceAtMost(
-                                MAX_FREQUENCY,
-                            )
-                    }
+                    .map { (w, count) -> w to personalScore(count) }
             return (fromLexicon + fromDb).distinctBy { it.first }.take(MAX_PERSONAL_TARGETS)
         }
     }
