@@ -73,7 +73,6 @@ internal fun rememberInterceptingController(
 
             override fun sendEnter() = delegate.sendEnter()
 
-
             override fun switchMode(mode: AppMode) {
                 appModeState.value = mode
                 delegate.switchMode(mode)
