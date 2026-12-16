@@ -27,6 +27,9 @@ internal object SmartKeyHitbox {
     private const val MAX_SCALE: Float = 1.35f
     private const val MAX_RETARGET_DISTANCE: Float = 1.35f
 
+    /** Neutral finite distance when a character is absent from the grid (e.g. accented). */
+    private const val NEUTRAL_NON_GRID_DISTANCE = 2.0f
+
     private const val MAGIC = 0x42544150 // "BTAP"
     private const val VERSION = 1
     private const val NUM_FLOATS = 52
@@ -195,10 +198,11 @@ internal object SmartKeyHitbox {
         }
     }
 
-    /** Returns a 52-float snapshot (deltaX, deltaY for 'a'..'z') of learned tap centroids. */
+    /** Returns a 52-float snapshot (deltaX, deltaY for English 'a'..'z') of learned tap centroids. */
     @Synchronized
     fun snapshot(): FloatArray {
         val out = FloatArray(NUM_FLOATS)
+        // English-only 26-letter slot mapping; keeps BTAP v1 binary layout unchanged.
         for (i in 0 until 26) {
             val ch = ('a'.code + i).toChar()
             val pair = runningCentroids[ch] ?: continue
@@ -339,8 +343,8 @@ internal object SmartKeyHitbox {
         val typedLower = touch.char.lowercaseChar()
         val candLower = candidateChar.lowercaseChar()
 
-        val typedPos = nominalPositions[typedLower] ?: return Float.MAX_VALUE
-        val candPos = nominalPositions[candLower] ?: return Float.MAX_VALUE
+        val typedPos = nominalPositions[typedLower] ?: return NEUTRAL_NON_GRID_DISTANCE
+        val candPos = nominalPositions[candLower] ?: return NEUTRAL_NON_GRID_DISTANCE
 
         val (meanX, meanY) = getCentroid(typedLower)
         val touchX = typedPos.x + (touch.normalizedX - meanX)
@@ -363,8 +367,8 @@ internal object SmartKeyHitbox {
         val typedLower = touch.char.lowercaseChar()
         val candLower = candidateChar.lowercaseChar()
 
-        val typedPos = nominalPositions[typedLower] ?: return Float.MAX_VALUE
-        val candPos = nominalPositions[candLower] ?: return Float.MAX_VALUE
+        val typedPos = nominalPositions[typedLower] ?: return NEUTRAL_NON_GRID_DISTANCE
+        val candPos = nominalPositions[candLower] ?: return NEUTRAL_NON_GRID_DISTANCE
 
         val (meanX, meanY) = getCentroid(typedLower)
         val touchX = typedPos.x + (touch.normalizedX - meanX)
