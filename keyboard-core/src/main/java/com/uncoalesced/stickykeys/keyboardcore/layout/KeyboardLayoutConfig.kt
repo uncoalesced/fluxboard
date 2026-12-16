@@ -201,33 +201,5 @@ data class KeyboardLayoutConfig(
                         ?: KeyboardLayouts.symbolsShiftedRows,
             )
         }
-
-        /** Convert a legacy List<List<String>> layout into a KeyboardLayoutConfig. */
-        fun fromLegacyLayout(
-            id: String,
-            name: String,
-            legacyRows: List<List<String>>,
-        ): KeyboardLayoutConfig {
-            val rows =
-                legacyRows.map { row ->
-                    row.map { label ->
-                        val weight =
-                            when (label) {
-                                "SPACE" -> 4f
-                                "ENTER", "SHIFT", "DEL", "SYMBOLS", "ABC",
-                                "EMOJI", "STICKERS", "SYMBOLS_SHIFT",
-                                -> 1.5f
-                                else -> 1f
-                            }
-                        KeyDefinition(
-                            id = "key_${label.lowercase().replace(" ", "_")}",
-                            output = label,
-                            displayLabel = null,
-                            weight = weight,
-                        )
-                    }
-                }
-            return KeyboardLayoutConfig(id = id, name = name, rows = rows)
-        }
     }
 }
