@@ -235,11 +235,12 @@ class StickyKeysIME :
         restarting: Boolean,
     ) {
         super.onStartInputView(editorInfo, restarting)
-        // Seed capitalization from the field's declared initial state. Deliberately
-        // NOT InputConnection.getCursorCapsMode(): that is a synchronous IPC into the
-        // host app's UI thread, and calling it per keystroke freezes this keyboard
-        // whenever the host is busy. LatinIME and FlorisBoard seed-and-track for the
-        // same reason. From here on the state is tracked locally in TypingViewModel.
+        // Capitalization follows the field's own CAP_* flags and is tracked locally from here
+        // on, with the platform's rules (capsModeAt) applied to text this keyboard already
+        // has. Deliberately NOT InputConnection.getCursorCapsMode(): that is a synchronous
+        // IPC into the host app's UI thread, and calling it per keystroke freezes this
+        // keyboard whenever the host is busy. LatinIME and FlorisBoard seed-and-track for
+        // the same reason.
         val info = editorInfo ?: currentInputEditorInfo
         // A fresh field reports its caret here and nowhere else -- onUpdateSelection only
         // fires on subsequent moves -- so without this the first cursor move of every session
@@ -249,6 +250,7 @@ class StickyKeysIME :
         selEnd = (info?.initialSelEnd ?: 0).coerceAtLeast(selStart)
         typingViewModel().onInputStarted(
             initialCapsMode = info?.initialCapsMode ?: 0,
+            capsFlags = capsFlagsFor(info?.inputType ?: 0),
             fieldKind = fieldKindFor(info?.inputType ?: 0),
             noPersonalizedLearning = noPersonalizedLearning(info),
             enterIsNewline =
@@ -260,8 +262,9 @@ class StickyKeysIME :
         // A field can be focused with the caret already inside a word -- editing an existing
         // draft, or a search box being corrected. onInputStarted clears the word tracker, so
         // without this the first suggestion tap in such a field would size its replacement
-        // against an empty word. One read per session, not per keystroke.
-        typingViewModel().onEditorContextChanged(textBeforeCursor(WORD_CONTEXT_CHARS))
+        // against an empty word. One read per session, not per keystroke. A read the host does
+        // not answer leaves the initialCapsMode seed in place.
+        typingViewModel().onEditorContextChanged(readTextBeforeCursor(WORD_CONTEXT_CHARS))
     }
 
     private fun typingViewModel(): TypingViewModel =
@@ -341,7 +344,7 @@ class StickyKeysIME :
             selEnd = newSelEnd
         }
         if (external) {
-            typingViewModel().onEditorContextChanged(textBeforeCursor(WORD_CONTEXT_CHARS))
+            typingViewModel().onEditorContextChanged(readTextBeforeCursor(WORD_CONTEXT_CHARS))
         }
         // No getCursorCapsMode() call here on purpose -- see onStartInputView.
     }
@@ -426,9 +429,9 @@ class StickyKeysIME :
             // A selection deletes as a unit, same as a physical Delete key over a highlighted
             // range. commitText("", 1) replaces the selection with nothing --
             // deleteSurroundingText explicitly ignores any active selection, so it is the
-            // wrong call here.
+            // wrong call here. No caret prediction: the typing model only knows the text up to
+            // the selection end, so the host's report must read as external and resync it.
             ic.commitText("", 1)
-            predictCaret(minOf(selStart, selEnd))
             return
         }
         val before = ic.getTextBeforeCursor(2, 0)?.toString() ?: ""
@@ -442,17 +445,20 @@ class StickyKeysIME :
         if (charCount <= 0) return
         val ic = currentInputConnection ?: return
         if (selStart != selEnd) {
-            // A selection deletes as a unit and its size is its own, not the caller's.
+            // A selection deletes as a unit and its size is its own, not the caller's. Left
+            // unpredicted for the same reason as in sendDelete.
             ic.commitText("", 1)
-            predictCaret(minOf(selStart, selEnd))
             return
         }
         ic.deleteSurroundingText(charCount, 0)
         predictCaret((selEnd - charCount).coerceAtLeast(0))
     }
 
-    override fun textBeforeCursor(maxChars: Int): String =
-        currentInputConnection?.getTextBeforeCursor(maxChars, 0)?.toString() ?: ""
+    override fun textBeforeCursor(maxChars: Int): String = readTextBeforeCursor(maxChars) ?: ""
+
+    /** Null when there is no connection or the host did not answer, which is not an empty field. */
+    private fun readTextBeforeCursor(maxChars: Int): String? =
+        currentInputConnection?.getTextBeforeCursor(maxChars, 0)?.toString()
 
     /**
      * Records where this keyboard's own edit should have left the caret.
