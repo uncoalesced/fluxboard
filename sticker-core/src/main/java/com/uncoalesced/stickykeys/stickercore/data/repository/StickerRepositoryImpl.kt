@@ -105,10 +105,10 @@ class StickerRepositoryImpl
 
         override suspend fun deleteSticker(id: String) =
             withContext(Dispatchers.IO) {
-                // Delete from disk
-                fileManager.deleteFiles(id)
-                // Delete from DB
+                // Row first: a row with no files is a broken thumbnail forever, while files
+                // with no row are only unreachable bytes.
                 stickerDao.deleteStickerById(id)
+                fileManager.deleteFiles(id)
             }
 
         override suspend fun toggleFavourite(id: String) =
