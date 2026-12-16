@@ -138,7 +138,8 @@ internal fun rememberDeleteWordHandler(
     }
 
 /**
- * Space-bar scrub: one caret step per call, in the direction given.
+ * Space-bar scrub: one caret step per call, in the direction given, and a resync on direction 0,
+ * which [runScrub] sends once when the scrub ends.
  *
  * Remembered for the same reason as the key-press handler: an unmemoized lambda here is
  * a fresh instance every recomposition, which hands the space bar a changed parameter and
@@ -150,7 +151,16 @@ internal fun rememberScrubHandler(
     typingViewModel: TypingViewModel,
 ): (Int, Boolean) -> Unit =
     remember(keyboardController, typingViewModel) {
-        { direction: Int, withHaptic: Boolean ->
+        scrub@{ direction: Int, withHaptic: Boolean ->
+            if (direction == 0) {
+                // The scrub ended. Its steps are predicted moves, so nothing resynced the typing
+                // model on the way: one read here puts the word and the capitalization back in
+                // step with where the caret stopped. Learns nothing.
+                typingViewModel.onEditorContextChanged(
+                    keyboardController.textBeforeCursor(WORD_CONTEXT_CHARS),
+                )
+                return@scrub
+            }
             if (withHaptic) typingViewModel.performKeyPressHaptic()
             // moveCursor, never a DPAD key event. An arrow the editor cannot consume --
             // which is exactly what a scrub run to either end of the text produces -- is
