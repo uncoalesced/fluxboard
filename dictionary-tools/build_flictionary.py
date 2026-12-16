@@ -12,6 +12,7 @@ blocklist: only corpus words that also appear in a real spelling dictionary
 """
 
 import argparse
+from collections import deque
 import math
 import struct
 import sys
@@ -165,19 +166,26 @@ def build_trie(rows):
     print("Trie built. Calculating offsets...")
 
     # Flatten the tree using BFS to optimize locality
+    # The format stores a child count in one byte and each edge char in one UTF-16 unit.
+    # Anything that does not fit used to be truncated silently, shipping a dictionary with
+    # words missing; refuse it instead. deque: list.pop(0) made the walk quadratic.
     nodes = []
-    queue = [root]
+    queue = deque([root])
     while queue:
-        node = queue.pop(0)
+        node = queue.popleft()
         nodes.append(node)
+        if len(node.children) > 255:
+            sys.exit(f"Node has {len(node.children)} children; the format allows 255.")
         for char, child in sorted(node.children.items()):
+            if ord(char) > 0xFFFF:
+                sys.exit(f"Character U+{ord(char):X} is outside the BMP; the format stores one UTF-16 unit.")
             queue.append(child)
 
     # Calculate offsets
     current_offset = 4  # 4 bytes for magic header 'FLCT'
     for node in nodes:
         node.offset = current_offset
-        child_count = min(255, len(node.children))  # clamp to 255
+        child_count = len(node.children)
         node_size = 3 + (child_count * 6)
         current_offset += node_size
 
@@ -197,7 +205,7 @@ def write_flictionary(nodes, output_file):
         f.write(b"FLCT")
 
         for node in nodes:
-            children_items = sorted(node.children.items())[:255]  # max 255 children
+            children_items = sorted(node.children.items())
             child_count = len(children_items)
 
             # Node header: freq (1B), is_terminal (1B), child_count (1B)
@@ -209,12 +217,8 @@ def write_flictionary(nodes, output_file):
 
             # Children: char (2B utf-16be), child_offset (4B int)
             for char, child in children_items:
-                # Get UTF-16 encoded char, take first 2 bytes
+                # One UTF-16 unit; build_trie has already rejected anything wider.
                 char_bytes = char.encode("utf-16-be")
-                if len(char_bytes) > 2:
-                    char_bytes = char_bytes[:2]
-                elif len(char_bytes) < 2:
-                    char_bytes = char_bytes.ljust(2, b"\x00")
 
                 f.write(char_bytes)
                 f.write(struct.pack(">I", child.offset))
