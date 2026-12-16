@@ -181,9 +181,12 @@ internal fun rememberGlideHandler(
 ): (GlideStroke) -> Unit =
     remember(keyboardController, typingViewModel, coroutineScope, modeState) {
         { stroke: GlideStroke ->
+            // The decode suspends; a glide finished in one field must not land in the next.
+            val session = typingViewModel.inputSession.value
             coroutineScope.launch {
                 val candidates = typingViewModel.decodeGlide(stroke)
                 val decoded = candidates.firstOrNull() ?: return@launch
+                if (typingViewModel.inputSession.value != session) return@launch
                 // The decoder only ever returns lower case -- the dictionary is lower case
                 // and the tracker lowercases every key it records -- so the case the user
                 // actually asked for is applied here. Read from the flow rather than the
@@ -198,7 +201,11 @@ internal fun rememberGlideHandler(
                 // word the finger crossed on the way is dropped rather than deleted. The
                 // keys were never committed; only the tracker saw them.
                 typingViewModel.onWordAbandoned()
-                keyboardController.commitText("$word ")
+                // One bounded read per glide, never per key: without it a glide after a tapped
+                // word is glued on ("Iam ").
+                val lead =
+                    if (glideNeedsLeadingSpace(keyboardController.textBeforeCursor(1))) " " else ""
+                keyboardController.commitText("$lead$word ")
                 typingViewModel.onGlideCommitted(word, alternatives, stroke)
                 modeAfterPrintableKey(currentMode, typingViewModel.shouldAutoCapitalize.value)
                     ?.let { modeState.value = it }
@@ -243,3 +250,9 @@ internal fun rememberSuggestionTapHandler(
             typingViewModel.onSuggestionSelected(suggestion)
         }
     }
+
+/** Whether a glide must start with a space: the caret sits right after a word or a terminator. */
+internal fun glideNeedsLeadingSpace(before: String): Boolean {
+    val last = before.lastOrNull() ?: return false
+    return last.isLetterOrDigit() || last in ".,!?;:"
+}
