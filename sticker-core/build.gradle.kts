@@ -27,6 +27,12 @@ kotlin {
     }
 }
 
+// Room writes each schema version here; the JSON is committed so the next migration can be
+// tested against the exact schema it upgrades from.
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.hilt.android)
