@@ -59,7 +59,7 @@ class WorkManagerVoiceDownloadBridge
 
             WorkManager
                 .getInstance(context)
-                .enqueueUniqueWork(uniqueWorkName(modelId), ExistingWorkPolicy.KEEP, request)
+                .enqueueUniqueWork(uniqueWorkName(modelId), ExistingWorkPolicy.REPLACE, request)
             ensureObserving(modelId)
         }
 
