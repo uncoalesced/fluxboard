@@ -234,12 +234,8 @@ class BloomTrajectoryAligner {
                 }
             }
 
-            // 7. Doubled-letter dwell credit: doubled letter collapses onto same vertex with neutral cost
-            val doubledCredit = 0f
-
-            val totalScore =
-                startCost + endCost + (normalizedDtwCost * 2.2f) + pivotDelta - doubledCredit
-            return totalScore
+            // A doubled letter collapses onto the same vertex at no cost; see COST_DOUBLE_LETTER.
+            return startCost + endCost + (normalizedDtwCost * 2.2f) + pivotDelta
         }
     }
 
