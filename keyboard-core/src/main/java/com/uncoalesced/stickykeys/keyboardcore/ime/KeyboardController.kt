@@ -5,6 +5,18 @@ interface KeyboardController {
     fun commitText(text: String)
 
     /**
+     * Replaces any active composing region with [text] and keeps composing open for streaming
+     * partial updates (used by offline voice input).
+     */
+    fun setComposingText(text: String)
+
+    /**
+     * Closes any active composing region without deleting its text, committing it cleanly into
+     * the host editor.
+     */
+    fun finishComposingText()
+
+    /**
      * Up to [maxChars] characters immediately before the cursor, as the editor actually has
      * them. Empty when there is no input connection.
      *
