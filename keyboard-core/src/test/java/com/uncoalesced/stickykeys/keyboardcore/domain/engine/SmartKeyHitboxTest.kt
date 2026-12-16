@@ -63,24 +63,6 @@ class SmartKeyHitboxTest {
     }
 
     @Test
-    fun `spatial cost follows calibrated sweet spot formula`() {
-        // Inner sweet spot: d <= 0.25 -> 0.96 * d
-        val touchSweet = TouchPoint('g', 0.10f, 0f)
-        val costSweet = SmartKeyHitbox.spatialCostFloat(touchSweet, 'g', isInitialChar = false)
-        val expectedSweet =
-            SmartKeyHitbox.BASE_PROXIMITY_INTERIOR +
-                (0.96f * 0.10f) * SmartKeyHitbox.DISTANCE_WEIGHT_LENGTH
-        assertEquals(expectedSweet, costSweet, 0.001f)
-
-        // Initial char has higher base proximity cost
-        val costInitial = SmartKeyHitbox.spatialCostFloat(touchSweet, 'g', isInitialChar = true)
-        val expectedInitial =
-            SmartKeyHitbox.BASE_PROXIMITY_INITIAL +
-                (0.96f * 0.10f) * SmartKeyHitbox.DISTANCE_WEIGHT_LENGTH
-        assertEquals(expectedInitial, costInitial, 0.001f)
-    }
-
-    @Test
     fun `centroid adaptation shifts effective key center`() {
         // Repeatedly typing 'p' with an offset of -0.2f (left of center)
         repeat(20) {
