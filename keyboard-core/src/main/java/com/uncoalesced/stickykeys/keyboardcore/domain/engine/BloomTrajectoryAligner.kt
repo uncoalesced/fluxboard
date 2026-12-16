@@ -178,7 +178,10 @@ class BloomTrajectoryAligner {
             if (outSampleIndices != null) {
                 var currS = tCount - 1
                 var currV = lastV
-                val vertexBestSample = IntArray(vertexCount) { tCount - 1 }
+                // -1 means "no sample": a letter the path skipped by cutting the corner. It used
+                // to start at the lift-off sample, so a skipped letter learned that its key sits
+                // where the stroke ended. learnGlideWord ignores indices outside the trajectory.
+                val vertexBestSample = IntArray(vertexCount) { -1 }
 
                 while (currS > 0 && currV >= 0) {
                     vertexBestSample[currV] = currS
