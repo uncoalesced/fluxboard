@@ -41,6 +41,12 @@ kotlin {
     }
 }
 
+// Room writes each schema version here; the JSON is committed so the next migration can be
+// tested against the exact schema it upgrades from.
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 // Opt-in Compose compiler stability report:
 //   .\gradlew.bat :keyboard-core:assembleDebug -PcomposeMetrics
 // Writes which composables are skippable and which parameters are unstable to
