@@ -992,6 +992,7 @@ class TypingViewModel
                 val touches = touchesSnapshot ?: consumeWordTouches()
                 if (touches.isNotEmpty()) {
                     if (!_fieldKind.value.isSensitive &&
+                        !literalField &&
                         !incognitoState.active.value &&
                         isBiomechanicalLearningEnabled()
                     ) {
@@ -1335,6 +1336,7 @@ class TypingViewModel
                 if (trajectory != null &&
                     stroke.keyCentroids.isNotEmpty() &&
                     !_fieldKind.value.isSensitive &&
+                    !literalField &&
                     isBiomechanicalLearningEnabled()
                 ) {
                     predictionEngine.correctGlideLearning(
