@@ -38,7 +38,11 @@ object VoiceDownloadPolicy {
         allowMetered: Boolean,
         runAttemptCount: Int,
     ): DownloadPreconditionResult {
-        if (!downloadUrl.startsWith(VoiceModelManifest.ALLOWED_MODELS_BASE_URL)) {
+        if (!downloadUrl.startsWith(VoiceModelManifest.ALLOWED_MODELS_BASE_URL) ||
+            downloadUrl.contains("..") ||
+            downloadUrl.contains('?') ||
+            downloadUrl.contains('#')
+        ) {
             return DownloadPreconditionResult.DisallowedUrl(downloadUrl)
         }
         if (runAttemptCount >= MAX_RETRY_ATTEMPTS) {
