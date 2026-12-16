@@ -129,7 +129,6 @@ class StickyKeysIME :
         savedStateRegistryController.performRestore(null)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
         clipboardHistoryManager.startListening()
-        requestHighRefreshRate()
     }
 
     /**
@@ -352,6 +351,9 @@ class StickyKeysIME :
         usageLog.onSessionStart()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        // Here, not in onCreate: the decor view has no display until the window is attached,
+        // so the request made from onCreate returned early and never reached the compositor.
+        requestHighRefreshRate()
     }
 
     override fun onWindowHidden() {
@@ -626,6 +628,15 @@ class StickyKeysIME :
      * length -- an unbounded `getExtractedText` per scrub step would pull the whole field
      * across a binder transaction dozens of times a second.
      */
+    /**
+     * The field's full length, for End. [moveCursor]'s read is capped at [MAX_SCAN], so End in a
+     * long note stopped 2000 characters down. One larger read, on a button press only.
+     */
+    private fun docEnd(ic: android.view.inputmethod.InputConnection): Int? =
+        ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)?.let {
+            it.startOffset + (it.text?.length ?: 0)
+        }
+
     override fun moveCursor(
         move: CursorMove,
         extend: Boolean,
@@ -637,11 +648,25 @@ class StickyKeysIME :
         // One character either side is enough for the two moves that make up a scrub, which is
         // the only path that runs at speed. The wider read is taken only for moves that
         // genuinely depend on where the line boundaries are.
-        val scan = if (move == CursorMove.LEFT || move == CursorMove.RIGHT) 1 else MAX_SCAN
-        val before = ic.getTextBeforeCursor(scan, 0)?.toString() ?: return
-        val after = ic.getTextAfterCursor(scan, 0)?.toString() ?: return
+        // Two, not one: an emoji is two UTF-16 units, and a one-unit step stops between them.
+        val scan = if (move == CursorMove.LEFT || move == CursorMove.RIGHT) 2 else MAX_SCAN
+        var before = ic.getTextBeforeCursor(scan, 0)?.toString() ?: return
+        var after = ic.getTextAfterCursor(scan, 0)?.toString() ?: return
+        // The two reads are anchored on the selection's outer edges, but the end that moves is
+        // selEnd. Put the selected text back on the side of selEnd it lies on, or shrinking a
+        // selection reads text from the wrong end and is refused. Selection mode only.
+        if (extend && selStart != selEnd) {
+            val selected = ic.getSelectedText(0)?.toString().orEmpty()
+            if (selEnd > selStart) {
+                before = (before + selected).takeLast(scan)
+            } else {
+                after = (selected + after).take(scan)
+            }
+        }
 
-        val target = cursorTargetFor(before, after, caret, move)?.coerceAtLeast(0)
+        val target =
+            (if (move == CursorMove.DOC_END) docEnd(ic)?.takeIf { it > caret } else null)
+                ?: cursorTargetFor(before, after, caret, move)?.coerceAtLeast(0)
         if (target == null) {
             // Fired on the transition into "stuck", not on every refused step. A held scrub at
             // the end of the text asks for a move every few milliseconds, and an unthrottled
