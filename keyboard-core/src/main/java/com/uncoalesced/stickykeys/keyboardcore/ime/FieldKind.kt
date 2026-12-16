@@ -164,3 +164,22 @@ fun isLiteralField(inputType: Int): Boolean {
         else -> false
     }
 }
+
+/**
+ * The capitalization the field asked for: its `TYPE_TEXT_FLAG_CAP_*` bits, or 0.
+ *
+ * Text fields only. A number field reuses the same bits for SIGNED and DECIMAL, so reading them
+ * there would turn a signed amount field into one that wants every letter in capitals. No flag
+ * means no auto-capitalize at all, which is what Gboard and AOSP do: a URL bar, an email or a
+ * search box that declares nothing gets nothing.
+ */
+fun capsFlagsFor(inputType: Int): Int {
+    if (inputType and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT) return 0
+    return inputType and CAPS_FLAGS
+}
+
+/** Every caps request a text field can make. */
+const val CAPS_FLAGS =
+    InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or
+        InputType.TYPE_TEXT_FLAG_CAP_WORDS or
+        InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
