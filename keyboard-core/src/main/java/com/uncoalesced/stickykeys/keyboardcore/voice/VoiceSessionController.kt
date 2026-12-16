@@ -7,16 +7,22 @@ import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.os.Handler
+import android.os.Looper
 import com.uncoalesced.stickykeys.keyboardcore.ime.EnglishVariant
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -39,37 +45,43 @@ object AndroidPcmAudioSourceFactory {
 }
 
 private class AndroidAudioRecordSource : PcmAudioSource {
+    @Volatile
     private var recorder: AudioRecord? = null
 
     @SuppressLint("MissingPermission")
-    override fun start(): Boolean {
-        val minBytes =
-            AudioRecord
-                .getMinBufferSize(
+    override fun start(): Boolean =
+        runCatching {
+            val minBytes =
+                AudioRecord
+                    .getMinBufferSize(
+                        SherpaVoiceBackendFactory.SAMPLE_RATE_HZ,
+                        AudioFormat.CHANNEL_IN_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT,
+                    ).coerceAtLeast(8192)
+            val rec =
+                AudioRecord(
+                    MediaRecorder.AudioSource.VOICE_RECOGNITION,
                     SherpaVoiceBackendFactory.SAMPLE_RATE_HZ,
                     AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT,
-                ).coerceAtLeast(8192)
-        val rec =
-            AudioRecord(
-                MediaRecorder.AudioSource.VOICE_RECOGNITION,
-                SherpaVoiceBackendFactory.SAMPLE_RATE_HZ,
-                AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,
-                minBytes * 2,
-            )
-        if (rec.state != AudioRecord.STATE_INITIALIZED) {
-            rec.release()
-            return false
+                    minBytes * 2,
+                )
+            if (rec.state != AudioRecord.STATE_INITIALIZED) {
+                rec.release()
+                return false
+            }
+            recorder = rec
+            rec.startRecording()
+            rec.recordingState == AudioRecord.RECORDSTATE_RECORDING
+        }.getOrElse {
+            runCatching { recorder?.release() }
+            recorder = null
+            false
         }
-        recorder = rec
-        rec.startRecording()
-        return rec.recordingState == AudioRecord.RECORDSTATE_RECORDING
-    }
 
     override fun readChunk(dest: ShortArray): Int {
         val rec = recorder ?: return -1
-        return rec.read(dest, 0, dest.size)
+        return runCatching { rec.read(dest, 0, dest.size) }.getOrDefault(-1)
     }
 
     override fun stop() {
@@ -89,8 +101,9 @@ data class VoiceCommitTarget(
 )
 
 /**
- * Coordinates 16 kHz microphone capture, Silero VAD segmentation, partial composing updates,
- * runtime 500 ms latency demotion, strict input-session guards, and idle model release.
+ * Coordinates 16 kHz microphone capture on a dedicated reader thread, Silero VAD segmentation
+ * and ONNX decode on a worker coroutine, Main-thread InputConnection marshaling under a strict
+ * session token, runtime 500 ms latency demotion, and idle memory unload.
  */
 class VoiceSessionController(
     private val context: Context,
@@ -100,16 +113,29 @@ class VoiceSessionController(
     private val audioSourceFactory: () -> PcmAudioSource = {
         AndroidPcmAudioSourceFactory.create()
     },
+    private val commitDispatcher: (() -> Unit) -> Unit = { block ->
+        val mainHandler = Handler(Looper.getMainLooper())
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            block()
+        } else {
+            mainHandler.post(block)
+        }
+    },
     private val onLatencyDemotion: (String) -> Unit = {},
 ) {
-    private val dispatcher =
+    private val readerDispatcher =
         Executors
             .newSingleThreadExecutor { r ->
-                Thread(r, "fluxboard-voice").apply {
-                    isDaemon = true
-                }
+                Thread(r, "fluxboard-voice-audio").apply { isDaemon = true }
             }.asCoroutineDispatcher()
-    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    private val decodeDispatcher =
+        Executors
+            .newSingleThreadExecutor { r ->
+                Thread(r, "fluxboard-voice-decode").apply { isDaemon = true }
+            }.asCoroutineDispatcher()
+
+    private val readerScope = CoroutineScope(SupervisorJob() + readerDispatcher)
+    private val decodeScope = CoroutineScope(SupervisorJob() + decodeDispatcher)
 
     private val _state = MutableStateFlow<VoiceSessionState>(VoiceSessionState.Idle)
     val state: StateFlow<VoiceSessionState> = _state.asStateFlow()
@@ -120,15 +146,17 @@ class VoiceSessionController(
 
     @Volatile
     private var activeSessionToken: Long = 0L
-    private var captureJob: Job? = null
+
+    @Volatile
+    private var audioSource: PcmAudioSource? = null
+
+    private var readerJob: Job? = null
+    private var decodeJob: Job? = null
     private var idleUnloadJob: Job? = null
 
     private var cachedRecognizer: SpeechRecognizerBackend? = null
     private var cachedModelId: String? = null
     private var cachedVad: VadBackend? = null
-
-    @Volatile
-    private var audioSource: PcmAudioSource? = null
 
     @Volatile
     var isModelLoaded: Boolean = false
@@ -143,23 +171,35 @@ class VoiceSessionController(
     ) {
         if (isIncognitoOrSensitive) return
         idleUnloadJob?.cancel()
-        stopInternal(commitPending = false, commitTarget = null)
+        invalidateAndStopNow()
 
         val token = sessionCounter.incrementAndGet()
         activeSessionToken = token
         listening.set(true)
         _state.value = VoiceSessionState.Listening(0f, "", spec.id)
 
-        captureJob =
-            scope.launch {
-                runCaptureLoop(
+        val audioChannel =
+            Channel<AudioFrame>(
+                capacity = AUDIO_CHANNEL_CAPACITY,
+                onBufferOverflow = BufferOverflow.DROP_OLDEST,
+            )
+
+        decodeJob =
+            decodeScope.launch {
+                runDecodeLoop(
                     token = token,
                     manifest = manifest,
                     spec = spec,
+                    audioChannel = audioChannel,
                     englishVariant = englishVariant,
                     isIncognitoOrSensitive = isIncognitoOrSensitive,
                     commitTarget = commitTarget,
                 )
+            }
+
+        readerJob =
+            readerScope.launch {
+                runReaderLoop(token = token, audioChannel = audioChannel)
             }
     }
 
@@ -182,6 +222,10 @@ class VoiceSessionController(
         _state.value = VoiceSessionState.ModelMissing(recommendedModelId)
     }
 
+    fun reportError(message: String) {
+        _state.value = VoiceSessionState.Error(message)
+    }
+
     fun resetStateToIdle() {
         if (!listening.get()) {
             _state.value = VoiceSessionState.Idle
@@ -189,44 +233,43 @@ class VoiceSessionController(
     }
 
     /**
-     * Stops active microphone capture immediately on the caller thread so a blocking `readChunk`
-     * never delays teardown. When [commitPending] is false or session token has rolled (field switch
-     * or window hidden), nothing is written to the editor.
+     * Stops microphone capture. When [commitPending] is true, leaves [activeSessionToken] intact
+     * so the decoder flushes trailing speech and closes the composing span cleanly; when false,
+     * invalidates immediately so no further editor mutations occur.
      */
     fun stopListening(
         commitPending: Boolean,
         commitTarget: VoiceCommitTarget? = null,
     ) {
         if (!commitPending) {
-            activeSessionToken = sessionCounter.incrementAndGet()
+            invalidateAndStopNow()
+            return
         }
         listening.set(false)
         runCatching { audioSource?.stop() }
-        if (!commitPending) {
+        if (decodeJob?.isActive != true) {
+            val token = activeSessionToken
+            if (commitTarget != null) {
+                dispatchGuarded(token) { commitTarget.finishComposingText() }
+            }
             _state.value = VoiceSessionState.Idle
-            scheduleIdleUnload()
-        } else if (
-            captureJob?.isActive != true &&
-            commitTarget != null &&
-            isCurrentToken(activeSessionToken)
-        ) {
-            commitTarget.finishComposingText()
-            _state.value = VoiceSessionState.Idle
-            scheduleIdleUnload()
+            scheduleIdleUnloadIfLoaded()
         }
     }
 
     /**
      * Synchronous-safe abort for `onWindowHidden`, `onStartInputView` field change, and `onDestroy`.
+     * Never calls `AudioRecord.release()` across threads; signals `stop()` so the reader's `finally`
+     * owns native teardown after `readChunk` unblocks.
      */
     fun invalidateAndStopNow() {
         activeSessionToken = sessionCounter.incrementAndGet()
         listening.set(false)
-        captureJob?.cancel()
-        runCatching { audioSource?.close() }
-        audioSource = null
+        runCatching { audioSource?.stop() }
+        readerJob?.cancel()
+        decodeJob?.cancel()
         _state.value = VoiceSessionState.Idle
-        scheduleIdleUnload()
+        scheduleIdleUnloadIfLoaded()
     }
 
     fun onTrimMemory(level: Int) {
@@ -237,153 +280,182 @@ class VoiceSessionController(
 
     fun releaseLoadedModelsNow() {
         invalidateAndStopNow()
-        scope.launch {
-            unloadBackendsInternal()
+        if (cachedRecognizer != null || cachedVad != null) {
+            decodeScope.launch {
+                unloadBackendsInternal()
+            }
         }
     }
 
     fun shutdown() {
         invalidateAndStopNow()
-        scope.launch {
-            unloadBackendsInternal()
+        if (cachedRecognizer != null || cachedVad != null) {
+            decodeScope.launch {
+                unloadBackendsInternal()
+            }
         }
     }
 
-    private suspend fun runCaptureLoop(
+    private suspend fun runReaderLoop(
         token: Long,
-        manifest: VoiceModelManifest,
-        spec: VoiceModelSpec,
-        englishVariant: EnglishVariant,
-        isIncognitoOrSensitive: Boolean,
-        commitTarget: VoiceCommitTarget,
+        audioChannel: Channel<AudioFrame>,
     ) {
         val source = audioSourceFactory()
         audioSource = source
-        if (!source.start()) {
-            source.close()
-            audioSource = null
-            listening.set(false)
-            if (isCurrentToken(token)) {
-                _state.value = VoiceSessionState.Error("Microphone unavailable")
-            }
-            return
-        }
-
-        val modelDir = store.modelDir(spec.id)
-        if (!store.isModelInstalled(manifest, spec.id)) {
-            source.close()
-            audioSource = null
-            listening.set(false)
-            if (isCurrentToken(token)) {
-                _state.value = VoiceSessionState.ModelMissing(spec.id)
-            }
-            return
-        }
-
-        val recognizer =
-            runCatching { obtainRecognizer(spec, modelDir) }.getOrElse {
-                source.close()
-                audioSource = null
-                listening.set(false)
-                if (isCurrentToken(token)) {
-                    _state.value = VoiceSessionState.Error("Failed to initialize speech engine")
-                }
-                return
-            }
-        val vad =
-            runCatching { obtainVad(manifest.vad.assetPath) }.getOrElse {
-                source.close()
-                audioSource = null
-                listening.set(false)
-                if (isCurrentToken(token)) {
-                    _state.value = VoiceSessionState.Error("Failed to initialize voice detector")
-                }
-                return
-            }
-
-        vad.reset()
-        val pcmChunk = ShortArray(SherpaVoiceBackendFactory.VAD_WINDOW_SAMPLES)
-        val floatChunk = FloatArray(SherpaVoiceBackendFactory.VAD_WINDOW_SAMPLES)
-        val utteranceBuffer = FloatArray(MAX_UTTERANCE_SAMPLES)
-        var bufferedSamples = 0
-        var lastPartialDecodeMs = System.currentTimeMillis()
-        var lastPartialText = ""
-
         try {
+            if (!runCatching { source.start() }.getOrDefault(false)) {
+                if (isCurrentToken(token)) {
+                    _state.value = VoiceSessionState.Error("Microphone unavailable")
+                }
+                listening.set(false)
+                audioChannel.close()
+                return
+            }
+
+            val pcmChunk = ShortArray(SherpaVoiceBackendFactory.VAD_WINDOW_SAMPLES)
             while (listening.get() && isCurrentToken(token)) {
                 val read = source.readChunk(pcmChunk)
                 if (read <= 0) {
                     delay(10)
                     continue
                 }
+                val floats = FloatArray(read)
                 var sumSq = 0.0
                 for (i in 0 until read) {
                     val v = pcmChunk[i] / 32768.0f
-                    floatChunk[i] = v
+                    floats[i] = v
                     sumSq += v * v
                 }
                 val rms = sqrt(sumSq / read).toFloat().coerceIn(0f, 1f)
-                val slice = if (read == floatChunk.size) floatChunk else floatChunk.copyOf(read)
-                vad.acceptWaveform(slice)
+                audioChannel.trySend(AudioFrame(floats, rms))
+            }
+        } catch (c: CancellationException) {
+            throw c
+        } catch (_: Throwable) {
+            if (isCurrentToken(token)) {
+                _state.value = VoiceSessionState.Error("Microphone capture error")
+            }
+        } finally {
+            runCatching { source.close() }
+            if (audioSource === source) {
+                audioSource = null
+            }
+            audioChannel.close()
+        }
+    }
+
+    private suspend fun runDecodeLoop(
+        token: Long,
+        manifest: VoiceModelManifest,
+        spec: VoiceModelSpec,
+        audioChannel: Channel<AudioFrame>,
+        englishVariant: EnglishVariant,
+        isIncognitoOrSensitive: Boolean,
+        commitTarget: VoiceCommitTarget,
+    ) {
+        try {
+            val modelDir = store.modelDir(spec.id)
+            if (!store.isModelInstalled(manifest, spec.id)) {
+                listening.set(false)
+                if (isCurrentToken(token)) {
+                    _state.value = VoiceSessionState.ModelMissing(spec.id)
+                }
+                return
+            }
+
+            val recognizer =
+                runCatching { obtainRecognizer(spec, modelDir) }.getOrElse {
+                    listening.set(false)
+                    if (isCurrentToken(token)) {
+                        _state.value = VoiceSessionState.Error("Failed to initialize speech engine")
+                    }
+                    return
+                }
+            val vad =
+                runCatching { obtainVad(manifest.vad.assetPath) }.getOrElse {
+                    listening.set(false)
+                    if (isCurrentToken(token)) {
+                        _state.value =
+                            VoiceSessionState.Error("Failed to initialize voice detector")
+                    }
+                    return
+                }
+
+            vad.reset()
+            val utteranceBuffer = FloatArray(MAX_UTTERANCE_SAMPLES)
+            var bufferedSamples = 0
+            var lastPartialDecodeMs = System.currentTimeMillis()
+            var lastPartialText = ""
+
+            for (frame in audioChannel) {
+                if (!isCurrentToken(token)) break
+                vad.acceptWaveform(frame.samples)
 
                 if (vad.isSpeechDetected() || bufferedSamples > 0) {
-                    val copyCount = read.coerceAtMost(MAX_UTTERANCE_SAMPLES - bufferedSamples)
+                    val copyCount =
+                        frame.samples.size.coerceAtMost(MAX_UTTERANCE_SAMPLES - bufferedSamples)
                     if (copyCount > 0) {
-                        System.arraycopy(slice, 0, utteranceBuffer, bufferedSamples, copyCount)
+                        System.arraycopy(
+                            frame.samples,
+                            0,
+                            utteranceBuffer,
+                            bufferedSamples,
+                            copyCount,
+                        )
                         bufferedSamples += copyCount
                     }
                 }
 
-                // Completed Silero speech segment -> decode & commit immediately
                 if (vad.hasSegment()) {
-                    val segment = vad.popSegment()
-                    bufferedSamples = 0
-                    if (segment != null && segment.isNotEmpty() && isCurrentToken(token)) {
-                        decodeAndCommitSegment(
-                            token = token,
-                            samples = segment,
-                            spec = spec,
-                            recognizer = recognizer,
-                            englishVariant = englishVariant,
-                            isIncognitoOrSensitive = isIncognitoOrSensitive,
-                            commitTarget = commitTarget,
-                        )
-                        lastPartialText = ""
+                    while (vad.hasSegment() && isCurrentToken(token)) {
+                        val segment = vad.popSegment()
+                        bufferedSamples = 0
+                        if (segment != null && segment.isNotEmpty()) {
+                            decodeAndCommitSegment(
+                                token = token,
+                                samples = segment,
+                                spec = spec,
+                                recognizer = recognizer,
+                                englishVariant = englishVariant,
+                                isIncognitoOrSensitive = isIncognitoOrSensitive,
+                                commitTarget = commitTarget,
+                            )
+                            lastPartialText = ""
+                        }
                     }
-                } else {
+                } else if (audioChannel.isEmpty && isCurrentToken(token)) {
                     val now = System.currentTimeMillis()
                     if (bufferedSamples >= MIN_PARTIAL_SAMPLES &&
-                        now - lastPartialDecodeMs >= PARTIAL_INTERVAL_MS &&
-                        isCurrentToken(token)
+                        now - lastPartialDecodeMs >= PARTIAL_INTERVAL_MS
                     ) {
                         lastPartialDecodeMs = now
                         val partialRaw =
-                            runDecodeTimed(
-                                spec,
-                                recognizer,
+                            recognizer.transcribe(
                                 utteranceBuffer.copyOf(bufferedSamples),
+                                SherpaVoiceBackendFactory.SAMPLE_RATE_HZ,
                             )
                         if (partialRaw.isNotBlank() && isCurrentToken(token)) {
                             val personalized =
-                                personalizer
-                                    .personalize(
-                                        partialRaw,
-                                        englishVariant,
-                                        isIncognitoOrSensitive,
-                                    ).finalText
+                                personalizer.personalize(
+                                    partialRaw,
+                                    englishVariant,
+                                    isIncognitoOrSensitive,
+                                )
                             if (personalized != lastPartialText) {
                                 lastPartialText = personalized
-                                commitTarget.setComposingText(personalized)
+                                dispatchGuarded(token) {
+                                    commitTarget.setComposingText(personalized)
+                                }
                             }
                         }
                     }
                 }
 
                 if (isCurrentToken(token)) {
-                    _state.value = VoiceSessionState.Listening(rms, lastPartialText, spec.id)
+                    _state.value = VoiceSessionState.Listening(frame.rms, lastPartialText, spec.id)
                 }
 
-                if (bufferedSamples >= MAX_UTTERANCE_SAMPLES) {
+                if (bufferedSamples >= MAX_UTTERANCE_SAMPLES && isCurrentToken(token)) {
                     val full = utteranceBuffer.copyOf(bufferedSamples)
                     bufferedSamples = 0
                     vad.reset()
@@ -400,28 +472,53 @@ class VoiceSessionController(
                 }
             }
 
-            // Flush any trailing audio on user stop if token still valid
-            if (isCurrentToken(token) && bufferedSamples >= MIN_FINAL_SAMPLES) {
+            // Flush Silero VAD tail when user stopped cleanly while session token is still valid.
+            if (isCurrentToken(token)) {
                 _state.value = VoiceSessionState.Processing(spec.id)
-                val tail = utteranceBuffer.copyOf(bufferedSamples)
-                decodeAndCommitSegment(
-                    token = token,
-                    samples = tail,
-                    spec = spec,
-                    recognizer = recognizer,
-                    englishVariant = englishVariant,
-                    isIncognitoOrSensitive = isIncognitoOrSensitive,
-                    commitTarget = commitTarget,
-                )
+                vad.flush()
+                var flushedAny = false
+                while (vad.hasSegment() && isCurrentToken(token)) {
+                    val segment = vad.popSegment()
+                    if (segment != null && segment.isNotEmpty()) {
+                        flushedAny = true
+                        decodeAndCommitSegment(
+                            token = token,
+                            samples = segment,
+                            spec = spec,
+                            recognizer = recognizer,
+                            englishVariant = englishVariant,
+                            isIncognitoOrSensitive = isIncognitoOrSensitive,
+                            commitTarget = commitTarget,
+                        )
+                    }
+                }
+                if (!flushedAny && bufferedSamples >= MIN_FINAL_SAMPLES && isCurrentToken(token)) {
+                    decodeAndCommitSegment(
+                        token = token,
+                        samples = utteranceBuffer.copyOf(bufferedSamples),
+                        spec = spec,
+                        recognizer = recognizer,
+                        englishVariant = englishVariant,
+                        isIncognitoOrSensitive = isIncognitoOrSensitive,
+                        commitTarget = commitTarget,
+                    )
+                } else if (isCurrentToken(token)) {
+                    dispatchGuarded(token) { commitTarget.finishComposingText() }
+                }
+            }
+        } catch (c: CancellationException) {
+            throw c
+        } catch (_: Throwable) {
+            if (isCurrentToken(token)) {
+                _state.value = VoiceSessionState.Error("Speech recognition error")
             }
         } finally {
-            source.close()
-            audioSource = null
             listening.set(false)
+            audioChannel.close()
             if (isCurrentToken(token) && _state.value !is VoiceSessionState.Error) {
                 _state.value = VoiceSessionState.Idle
             }
-            scheduleIdleUnload()
+            scheduleIdleUnloadIfLoaded()
         }
     }
 
@@ -435,12 +532,33 @@ class VoiceSessionController(
         commitTarget: VoiceCommitTarget,
     ) {
         val raw = runDecodeTimed(spec, recognizer, samples)
-        if (raw.isBlank() || !isCurrentToken(token)) return
+        if (!isCurrentToken(token)) return
+        if (raw.isBlank()) {
+            dispatchGuarded(token) { commitTarget.finishComposingText() }
+            return
+        }
         val personalized =
-            personalizer.personalize(raw, englishVariant, isIncognitoOrSensitive).finalText
-        if (!isCurrentToken(token) || personalized.isBlank()) return
-        commitTarget.setComposingText("$personalized ")
-        commitTarget.finishComposingText()
+            personalizer.personalize(raw, englishVariant, isIncognitoOrSensitive)
+        if (!isCurrentToken(token)) return
+        if (personalized.isBlank()) {
+            dispatchGuarded(token) { commitTarget.finishComposingText() }
+            return
+        }
+        dispatchGuarded(token) {
+            commitTarget.setComposingText("$personalized ")
+            commitTarget.finishComposingText()
+        }
+    }
+
+    private fun dispatchGuarded(
+        token: Long,
+        block: () -> Unit,
+    ) {
+        commitDispatcher {
+            if (isCurrentToken(token)) {
+                block()
+            }
+        }
     }
 
     private fun runDecodeTimed(
@@ -465,32 +583,18 @@ class VoiceSessionController(
         return text
     }
 
-    private fun stopInternal(
-        commitPending: Boolean,
-        commitTarget: VoiceCommitTarget?,
-    ) {
-        if (!commitPending) {
-            activeSessionToken = sessionCounter.incrementAndGet()
-        }
-        listening.set(false)
-        runCatching { audioSource?.stop() }
-        if (commitPending && commitTarget != null && isCurrentToken(activeSessionToken)) {
-            commitTarget.finishComposingText()
-        }
-        _state.value = VoiceSessionState.Idle
-        scheduleIdleUnload()
-    }
-
     private fun obtainRecognizer(
         spec: VoiceModelSpec,
-        modelDir: java.io.File,
+        modelDir: File,
     ): SpeechRecognizerBackend {
         val existing = cachedRecognizer
         if (existing != null && cachedModelId == spec.id) {
             return existing
         }
         cachedRecognizer?.close()
-        store.activeModelId = spec.id
+        cachedRecognizer = null
+        cachedModelId = null
+        store.activeModelId = null
         val created =
             backendFactory.createRecognizer(
                 spec = spec,
@@ -499,6 +603,7 @@ class VoiceSessionController(
             )
         cachedRecognizer = created
         cachedModelId = spec.id
+        store.activeModelId = spec.id
         isModelLoaded = true
         return created
     }
@@ -511,10 +616,11 @@ class VoiceSessionController(
         return created
     }
 
-    private fun scheduleIdleUnload() {
+    private fun scheduleIdleUnloadIfLoaded() {
         idleUnloadJob?.cancel()
+        if (cachedRecognizer == null && cachedVad == null) return
         idleUnloadJob =
-            scope.launch {
+            decodeScope.launch {
                 delay(IDLE_UNLOAD_DELAY_MS)
                 if (!listening.get()) {
                     unloadBackendsInternal()
@@ -534,8 +640,14 @@ class VoiceSessionController(
 
     private fun isCurrentToken(token: Long): Boolean = token == activeSessionToken
 
+    private data class AudioFrame(
+        val samples: FloatArray,
+        val rms: Float,
+    )
+
     companion object {
         private const val DEFAULT_THREADS = 2
+        private const val AUDIO_CHANNEL_CAPACITY = 32
         private const val PARTIAL_INTERVAL_MS = 300L
         private const val MIN_PARTIAL_SAMPLES = 4800 // 300 ms @ 16 kHz
         private const val MIN_FINAL_SAMPLES = 2400 // 150 ms @ 16 kHz
