@@ -65,6 +65,7 @@ class KeyboardSettingsViewModel
         val glideTyping = preferences.glideTypingEnabled
         val bloomTypeLearning = preferences.bloomTypeBiomechanicalLearning
         val personalizedLearning = preferences.personalizedLearningEnabled
+        val englishVariantOverride = preferences.englishVariantOverride
 
         fun setBloomTypeLearning(enabled: Boolean) =
             preferences.setBloomTypeBiomechanicalLearning(enabled)
@@ -82,6 +83,9 @@ class KeyboardSettingsViewModel
 
         /** Shows or hides the corner symbols. Long-press still types them either way. */
         fun setShowKeyHints(show: Boolean) = preferences.setShowKeyHints(show)
+
+        /** Sets the manual English variant override (`"auto"` or a variant tag). */
+        fun setEnglishVariantOverride(tag: String) = preferences.setEnglishVariantOverride(tag)
 
         /** Turns swipe-to-type on or off. */
         fun setGlideTyping(enabled: Boolean) = preferences.setGlideTyping(enabled)
