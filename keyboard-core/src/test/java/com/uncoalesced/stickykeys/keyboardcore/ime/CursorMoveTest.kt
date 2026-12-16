@@ -38,6 +38,14 @@ class CursorMoveTest {
     }
 
     @Test
+    fun `left and right step over an emoji whole`() {
+        // Built from the codepoint: emoji literals are banned in source.
+        val emoji = String(Character.toChars(0x1F600))
+        assertEquals(3, move("ok $emoji|", CursorMove.LEFT))
+        assertEquals(5, move("ok |$emoji", CursorMove.RIGHT))
+    }
+
+    @Test
     fun `there is nowhere to go past either end`() {
         // The case that used to leak a key event into the host's focus tree. Returning null
         // means no setSelection is issued at all, which is also what keeps a scrub held
