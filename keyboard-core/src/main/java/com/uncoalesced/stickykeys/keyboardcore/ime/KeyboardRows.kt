@@ -166,6 +166,7 @@ internal fun KeyboardRowsView(
             LocalConfiguration.current.screenWidthDp.dp
                 .toPx()
         }
+    alternates.maxRightPx = availableWidthPx
     val gridOrigin = remember { mutableStateOf(Offset.Zero) }
 
     // Debug builds only: every finger that lands on the grid, seen before any key reacts. A
@@ -453,13 +454,9 @@ private fun AlternatesStrip(
     val cellWidthPx = state.cellWidthPx
     val cellWidth = with(density) { cellWidthPx.toDp() }
     val stripHeight = 44.dp
-    val stripWidthPx = cellWidthPx * options.size
 
-    // Keep the strip on screen when the originating key is near either edge.
-    val rawLeft = anchor.left - gridOrigin.x
-    val maxLeft =
-        with(density) { (LocalConfiguration.current.screenWidthDp.dp).toPx() } - stripWidthPx
-    val left = rawLeft.coerceIn(0f, maxOf(0f, maxLeft))
+    // Already clamped on screen by the state, which selection reads too.
+    val left = state.stripLeftPx - gridOrigin.x
     val above = anchor.top - gridOrigin.y - with(density) { stripHeight.toPx() }
     val top = if (above >= 0f) above else anchor.bottom - gridOrigin.y
 
