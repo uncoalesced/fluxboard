@@ -256,6 +256,7 @@ class StickyKeysIME :
                 info != null && enterInsertsNewline(info.inputType, info.imeOptions),
             enterAction =
                 (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION,
+            literalField = isLiteralField(info?.inputType ?: 0),
         )
         // A field can be focused with the caret already inside a word -- editing an existing
         // draft, or a search box being corrected. onInputStarted clears the word tracker, so
