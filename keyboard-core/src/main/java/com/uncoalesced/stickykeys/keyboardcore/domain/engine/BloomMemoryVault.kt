@@ -541,12 +541,14 @@ object BloomMemoryVault {
         adaptiveThreshold: BloomAdaptiveThreshold? = null,
     ) {
         try {
-            val glide = glideProfile.snapshot()
-            val tap = SmartKeyHitbox.snapshot()
-            val tapVariances = SmartKeyHitbox.varianceSnapshot()
-            val (actAccepts, actReverts, actOffset) =
-                adaptiveThreshold?.snapshot() ?: Triple(0, 0, 0f)
             synchronized(ioLock) {
+                // Snapshotted under the lock: taken outside it, a save holding an older
+                // snapshot could reach the file second and overwrite a newer one.
+                val glide = glideProfile.snapshot()
+                val tap = SmartKeyHitbox.snapshot()
+                val tapVariances = SmartKeyHitbox.varianceSnapshot()
+                val (actAccepts, actReverts, actOffset) =
+                    adaptiveThreshold?.snapshot() ?: Triple(0, 0, 0f)
                 if (knownUnigrams == null || knownBigrams == null) {
                     // First save in this process: seed timestamps from what is on disk.
                     loadLocked(vaultFile)?.let { remember(it.unigrams, it.bigrams) }
