@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -36,11 +37,15 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.uncoalesced.stickykeys.R
 import com.uncoalesced.stickykeys.keyboardcore.voice.ChipClass
 import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceQualityPreference
+import com.uncoalesced.stickykeys.ui.components.LoadingScreen
 import com.uncoalesced.stickykeys.ui.components.brandSwitchColors
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -49,6 +54,8 @@ fun VoiceSettingsScreen(
     onBack: () -> Unit,
     viewModel: VoiceSettingsViewModel = hiltViewModel(),
 ) {
+    val manifest by viewModel.manifest.collectAsState()
+    val assessment by viewModel.assessment.collectAsState()
     val installedIds by viewModel.installedIds.collectAsState()
     val qualityPrefRaw by viewModel.qualityPreference.collectAsState()
     val modelOverride by viewModel.modelOverride.collectAsState()
@@ -60,8 +67,14 @@ fun VoiceSettingsScreen(
     val lastBenchmark by viewModel.lastBenchmark.collectAsState()
     val statusMessage by viewModel.statusMessage.collectAsState()
 
+    val loadedManifest = manifest
+    val loadedAssessment = assessment
+    if (loadedManifest == null || loadedAssessment == null) {
+        LoadingScreen()
+        return
+    }
+
     val qualityPref = VoiceQualityPreference.fromPref(qualityPrefRaw)
-    val assessment = viewModel.assessment
 
     val filePicker =
         rememberLauncherForActivityResult(
@@ -75,7 +88,7 @@ fun VoiceSettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Voice typing (offline)") },
+                title = { Text(stringResource(R.string.voice_settings_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -112,35 +125,39 @@ fun VoiceSettingsScreen(
                 }
             }
 
-            // Hardware profile card
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = "Device capability profile",
+                        text = stringResource(R.string.voice_settings_device_profile),
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(
                         text =
-                            "Tier: ${assessment.initialClass} (${assessment.ramBracketLabel}, " +
-                                "${assessment.cpuCores} cores, ${assessment.socModel})",
+                            "Tier: ${loadedAssessment.initialClass} " +
+                                "(${loadedAssessment.ramBracketLabel}, " +
+                                "${loadedAssessment.cpuCores} cores, " +
+                                "${loadedAssessment.socModel})",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Text(
-                        text = assessment.notes,
+                        text = loadedAssessment.notes,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = "Recommended offline model: ${assessment.recommendedModelId}",
+                        text =
+                            "Recommended offline model: " +
+                                loadedAssessment.recommendedModelId,
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Medium,
                     )
                     if (savedLatencyMs > 0 && savedBenchmarkModel != null) {
                         Text(
-                            text = "Last 5s benchmark ($savedBenchmarkModel): $savedLatencyMs ms",
+                            text =
+                                "Last 5s benchmark ($savedBenchmarkModel): $savedLatencyMs ms",
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
@@ -156,25 +173,36 @@ fun VoiceSettingsScreen(
                 }
             }
 
-            // Quality selector + Wi-Fi guard
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text("Model selection", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = stringResource(R.string.voice_settings_model_selection),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
                     VoiceQualityPreference.entries.forEach { pref ->
+                        val selected = qualityPref == pref && modelOverride == null
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .selectable(
+                                        selected = selected,
+                                        role = Role.RadioButton,
+                                        onClick = { viewModel.setQualityPreference(pref) },
+                                    ).padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             RadioButton(
-                                selected = qualityPref == pref && modelOverride == null,
-                                onClick = { viewModel.setQualityPreference(pref) },
+                                selected = selected,
+                                onClick = null,
                             )
                             Text(
                                 text = pref.label,
                                 style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(start = 8.dp),
                             )
                         }
                     }
@@ -186,12 +214,11 @@ fun VoiceSettingsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Wi-Fi only for models over 100 MB",
+                                text = stringResource(R.string.voice_settings_wifi_only),
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                             Text(
-                                text =
-                                    "Prompts before downloading large models over mobile data",
+                                text = stringResource(R.string.voice_settings_wifi_only_summary),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -205,7 +232,6 @@ fun VoiceSettingsScreen(
                 }
             }
 
-            // Tools row: Sideload + 5s Benchmark
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -214,20 +240,30 @@ fun VoiceSettingsScreen(
                     onClick = { filePicker.launch(arrayOf("*/*")) },
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text("Load model file")
+                    Text(stringResource(R.string.voice_settings_load_file))
                 }
                 Button(
                     onClick = { viewModel.runBenchmark() },
                     enabled = !isBenchmarking && installedIds.isNotEmpty(),
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text(if (isBenchmarking) "Benchmarking..." else "Run 5s test")
+                    Text(
+                        stringResource(
+                            if (isBenchmarking) {
+                                R.string.voice_settings_benchmarking
+                            } else {
+                                R.string.voice_settings_run_benchmark
+                            },
+                        ),
+                    )
                 }
             }
 
-            // Per-model cards
-            Text("Available offline models", style = MaterialTheme.typography.titleMedium)
-            viewModel.manifest.models.forEach { spec ->
+            Text(
+                text = stringResource(R.string.voice_settings_available_models),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            loadedManifest.models.forEach { spec ->
                 val installed = spec.id in installedIds
                 val progress = downloadProgress[spec.id]
                 val sizeMb = spec.diskBytes / (1024L * 1024L)
@@ -262,7 +298,7 @@ fun VoiceSettingsScreen(
                         if (!spec.deviceVerified) {
                             val note =
                                 when {
-                                    spec.id == assessment.recommendedModelId ->
+                                    spec.id == loadedAssessment.recommendedModelId ->
                                         "Default target for this hardware class; run 5s test " +
                                             "after installing."
                                     spec.tier == ChipClass.CLASS_D ->
@@ -300,7 +336,10 @@ fun VoiceSettingsScreen(
                                         Text("Download")
                                     }
                                 } else {
-                                    OutlinedButton(onClick = { viewModel.runBenchmark(spec.id) }) {
+                                    OutlinedButton(
+                                        onClick = { viewModel.runBenchmark(spec.id) },
+                                        enabled = !isBenchmarking,
+                                    ) {
                                         Text("Test latency")
                                     }
                                     OutlinedButton(
@@ -312,7 +351,10 @@ fun VoiceSettingsScreen(
                                     ) {
                                         Text(if (isOverridden) "Using override" else "Use this")
                                     }
-                                    TextButton(onClick = { viewModel.deleteModel(spec.id) }) {
+                                    TextButton(
+                                        onClick = { viewModel.deleteModel(spec.id) },
+                                        enabled = !isBenchmarking,
+                                    ) {
                                         Text("Delete")
                                     }
                                 }
@@ -322,14 +364,13 @@ fun VoiceSettingsScreen(
                 }
             }
 
-            // Licensing & privacy notice
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = "Offline & third-party notices",
+                        text = stringResource(R.string.voice_settings_notices_title),
                         style = MaterialTheme.typography.titleSmall,
                     )
                     Text(
