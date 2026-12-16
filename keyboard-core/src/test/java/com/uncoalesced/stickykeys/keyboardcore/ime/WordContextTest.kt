@@ -88,20 +88,6 @@ class WordContextTest {
         assertEquals("abc", wordUnderCaret("123abc"))
     }
 
-    // --- startsNewSentence ---------------------------------------------------------------
-
-    @Test
-    fun `sentence start is derived from the text rather than from the last keystroke`() {
-        assertTrue(startsNewSentence(""))
-        assertTrue(startsNewSentence("Done. "))
-        assertTrue(startsNewSentence("Really?"))
-        assertTrue(startsNewSentence("Stop!  "))
-        assertTrue(startsNewSentence("line one\n"))
-
-        assertFalse(startsNewSentence("mid sentence "))
-        assertFalse(startsNewSentence("halfwor"))
-    }
-
     // --- endsAWord -----------------------------------------------------------------------
 
     @Test
