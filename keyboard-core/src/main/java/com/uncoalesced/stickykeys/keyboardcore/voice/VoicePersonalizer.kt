@@ -27,42 +27,33 @@ class VoicePersonalizer(
         rawTranscript: String,
         variant: EnglishVariant,
         isIncognitoOrSensitive: Boolean,
-    ): VoicePersonalizationDecision {
-        if (rawTranscript.isBlank()) {
-            return VoicePersonalizationDecision(rawTranscript, emptyList())
-        }
+    ): String {
+        if (rawTranscript.isBlank()) return rawTranscript
         val activeLexicon = if (isIncognitoOrSensitive) null else lexicon
-        val applied = mutableListOf<String>()
 
-        val result =
-            WORD_REGEX.replace(rawTranscript) { match ->
-                val token = match.value
-                val lower = token.lowercase(Locale.ROOT)
-                // Respect words the user explicitly typed into personal memory.
-                if (activeLexicon != null && activeLexicon.hasWord(lower)) {
-                    return@replace token
-                }
-                val entry = varconMap[lower] ?: return@replace token
-                val targetLower =
-                    when (variant) {
-                        EnglishVariant.US -> lower
-                        EnglishVariant.CA -> entry.ca
-                        EnglishVariant.AU, EnglishVariant.NZ -> entry.au
-                        EnglishVariant.GB,
-                        EnglishVariant.IN,
-                        EnglishVariant.ZA,
-                        EnglishVariant.IE,
-                        EnglishVariant.SG,
-                        EnglishVariant.PH,
-                        -> entry.gb
-                    }
-                if (targetLower == lower) return@replace token
-                val rewritten = transferCasing(token, targetLower)
-                applied.add("$token->$rewritten")
-                rewritten
+        return WORD_REGEX.replace(rawTranscript) { match ->
+            val token = match.value
+            val lower = token.lowercase(Locale.ROOT)
+            // Respect two-strike shielded personal words rather than single-tap typos.
+            if (activeLexicon != null && activeLexicon.isShielded(lower)) {
+                return@replace token
             }
-
-        return VoicePersonalizationDecision(finalText = result, appliedChanges = applied)
+            val entry = varconMap[lower] ?: return@replace token
+            val targetLower =
+                when (variant) {
+                    EnglishVariant.US, EnglishVariant.PH -> lower
+                    EnglishVariant.CA -> entry.ca
+                    EnglishVariant.AU, EnglishVariant.NZ -> entry.au
+                    EnglishVariant.GB,
+                    EnglishVariant.IN,
+                    EnglishVariant.ZA,
+                    EnglishVariant.IE,
+                    EnglishVariant.SG,
+                    -> entry.gb
+                }
+            if (targetLower == lower) return@replace token
+            transferCasing(token, targetLower)
+        }
     }
 
     private fun transferCasing(
