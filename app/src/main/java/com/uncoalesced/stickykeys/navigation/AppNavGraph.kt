@@ -242,6 +242,13 @@ fun AppNavGraph(
                 KeyboardSettingsScreen(
                     onNavigateToThemeEditor = { navController.navigate("theme_editor") },
                     onNavigateToLayoutEditor = { navController.navigate("layout_editor") },
+                    onNavigateToVoiceSettings = { navController.navigate("voice_settings") },
+                )
+            }
+
+            composable("voice_settings") {
+                com.uncoalesced.stickykeys.ui.screens.VoiceSettingsScreen(
+                    onBack = { navController.popBackStack() },
                 )
             }
 
