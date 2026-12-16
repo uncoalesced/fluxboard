@@ -36,9 +36,12 @@ class VoiceModelDownloadWorker
     constructor(
         @Assisted appContext: Context,
         @Assisted params: WorkerParameters,
+        private val store: VoiceModelStore,
     ) : CoroutineWorker(appContext, params) {
-        override suspend fun getForegroundInfo(): ForegroundInfo =
-            createForegroundInfo("Speech model", 0)
+        override suspend fun getForegroundInfo(): ForegroundInfo {
+            ensureNotificationChannel()
+            return createForegroundInfo("Speech model", 0)
+        }
 
         override suspend fun doWork(): Result =
             withContext(Dispatchers.IO) {
@@ -58,7 +61,6 @@ class VoiceModelDownloadWorker
                     manifest.findModel(modelId)
                         ?: return@withContext Result.failure(errorData("Unknown model: $modelId"))
 
-                val store = VoiceModelStore(applicationContext)
                 if (store.isModelInstalled(manifest, spec.id)) {
                     return@withContext Result.success(
                         workDataOf(KEY_MODEL_ID to spec.id, KEY_PROGRESS to 100),
@@ -106,7 +108,8 @@ class VoiceModelDownloadWorker
                         )
                 }
 
-                setForeground(createForegroundInfo(spec.displayName, 0))
+                ensureNotificationChannel()
+                runCatching { setForeground(createForegroundInfo(spec.displayName, 0)) }
                 setProgress(workDataOf(KEY_MODEL_ID to spec.id, KEY_PROGRESS to 0))
 
                 val stagingDir = store.stagingDir(spec.id).apply { mkdirs() }
@@ -137,6 +140,9 @@ class VoiceModelDownloadWorker
                     }
                     setProgress(workDataOf(KEY_MODEL_ID to spec.id, KEY_PROGRESS to 100))
                     Result.success(workDataOf(KEY_MODEL_ID to spec.id, KEY_PROGRESS to 100))
+                } catch (bad: CorruptDownloadException) {
+                    stagingDir.deleteRecursively()
+                    Result.failure(errorData(bad.message ?: "Integrity verification failed"))
                 } catch (io: IOException) {
                     if (runAttemptCount + 1 >= VoiceDownloadPolicy.MAX_RETRY_ATTEMPTS) {
                         Result.failure(errorData(io.message ?: "Network error"))
@@ -144,7 +150,6 @@ class VoiceModelDownloadWorker
                         Result.retry()
                     }
                 } catch (t: Throwable) {
-                    stagingDir.deleteRecursively()
                     Result.failure(errorData(t.message ?: "Download failed"))
                 }
             }
@@ -166,7 +171,7 @@ class VoiceModelDownloadWorker
             }
             if (finalFile.exists()) finalFile.delete()
 
-            val partFile = File(stagingDir, "${fileSpec.localName}.part")
+            val partFile = store.partialDownloadFile(spec.id, fileSpec.localName)
             var existing = if (partFile.isFile) partFile.length() else 0L
             if (existing > fileSpec.sizeBytes) {
                 partFile.delete()
@@ -213,7 +218,7 @@ class VoiceModelDownloadWorker
                                 downloaded += n
                                 if (downloaded > fileSpec.sizeBytes) {
                                     partFile.delete()
-                                    throw IllegalStateException(
+                                    throw CorruptDownloadException(
                                         "File exceeded expected size: ${fileSpec.localName}",
                                     )
                                 }
@@ -226,7 +231,11 @@ class VoiceModelDownloadWorker
                                     setProgress(
                                         workDataOf(KEY_MODEL_ID to spec.id, KEY_PROGRESS to pct),
                                     )
-                                    setForegroundAsync(createForegroundInfo(spec.displayName, pct))
+                                    runCatching {
+                                        setForegroundAsync(
+                                            createForegroundInfo(spec.displayName, pct),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -242,7 +251,9 @@ class VoiceModelDownloadWorker
             val actualHash = VoiceModelStore.sha256Hex(partFile)
             if (!actualHash.equals(fileSpec.sha256, ignoreCase = true)) {
                 partFile.delete()
-                throw IllegalStateException("SHA-256 verification failed for ${fileSpec.localName}")
+                throw CorruptDownloadException(
+                    "SHA-256 verification failed for ${fileSpec.localName}",
+                )
             }
             if (!partFile.renameTo(finalFile)) {
                 partFile.copyTo(finalFile, overwrite = true)
@@ -254,7 +265,6 @@ class VoiceModelDownloadWorker
             modelName: String,
             progressPercent: Int,
         ): ForegroundInfo {
-            ensureNotificationChannel()
             val text =
                 if (progressPercent > 0) {
                     "Downloading $modelName ($progressPercent%)"
@@ -299,6 +309,10 @@ class VoiceModelDownloadWorker
         }
 
         private fun errorData(message: String): Data = workDataOf(KEY_ERROR to message)
+
+        private class CorruptDownloadException(
+            message: String,
+        ) : IllegalStateException(message)
 
         companion object {
             const val KEY_MODEL_ID = "model_id"
