@@ -21,6 +21,7 @@ class ClipboardHistoryManager
         @ApplicationContext private val context: Context,
         private val clipboardDao: ClipboardDao,
         private val incognitoState: IncognitoState,
+        private val clipChip: ClipChipTracker = ClipChipTracker(),
     ) {
         private val clipboardManager: ClipboardManager =
             context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -115,11 +116,13 @@ class ClipboardHistoryManager
                     }
                     lastCapturedText = text
                     lastCapturedAt = now
+                    // After every gate above: a clip that is not stored is never offered.
+                    clipChip.onCaptured(text, now)
                     scope.launch {
                         val entry =
                             ClipboardEntryEntity(
                                 text = text,
-                                timestamp = System.currentTimeMillis(),
+                                timestamp = now,
                             )
                         clipboardDao.insert(entry)
                     }
