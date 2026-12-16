@@ -307,6 +307,7 @@ fun MainIMEView(
                                     viewModel = clipboardIMEViewModel,
                                     onPasteText = { text ->
                                         interceptingController.commitText(text)
+                                        typingViewModel.onClipPasted()
                                         interceptingController.switchMode(AppMode.TYPING)
                                     },
                                     onBackToKeyboard = {
