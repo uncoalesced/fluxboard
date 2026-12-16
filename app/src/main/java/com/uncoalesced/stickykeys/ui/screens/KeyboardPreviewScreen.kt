@@ -53,6 +53,10 @@ private class PreviewKeyboardController(
             TextFieldValue(updated, TextRange(start + text.length))
     }
 
+    override fun setComposingText(text: String) = commitText(text)
+
+    override fun finishComposingText() = Unit
+
     override fun replaceTextBeforeCursor(
         charCount: Int,
         replacement: String,
