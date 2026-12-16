@@ -138,6 +138,12 @@ private class RecordingController(
         this.text += text
     }
 
+    override fun setComposingText(text: String) {
+        committed += text
+    }
+
+    override fun finishComposingText() = Unit
+
     override fun textBeforeCursor(maxChars: Int): String = text.takeLast(maxChars)
 
     override fun replaceTextBeforeCursor(
