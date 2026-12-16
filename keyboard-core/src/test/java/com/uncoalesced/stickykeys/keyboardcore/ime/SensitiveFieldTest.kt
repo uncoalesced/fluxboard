@@ -179,6 +179,21 @@ class SensitiveFieldTest {
         }
 
     @Test
+    fun `backspacing a password away never offers it back in the strip`() =
+        runTest(dispatcher) {
+            // Backspace-restore saves the whole word on the first delete and shows it once
+            // the word is gone. In a password field that would draw the password in clear.
+            listOf(FieldKind.PASSWORD, FieldKind.PIN, FieldKind.PRIVATE).forEach { kind ->
+                viewModel.onInputStarted(initialCapsMode = 0, fieldKind = kind)
+                "abc".forEach { viewModel.onKeyPressed(it.toString()) }
+                repeat(3) { viewModel.onDelete() }
+                advanceUntilIdle()
+
+                assertTrue("$kind leaked into the strip", viewModel.suggestions.value.isEmpty())
+            }
+        }
+
+    @Test
     fun `the field kind is republished on every input session`() =
         runTest(dispatcher) {
             // Session-scoped, like incognito. A password field followed by a chat box must not
