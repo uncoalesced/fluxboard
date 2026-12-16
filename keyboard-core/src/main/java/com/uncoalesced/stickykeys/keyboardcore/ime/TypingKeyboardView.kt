@@ -629,9 +629,7 @@ fun TypingKeyboardView(
 /** The number pad grid's width in key units: three digits and the control column. */
 private const val NUMPAD_GRID_UNITS = 4.2f
 
-private val WHITESPACE_RUN = Regex("\\s+")
+private val WS_RUN = Regex("\\s+")
 
 /** Collapses line breaks and repeated whitespace so a copied block fits on one strip line. */
-internal fun formatClipChipLabel(text: String): String {
-    return WHITESPACE_RUN.replace(text, " ").trim()
-}
+internal fun formatClipChipLabel(text: String): String = WS_RUN.replace(text, " ").trim()
