@@ -628,16 +628,12 @@ class StickyKeysIME :
         val scan = if (move == CursorMove.LEFT || move == CursorMove.RIGHT) 2 else MAX_SCAN
         var before = ic.getTextBeforeCursor(scan, 0)?.toString() ?: return
         var after = ic.getTextAfterCursor(scan, 0)?.toString() ?: return
-        // The two reads are anchored on the selection's outer edges, but the end that moves is
-        // selEnd. Put the selected text back on the side of selEnd it lies on, or shrinking a
-        // selection reads text from the wrong end and is refused. Selection mode only.
+        // Selection mode only: the reads sit on the outer edges, but the end that moves is selEnd.
         if (extend && selStart != selEnd) {
             val selected = ic.getSelectedText(0)?.toString().orEmpty()
-            if (selEnd > selStart) {
-                before = (before + selected).takeLast(scan)
-            } else {
-                after = (selected + after).take(scan)
-            }
+            val around = textAroundSelectionEnd(before, after, selected, selStart, selEnd, scan)
+            before = around.first
+            after = around.second
         }
 
         val target =
