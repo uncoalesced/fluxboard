@@ -60,6 +60,9 @@ class StickyKeysIME :
         com.uncoalesced.stickykeys.keyboardcore.clipboard.ClipboardHistoryManager
 
     @Inject
+    lateinit var clipChipTracker: com.uncoalesced.stickykeys.keyboardcore.clipboard.ClipChipTracker
+
+    @Inject
     lateinit var clipboardDao: com.uncoalesced.stickykeys.keyboardcore.data.local.dao.ClipboardDao
 
     @Inject
@@ -123,6 +126,7 @@ class StickyKeysIME :
             clipboardDao = clipboardDao,
             repository = repository,
             emojiRepository = emojiRepository,
+            clipChip = clipChipTracker,
         )
     }
 
@@ -681,6 +685,9 @@ class StickyKeysIME :
     }
 
     override fun performEditAction(actionId: Int) {
+        if (actionId == android.R.id.paste) {
+            clipChipTracker.onPasted()
+        }
         currentInputConnection?.performContextMenuAction(actionId)
     }
 
