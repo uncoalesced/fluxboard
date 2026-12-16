@@ -60,7 +60,8 @@ internal fun scrubStepDp(heldMillis: Long): Float {
  * would emit one step per touch sample, which makes the speed a property of the device's
  * reporting rate instead of the user's finger.
  *
- * Emits nothing until [activationPx] is crossed, and once it has, never types a space.
+ * Emits nothing until [activationPx] is crossed, and once it has, never types a space. A scrub
+ * ends with one `onScrub(0, false)`, the signal to resync.
  */
 internal suspend fun AwaitPointerEventScope.runScrub(
     activationPx: Float,
@@ -124,6 +125,9 @@ internal suspend fun AwaitPointerEventScope.runScrub(
     // consulted: resting on the space bar without moving should type one space, not none.
     if (!scrubbing) {
         onTap()
+    } else {
+        // Once, at the end: the caret has stopped, so the typing state can be re-read there.
+        onScrub(0, false)
     }
 }
 
