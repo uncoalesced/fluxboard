@@ -296,9 +296,10 @@ internal fun handleKeyPress(
                             viewModel.onWordAccepted(typedWord, touchesSnapshot = touches)
                         }
                     }
-                } else {
-                    viewModel.onWordAccepted(typedWord, touchesSnapshot = touches)
                 }
+                // Anything else (' - @ a digit) usually sits inside a word: "don't", "e-mail",
+                // "jdoe@". Learning here stored the fragment; the word is learned whole when a
+                // space or terminator ends it.
             }
 
             // One-shot shift is consumed by any key -- unless the key that consumed it also
