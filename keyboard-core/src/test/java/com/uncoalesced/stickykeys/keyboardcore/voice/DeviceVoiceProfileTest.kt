@@ -115,6 +115,22 @@ class DeviceVoiceProfileTest {
                 VoiceModelManifest.MODEL_ID_PARAKEET,
             )
 
+        // Tiny passing benchmark must NOT auto-promote to Parakeet (#7)
+        assertEquals(
+            VoiceModelManifest.MODEL_ID_BASE,
+            DeviceVoiceProfile.chooseActiveModelId(
+                assessment = flagship,
+                preference = VoiceQualityPreference.AUTO,
+                manualOverrideModelId = null,
+                demotedTierModelId = null,
+                benchmarkLatency5sMs = 150,
+                thermalStatus = 0,
+                installedModelIds = installedAll,
+                benchmarkModelId = VoiceModelManifest.MODEL_ID_TINY,
+            ),
+        )
+
+        // Passing Parakeet benchmark promotes Parakeet
         assertEquals(
             VoiceModelManifest.MODEL_ID_PARAKEET,
             DeviceVoiceProfile.chooseActiveModelId(
@@ -125,6 +141,7 @@ class DeviceVoiceProfileTest {
                 benchmarkLatency5sMs = 150,
                 thermalStatus = 0,
                 installedModelIds = installedAll,
+                benchmarkModelId = VoiceModelManifest.MODEL_ID_PARAKEET,
             ),
         )
 
@@ -139,6 +156,7 @@ class DeviceVoiceProfileTest {
                 benchmarkLatency5sMs = 150,
                 thermalStatus = 3,
                 installedModelIds = installedAll,
+                benchmarkModelId = VoiceModelManifest.MODEL_ID_PARAKEET,
             ),
         )
     }
