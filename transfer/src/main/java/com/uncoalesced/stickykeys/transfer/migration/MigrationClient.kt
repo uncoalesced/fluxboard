@@ -11,11 +11,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import java.io.DataInputStream
 import java.io.DataOutputStream
-import java.io.File
+import java.net.InetSocketAddress
 import java.net.Socket
-import java.security.MessageDigest
 import javax.crypto.Cipher
-import javax.crypto.CipherInputStream
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 import javax.inject.Inject
@@ -50,8 +48,17 @@ class MigrationClient
         private val _state = MutableStateFlow<MigrationClientState>(MigrationClientState.Idle)
         val state: StateFlow<MigrationClientState> = _state.asStateFlow()
 
+        /** Closed by [reset]: a blocked read only stops when its socket does. */
+        @Volatile
+        private var socket: Socket? = null
+
+        /** Set by [reset] so a cancel is neither reported as an error nor staged afterwards. */
+        @Volatile
+        private var cancelRequested = false
+
         suspend fun startTransfer(tokenString: String) =
             withContext(Dispatchers.IO) {
+                cancelRequested = false
                 try {
                     _state.value = MigrationClientState.Connecting
                     packager.purgeScratchFiles()
@@ -70,7 +77,10 @@ class MigrationClient
                         pairingManager.getSharedSecret()
                             ?: throw IllegalStateException("Shared secret missing")
 
-                    val socket = Socket(token.ip, token.port)
+                    val socket = Socket().also { this@MigrationClient.socket = it }
+                    socket.connect(InetSocketAddress(token.ip, token.port), CONNECT_TIMEOUT_MS)
+                    // The sender packages the library after accepting, before its first reply.
+                    socket.soTimeout = FIRST_REPLY_TIMEOUT_MS
                     val dataOut = DataOutputStream(socket.getOutputStream())
                     val dataIn = DataInputStream(socket.getInputStream())
 
@@ -82,16 +92,16 @@ class MigrationClient
                     val iv = ByteArray(12)
                     dataIn.readFully(iv)
                     val fileLength = dataIn.readLong()
-                    val expectedChecksum = ByteArray(32)
-                    dataIn.readFully(expectedChecksum)
+                    socket.soTimeout = READ_TIMEOUT_MS
 
                     // 3. Setup GCM Cipher
                     val secretKey = SecretKeySpec(secret, "AES")
                     val cipher = Cipher.getInstance("AES/GCM/NoPadding")
                     cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(128, iv))
 
-                    // 4. Download and Decrypt
-                    val cipherIn = CipherInputStream(socket.getInputStream(), cipher)
+                    // 4. Download and Decrypt. doFinal checks the GCM tag and throws on any changed
+                    // byte; CipherInputStream would hide that failure behind an IOException or,
+                    // on some versions, swallow it.
 
                     // The payload lands decrypted, so it goes to private app storage rather than
                     // the shared temp directory, and it is deleted on every exit from here --
@@ -102,58 +112,57 @@ class MigrationClient
                             val buffer = ByteArray(8192)
                             var totalRead = 0L
                             var bytesRead: Int
-
-                            while (cipherIn.read(buffer).also { bytesRead = it } != -1) {
-                                fileOut.write(buffer, 0, bytesRead)
+                            while (dataIn.read(buffer).also { bytesRead = it } != -1) {
+                                cipher.update(buffer, 0, bytesRead)?.let { fileOut.write(it) }
                                 totalRead += bytesRead
                                 if (fileLength > 0) {
                                     _state.value =
                                         MigrationClientState.Transferring(
-                                            totalRead.toFloat() / fileLength.toFloat(),
+                                            (totalRead.toFloat() / fileLength).coerceAtMost(1f),
                                         )
                                 }
                             }
+                            fileOut.write(cipher.doFinal())
                         }
-
-                        cipherIn.close()
                         socket.close()
 
-                        // 5. Verify Checksum
                         _state.value = MigrationClientState.Extracting
-                        val actualChecksum = computeChecksum(tempZip)
-                        if (!actualChecksum.contentEquals(expectedChecksum)) {
-                            throw SecurityException(
-                                "Checksum verification failed! Data may be corrupted or tampered with.",
-                            )
-                        }
-
-                        // 6. Extract
                         tempZip.inputStream().use { fileIn ->
                             packager.extractDataFromStream(fileIn)
                         }
+                        if (cancelRequested) return@withContext
+                        packager.markRestorePending()
                     } finally {
                         tempZip.delete()
                     }
 
                     _state.value = MigrationClientState.Success
                 } catch (e: Exception) {
-                    _state.value = MigrationClientState.Error(e.message ?: "Transfer Error")
+                    if (!cancelRequested) {
+                        _state.value = MigrationClientState.Error(e.message ?: "Transfer Error")
+                    }
+                } finally {
+                    // Closed on every exit, including a failed tag check or a timeout.
+                    try {
+                        socket?.close()
+                    } catch (e: Exception) {
+                    }
+                    socket = null
                 }
             }
 
         fun reset() {
+            cancelRequested = true
+            try {
+                socket?.close()
+            } catch (e: Exception) {
+            }
             _state.value = MigrationClientState.Idle
         }
 
-        private fun computeChecksum(file: File): ByteArray {
-            val digest = MessageDigest.getInstance("SHA-256")
-            file.inputStream().use { input ->
-                val buffer = ByteArray(8192)
-                var read: Int
-                while (input.read(buffer).also { read = it } != -1) {
-                    digest.update(buffer, 0, read)
-                }
-            }
-            return digest.digest()
+        private companion object {
+            const val CONNECT_TIMEOUT_MS = 5_000
+            const val FIRST_REPLY_TIMEOUT_MS = 10 * 60 * 1000
+            const val READ_TIMEOUT_MS = 30_000
         }
     }
