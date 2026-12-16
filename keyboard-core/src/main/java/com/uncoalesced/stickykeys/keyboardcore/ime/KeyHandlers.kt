@@ -36,13 +36,7 @@ internal fun rememberKeyPressHandler(
 ): (String) -> Unit =
     remember(keyboardController, typingViewModel, coroutineScope, modeState) {
         { key: String ->
-            handleKeyPress(
-                key,
-                keyboardController,
-                modeState.value,
-                typingViewModel,
-                coroutineScope,
-            ) { newMode -> modeState.value = newMode }
+            pressKey(key, null, keyboardController, typingViewModel, coroutineScope, modeState)
         }
     }
 
@@ -58,16 +52,26 @@ internal fun rememberTouchKeyPressHandler(
 ): (String, TouchPoint) -> Unit =
     remember(keyboardController, typingViewModel, coroutineScope, modeState) {
         { key: String, touch: TouchPoint ->
-            handleKeyPress(
-                key,
-                keyboardController,
-                modeState.value,
-                typingViewModel,
-                coroutineScope,
-                touchPoint = touch,
-            ) { newMode -> modeState.value = newMode }
+            pressKey(key, touch, keyboardController, typingViewModel, coroutineScope, modeState)
         }
     }
+
+/** The one body both press handlers share; they differ only in whether a touch is known. */
+private fun pressKey(
+    key: String,
+    touch: TouchPoint?,
+    keyboardController: KeyboardController,
+    typingViewModel: TypingViewModel,
+    coroutineScope: CoroutineScope,
+    modeState: MutableState<KeyboardMode>,
+) = handleKeyPress(
+    key,
+    keyboardController,
+    modeState.value,
+    typingViewModel,
+    coroutineScope,
+    touchPoint = touch,
+) { newMode -> modeState.value = newMode }
 
 /**
  * The counterpart to [rememberKeyPressHandler], for a press that turned out not to be a
