@@ -79,22 +79,11 @@ class TypingViewModel
         /** Whether swiping across the letters decodes into a word. */
         val glideTypingEnabled: StateFlow<Boolean> = keyboardPreferences.glideTypingEnabled
 
-        val bloomTypeBiomechanicalLearning: StateFlow<Boolean> =
-            keyboardPreferences.bloomTypeBiomechanicalLearning
-
         private fun isBiomechanicalLearningEnabled(): Boolean {
             // Tests using relaxed mock preferences omit stubbing this flow, whose erased
             // StateFlow.value returns java.lang.Object instead of Boolean.
             val flow: StateFlow<Any?> = keyboardPreferences.bloomTypeBiomechanicalLearning
             return flow.value as? Boolean ?: false
-        }
-
-        fun setBloomTypeBiomechanicalLearning(enabled: Boolean) {
-            keyboardPreferences.setBloomTypeBiomechanicalLearning(enabled)
-        }
-
-        fun resetBloomLearning() {
-            predictionEngine.resetBloomSpatialProfile()
         }
 
         /** Panel sizing, chosen by the user rather than fixed. See `ImePanelHeight`. */
@@ -131,10 +120,6 @@ class TypingViewModel
         fun setResizeMode(on: Boolean) {
             _resizeMode.value = on
         }
-
-        /** Whether a second quick space becomes a full stop. */
-        val doubleSpacePeriodEnabled: StateFlow<Boolean> =
-            keyboardPreferences.doubleSpacePeriodEnabled
 
         private var currentWord = ""
         private val currentWordTouches = mutableListOf<TouchPoint>()
