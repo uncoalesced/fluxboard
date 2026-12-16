@@ -10,9 +10,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import java.io.DataInputStream
 import java.io.DataOutputStream
-import java.io.File
 import java.net.ServerSocket
-import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.CipherOutputStream
@@ -69,12 +67,14 @@ class MigrationServer
                 stopRequested = false
                 try {
                     packager.purgeScratchFiles()
-                    serverSocket = ServerSocket(0)
+                    serverSocket = ServerSocket(0).apply { soTimeout = ACCEPT_TIMEOUT_MS }
                     val port = serverSocket!!.localPort
                     val token = pairingManager.generatePairingToken(port)
                     _state.value = MigrationServerState.WaitingForConnection(token)
 
-                    val socket = serverSocket!!.accept()
+                    // Bounded, so a port scanner or a stray connection that takes the one accept()
+                    // fails the send instead of leaving both phones waiting with no way out.
+                    val socket = serverSocket!!.accept().apply { soTimeout = READ_TIMEOUT_MS }
                     _state.value = MigrationServerState.PackagingData
 
                     val dataIn = DataInputStream(socket.getInputStream())
@@ -90,22 +90,18 @@ class MigrationServer
                     // 3. Package Data to Temp File
                     val zipFile = packager.packageDataToTempFile(includeClipboard)
 
-                    // 4. Compute SHA-256 Checksum
-                    val checksum = computeChecksum(zipFile)
-
-                    // 5. Setup GCM Cipher
+                    // 4. Setup GCM Cipher. Its tag rejects any changed byte, so no separate checksum.
                     val iv = ByteArray(12)
                     SecureRandom().nextBytes(iv)
                     val cipher = Cipher.getInstance("AES/GCM/NoPadding")
                     cipher.init(Cipher.ENCRYPT_MODE, secretKey, GCMParameterSpec(128, iv))
 
-                    // 6. Send Metadata
+                    // 5. Send Metadata
                     dataOut.write(iv)
                     dataOut.writeLong(zipFile.length())
-                    dataOut.write(checksum)
                     dataOut.flush()
 
-                    // 7. Send Encrypted Data
+                    // 6. Send Encrypted Data
                     try {
                         val cipherOut = CipherOutputStream(socket.getOutputStream(), cipher)
                         zipFile.inputStream().use { fileIn ->
@@ -150,15 +146,10 @@ class MigrationServer
             _state.value = MigrationServerState.Idle
         }
 
-        private fun computeChecksum(file: File): ByteArray {
-            val digest = MessageDigest.getInstance("SHA-256")
-            file.inputStream().use { input ->
-                val buffer = ByteArray(8192)
-                var read: Int
-                while (input.read(buffer).also { read = it } != -1) {
-                    digest.update(buffer, 0, read)
-                }
-            }
-            return digest.digest()
+        private companion object {
+            /** The pairing token's own lifetime: after it, no receiver can use the code anyway. */
+            const val ACCEPT_TIMEOUT_MS = 5 * 60 * 1000
+
+            const val READ_TIMEOUT_MS = 30_000
         }
     }
