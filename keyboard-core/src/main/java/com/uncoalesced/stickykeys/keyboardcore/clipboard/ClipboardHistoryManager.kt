@@ -1,10 +1,8 @@
 // Engineered by uncoalesced
 package com.uncoalesced.stickykeys.keyboardcore.clipboard
 
-import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
-import android.os.Build
 import com.uncoalesced.stickykeys.keyboardcore.data.local.dao.ClipboardDao
 import com.uncoalesced.stickykeys.keyboardcore.data.local.entity.ClipboardEntryEntity
 import com.uncoalesced.stickykeys.keyboardcore.ime.IncognitoState
@@ -96,20 +94,11 @@ class ClipboardHistoryManager
             // the on-keyboard indicator, so there is no second flag to keep in sync.
             if (incognitoState.active.value) return
 
-            // Privacy rule: Respect EXTRA_IS_SENSITIVE flag
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                val isSensitive =
-                    description.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) ?: false
-                if (isSensitive) {
-                    return // Do not persist sensitive content
-                }
-            } else {
-                // Check fallback for older versions if developers manually added the extra
-                val isSensitive =
-                    description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") ?: false
-                if (isSensitive) {
-                    return
-                }
+            // Never persist a copy the source marked sensitive (password managers set this).
+            // The literal is ClipDescription.EXTRA_IS_SENSITIVE: the constant is API 33, but
+            // apps set the same key on older versions too, so one check covers both.
+            if (description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true) {
+                return
             }
 
             if (clipData.itemCount > 0) {
