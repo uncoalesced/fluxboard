@@ -5,7 +5,9 @@
     android:settingsActivity="com.uncoalesced.stickykeys.MainActivity"
     android:supportsSwitchingToNextInputMethod="true">
     <subtype
-        android:imeSubtypeLocale="en_US"
+        android:imeSubtypeLocale="en"
         android:imeSubtypeMode="keyboard"
-        android:label="English (US)" />
+        android:label="English"
+        android:languageTag="en"
+        android:overridesImplicitlyEnabledSubtype="true" />
 </input-method>
