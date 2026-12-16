@@ -103,6 +103,7 @@ val CONTROL_OUTPUTS =
         "SYMBOLS",
         "SYMBOLS_SHIFT",
         "ABC",
+        "NUMPAD",
         "EMOJI",
         "STICKERS",
         "CLIPBOARD",
