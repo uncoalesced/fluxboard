@@ -1,6 +1,15 @@
 // Engineered by uncoalesced
 package com.uncoalesced.stickykeys.keyboardcore.voice
 
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.content.Context
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
+import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -8,6 +17,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
@@ -155,5 +165,112 @@ class VoiceModelStoreTest {
             )
         val matched = store.findMatchingSpec(manifest, baseSelected)
         assertEquals(VoiceModelManifest.MODEL_ID_BASE, matched?.id)
+    }
+
+    @Test
+    fun `installSideloadedFiles copies verifies and cleans up staging on failure`() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val root = tempFolder.newFolder("voice_models_saf")
+        val store = VoiceModelStore(root)
+        val tinyEnc = "tiny-saf-encoder".toByteArray()
+        val baseEnc = "base-saf-encoder-payload".toByteArray()
+        val tokens = "tok\n".toByteArray()
+        val manifest = testManifest(tinyEnc, baseEnc, tokens)
+
+        val srcDir = tempFolder.newFolder("saf_src")
+        val encFile = File(srcDir, "encoder_model.ort").apply { writeBytes(tinyEnc) }
+        val tokFile = File(srcDir, "tokens.txt").apply { writeBytes(tokens) }
+        val badEncDir = File(srcDir, "bad_dir").apply { mkdirs() }
+        val corruptFile =
+            File(badEncDir, "encoder_model.ort").apply {
+                writeBytes(ByteArray(baseEnc.size) { 0x41 })
+            }
+
+        Robolectric
+            .buildContentProvider(FakeSafProvider::class.java)
+            .create("test.saf.provider")
+        FakeSafProvider.files["/tiny/encoder_model.ort"] = encFile
+        FakeSafProvider.files["/tiny/tokens.txt"] = tokFile
+        FakeSafProvider.files["/bad/encoder_model.ort"] = corruptFile
+
+        val res =
+            store.installSideloadedFiles(
+                manifest = manifest,
+                uris =
+                    listOf(
+                        Uri.parse("content://test.saf.provider/tiny/encoder_model.ort"),
+                        Uri.parse("content://test.saf.provider/tiny/tokens.txt"),
+                    ),
+                resolver = ctx.contentResolver,
+            )
+        assertTrue(res.exceptionOrNull()?.message ?: "ok", res.isSuccess)
+        assertEquals(VoiceModelManifest.MODEL_ID_TINY, res.getOrNull()?.id)
+
+        // Tampered file matching exact length must fail SHA-256 and leave zero staging leakage
+        val badRes =
+            store.installSideloadedFiles(
+                manifest = manifest,
+                uris =
+                    listOf(
+                        Uri.parse("content://test.saf.provider/bad/encoder_model.ort"),
+                        Uri.parse("content://test.saf.provider/tiny/tokens.txt"),
+                    ),
+                resolver = ctx.contentResolver,
+            )
+        assertTrue(badRes.isFailure)
+        val stagingLeftovers = File(root, ".staging").listFiles().orEmpty()
+        assertEquals(0, stagingLeftovers.size)
+    }
+
+    class FakeSafProvider : ContentProvider() {
+        override fun onCreate(): Boolean = true
+
+        override fun query(
+            uri: Uri,
+            projection: Array<out String>?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+            sortOrder: String?,
+        ): Cursor? {
+            val file = files[uri.path] ?: return null
+            val cursor = MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE))
+            // Omit SIZE on tokens.txt to exercise measureUriSize() ContentResolver fallback too
+            val reportedSize: Any? =
+                if (file.name == "tokens.txt") null else file.length()
+            cursor.addRow(arrayOf(file.name, reportedSize))
+            return cursor
+        }
+
+        override fun openFile(
+            uri: Uri,
+            mode: String,
+        ): ParcelFileDescriptor? {
+            val file = files[uri.path] ?: return null
+            return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+        }
+
+        override fun getType(uri: Uri): String? = null
+
+        override fun insert(
+            uri: Uri,
+            values: ContentValues?,
+        ): Uri? = null
+
+        override fun delete(
+            uri: Uri,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+        ): Int = 0
+
+        override fun update(
+            uri: Uri,
+            values: ContentValues?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+        ): Int = 0
+
+        companion object {
+            val files = HashMap<String, File>()
+        }
     }
 }
