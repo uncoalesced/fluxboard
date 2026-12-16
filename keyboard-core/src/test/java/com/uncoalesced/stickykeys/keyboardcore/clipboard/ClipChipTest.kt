@@ -138,7 +138,10 @@ class ClipChipTest {
         val clipData = mockk<ClipData>(relaxed = true)
         val description = mockk<ClipDescription>(relaxed = true)
         val item = mockk<ClipData.Item>(relaxed = true)
-        val extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+        val extras =
+            PersistableBundle().apply {
+                putBoolean("android.content.extra.IS_SENSITIVE", true)
+            }
         every { description.extras } returns extras
         every { clipboardManager.hasPrimaryClip() } returns true
         every { clipboardManager.primaryClip } returns clipData
