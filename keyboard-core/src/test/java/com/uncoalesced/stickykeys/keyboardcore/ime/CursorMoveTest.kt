@@ -97,4 +97,20 @@ class CursorMoveTest {
     fun `a caret at a line start moves up to the previous line start`() {
         assertEquals(0, move("abc\n|def", CursorMove.UP))
     }
+
+    @Test
+    fun `shrinking a forward selection steps back over the selected text`() {
+        // "ab[cd]ef" selected forward: the editor reads "ab" before and "ef" after.
+        val (before, after) = textAroundSelectionEnd("ab", "ef", "cd", 2, 4, 2)
+        assertEquals("cd" to "ef", before to after)
+        assertEquals(3, cursorTargetFor(before, after, 4, CursorMove.LEFT))
+    }
+
+    @Test
+    fun `growing a backward selection reads past its far edge`() {
+        // "ab[cd]ef" selected backward (selEnd 2): the selected text lies after the moving end.
+        val (before, after) = textAroundSelectionEnd("ab", "ef", "cd", 4, 2, 2)
+        assertEquals("ab" to "cd", before to after)
+        assertEquals(3, cursorTargetFor(before, after, 2, CursorMove.RIGHT))
+    }
 }
