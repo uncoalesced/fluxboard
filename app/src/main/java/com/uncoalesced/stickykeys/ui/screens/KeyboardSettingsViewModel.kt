@@ -66,6 +66,9 @@ class KeyboardSettingsViewModel
         val bloomTypeLearning = preferences.bloomTypeBiomechanicalLearning
         val personalizedLearning = preferences.personalizedLearningEnabled
         val englishVariantOverride = preferences.englishVariantOverride
+        val voiceOnboardingDone = preferences.voiceOnboardingDone
+
+        fun setVoiceOnboardingDone(done: Boolean) = preferences.setVoiceOnboardingDone(done)
 
         fun setBloomTypeLearning(enabled: Boolean) =
             preferences.setBloomTypeBiomechanicalLearning(enabled)
