@@ -34,6 +34,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -473,133 +475,30 @@ fun TypingKeyboardView(
                                             .semantics { liveRegion = LiveRegionMode.Polite },
                                 )
                             }
-                            val activeVoice by voiceState.collectAsState()
-                            val allowVoice = !incognito && fieldKind != FieldKind.PIN
-                            Row(
+                            SuggestionAndVoiceStrip(
+                                voiceState = voiceState,
+                                incognito = incognito,
+                                fieldKind = fieldKind,
+                                undo = undo,
+                                shownClip = shownClip,
+                                clipPreview = clipPreview,
+                                suggestions = suggestions,
+                                onSuggestionTap = onSuggestionTap,
+                                onClipChipTap = onClipChipTap,
+                                onUndoTap = { activeUndo ->
+                                    val span =
+                                        activeUndo.corrected.length + activeUndo.suffix.length
+                                    keyboardController.replaceTextBeforeCursor(
+                                        span,
+                                        activeUndo.original + activeUndo.suffix,
+                                    )
+                                    typingViewModel.onUndoApplied(activeUndo.original)
+                                },
+                                onMicClick = onMicClick,
+                                onVoiceStopClick = onVoiceStopClick,
+                                onVoiceCancelClick = onVoiceCancelClick,
                                 modifier = Modifier.weight(1f),
-                                horizontalArrangement =
-                                    if (activeVoice !is VoiceSessionState.Idle) {
-                                        Arrangement.SpaceBetween
-                                    } else if (undo != null ||
-                                        (shownClip != null && suggestions.isEmpty())
-                                    ) {
-                                        Arrangement.Center
-                                    } else {
-                                        Arrangement.SpaceEvenly
-                                    },
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                if (activeVoice !is VoiceSessionState.Idle) {
-                                    VoiceStatusBar(
-                                        voiceState = activeVoice,
-                                        onStopClick = onVoiceStopClick,
-                                        onCancelClick = onVoiceCancelClick,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                } else if (undo != null) {
-                                    StripChip(
-                                        label = "Undo: ${undo.original}",
-                                        description =
-                                            "Undo autocorrect, restore ${undo.original}",
-                                        color = StickyKeysTheme.colors.accentText,
-                                        announce = true,
-                                        onClick = {
-                                            // Corrected -> original, one round-trip.
-                                            val span = undo.corrected.length + undo.suffix.length
-                                            keyboardController.replaceTextBeforeCursor(
-                                                span,
-                                                undo.original + undo.suffix,
-                                            )
-                                            typingViewModel.onUndoApplied(undo.original)
-                                        },
-                                    )
-                                } else if (shownClip != null && clipPreview != null) {
-                                    val clipIcon = painterResource(R.drawable.ic_key_clipboard)
-                                    if (suggestions.isEmpty()) {
-                                        StripChip(
-                                            label = clipPreview,
-                                            description = "Paste from clipboard: $clipPreview",
-                                            color = StickyKeysTheme.colors.onSurface,
-                                            leadingIcon = clipIcon,
-                                            modifier =
-                                                Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 4.dp),
-                                            onClick = { onClipChipTap(shownClip) },
-                                        )
-                                    } else {
-                                        suggestions.take(2).forEach { suggestion ->
-                                            StripChip(
-                                                label = suggestion,
-                                                description = "Suggestion: $suggestion",
-                                                color = StickyKeysTheme.colors.onSurface,
-                                                onClick = { onSuggestionTap(suggestion) },
-                                            )
-                                        }
-                                        StripChip(
-                                            label = clipPreview,
-                                            description = "Paste from clipboard: $clipPreview",
-                                            color = StickyKeysTheme.colors.onSurface,
-                                            leadingIcon = clipIcon,
-                                            modifier = Modifier.widthIn(max = 128.dp),
-                                            onClick = { onClipChipTap(shownClip) },
-                                        )
-                                    }
-                                } else {
-                                    suggestions.forEach { suggestion ->
-                                        StripChip(
-                                            label = suggestion,
-                                            description = "Suggestion: $suggestion",
-                                            color = StickyKeysTheme.colors.onSurface,
-                                            onClick = { onSuggestionTap(suggestion) },
-                                        )
-                                    }
-                                }
-                            }
-
-                            // Voice input sits here, at the strip's right edge, rather than in
-                            // the quick-access row: it is reached for mid-sentence, and hiding
-                            // it behind a disclosure toggle would cost two taps every time.
-                            // Hidden on sensitive/PIN/incognito fields so mic never triggers there.
-                            if (allowVoice) {
-                                val isListening = activeVoice is VoiceSessionState.Listening
-                                Box(
-                                    modifier =
-                                        Modifier
-                                            .size(28.dp)
-                                            // Drawn at 28dp to fit the 40dp strip; the touch
-                                            // target is expanded to the 48dp minimum without
-                                            // changing what is drawn.
-                                            .minimumInteractiveComponentSize()
-                                            .clickable(role = Role.Button) {
-                                                if (isListening) {
-                                                    onVoiceStopClick()
-                                                } else {
-                                                    onMicClick()
-                                                }
-                                            }.semantics {
-                                                contentDescription =
-                                                    if (isListening) {
-                                                        "Stop voice input"
-                                                    } else {
-                                                        "Voice input"
-                                                    }
-                                            },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_key_mic),
-                                        contentDescription = null,
-                                        tint =
-                                            if (isListening) {
-                                                StickyKeysTheme.colors.primary
-                                            } else {
-                                                StickyKeysTheme.colors.onSurfaceVariant
-                                            },
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            }
+                            )
                         }
                     }
 
@@ -680,6 +579,135 @@ private val WS_RUN = Regex("\\s+")
 internal fun formatClipChipLabel(text: String): String = WS_RUN.replace(text, " ").trim()
 
 @Composable
+private fun SuggestionAndVoiceStrip(
+    voiceState: StateFlow<VoiceSessionState>,
+    incognito: Boolean,
+    fieldKind: FieldKind,
+    undo: UndoAction?,
+    shownClip: String?,
+    clipPreview: String?,
+    suggestions: List<String>,
+    onSuggestionTap: (String) -> Unit,
+    onClipChipTap: (String) -> Unit,
+    onUndoTap: (UndoAction) -> Unit,
+    onMicClick: () -> Unit,
+    onVoiceStopClick: () -> Unit,
+    onVoiceCancelClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Collected inside its own non-inline composable so ~30 Hz rmsLevel emissions during
+    // voice dictation only recompose this strip and never invalidate TypingKeyboardView.
+    val activeVoice by voiceState.collectAsState()
+    val allowVoice = !incognito && fieldKind != FieldKind.PIN
+
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement =
+                if (activeVoice !is VoiceSessionState.Idle) {
+                    Arrangement.SpaceBetween
+                } else if (undo != null || (shownClip != null && suggestions.isEmpty())) {
+                    Arrangement.Center
+                } else {
+                    Arrangement.SpaceEvenly
+                },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (activeVoice !is VoiceSessionState.Idle) {
+                VoiceStatusBar(
+                    voiceState = activeVoice,
+                    onStopClick = onVoiceStopClick,
+                    onCancelClick = onVoiceCancelClick,
+                    modifier = Modifier.weight(1f),
+                )
+            } else if (undo != null) {
+                StripChip(
+                    label = "Undo: ${undo.original}",
+                    description = "Undo autocorrect, restore ${undo.original}",
+                    color = StickyKeysTheme.colors.accentText,
+                    announce = true,
+                    onClick = { onUndoTap(undo) },
+                )
+            } else if (shownClip != null && clipPreview != null) {
+                val clipIcon = painterResource(R.drawable.ic_key_clipboard)
+                if (suggestions.isEmpty()) {
+                    StripChip(
+                        label = clipPreview,
+                        description = "Paste from clipboard: $clipPreview",
+                        color = StickyKeysTheme.colors.onSurface,
+                        leadingIcon = clipIcon,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                        onClick = { onClipChipTap(shownClip) },
+                    )
+                } else {
+                    suggestions.take(2).forEach { suggestion ->
+                        StripChip(
+                            label = suggestion,
+                            description = "Suggestion: $suggestion",
+                            color = StickyKeysTheme.colors.onSurface,
+                            onClick = { onSuggestionTap(suggestion) },
+                        )
+                    }
+                    StripChip(
+                        label = clipPreview,
+                        description = "Paste from clipboard: $clipPreview",
+                        color = StickyKeysTheme.colors.onSurface,
+                        leadingIcon = clipIcon,
+                        modifier = Modifier.widthIn(max = 128.dp),
+                        onClick = { onClipChipTap(shownClip) },
+                    )
+                }
+            } else {
+                suggestions.forEach { suggestion ->
+                    StripChip(
+                        label = suggestion,
+                        description = "Suggestion: $suggestion",
+                        color = StickyKeysTheme.colors.onSurface,
+                        onClick = { onSuggestionTap(suggestion) },
+                    )
+                }
+            }
+        }
+
+        if (allowVoice) {
+            val isListening = activeVoice is VoiceSessionState.Listening
+            Box(
+                modifier =
+                    Modifier
+                        .size(28.dp)
+                        .minimumInteractiveComponentSize()
+                        .clickable(role = Role.Button) {
+                            if (isListening) {
+                                onVoiceStopClick()
+                            } else {
+                                onMicClick()
+                            }
+                        }.semantics {
+                            contentDescription =
+                                if (isListening) "Stop voice input" else "Voice input"
+                        },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_key_mic),
+                    contentDescription = null,
+                    tint =
+                        if (isListening) {
+                            StickyKeysTheme.colors.primary
+                        } else {
+                            StickyKeysTheme.colors.onSurfaceVariant
+                        },
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun VoiceStatusBar(
     voiceState: VoiceSessionState,
     onStopClick: () -> Unit,
@@ -726,9 +754,11 @@ private fun VoiceStatusBar(
                     Box(
                         modifier =
                             Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(barFraction)
-                                .background(StickyKeysTheme.colors.primary),
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    scaleX = barFraction
+                                    transformOrigin = TransformOrigin(0f, 0.5f)
+                                }.background(StickyKeysTheme.colors.primary),
                     )
                 }
             }
