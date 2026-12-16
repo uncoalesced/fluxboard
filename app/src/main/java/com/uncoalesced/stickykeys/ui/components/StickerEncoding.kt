@@ -85,9 +85,20 @@ internal fun writeBitmapToCache(
     prefix: String,
     bitmap: Bitmap,
 ): String {
-    val file = File(cacheDir, "${prefix}_${UUID.randomUUID()}.png")
+    val file = File(cacheDir, "$EDIT_CACHE_PREFIX${prefix}_${UUID.randomUUID()}.png")
     FileOutputStream(file).use { out ->
         check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) { "PNG encode failed" }
     }
     return Uri.fromFile(file).toString()
+}
+
+/** Marks every PNG the create and edit flows leave in the cache, so one sweep finds them all. */
+internal const val EDIT_CACHE_PREFIX = "edit_"
+
+/**
+ * Deletes the intermediate PNGs earlier create and edit flows wrote (up to 2048 px each).
+ * Call only on a fresh launch: a back stack restored after process death still points at them.
+ */
+internal fun purgeEditCache(cacheDir: File) {
+    cacheDir.listFiles { file -> file.name.startsWith(EDIT_CACHE_PREFIX) }?.forEach { it.delete() }
 }
