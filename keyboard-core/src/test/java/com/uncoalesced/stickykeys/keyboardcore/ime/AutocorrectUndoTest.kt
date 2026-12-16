@@ -355,6 +355,22 @@ class AutocorrectUndoTest {
             coVerify(exactly = 0) { engine.learnWord("teh") }
         }
 
+    @Test
+    fun `an apostrophe or hyphen inside a word does not learn the fragment`() =
+        runTest(dispatcher) {
+            // "don't" and "e-mail": the key sits inside the word, so the part before it is
+            // not a word the user finished.
+            val controller = MutableBufferController()
+            "don".forEach { ch -> pressKey(ch.toString(), controller, this) }
+            pressKey("'", controller, this)
+            pressKey("e", controller, this)
+            pressKey("-", controller, this)
+            advanceUntilIdle()
+
+            coVerify(exactly = 0) { engine.learnWord("don") }
+            coVerify(exactly = 0) { engine.learnWord("e") }
+        }
+
     private fun pressKey(
         label: String,
         controller: KeyboardController,
