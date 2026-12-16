@@ -35,11 +35,17 @@ import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysTheme
 import com.uncoalesced.stickykeys.keyboardcore.theme.TypeScale
 import com.uncoalesced.stickykeys.keyboardcore.theme.motionMs
 import com.uncoalesced.stickykeys.keyboardcore.theme.rememberSystemAnimatorScale
+import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceSessionState
 import com.uncoalesced.stickykeys.stickercore.data.file.StickerFileManager
 import com.uncoalesced.stickykeys.stickercore.domain.model.Sticker
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /** Short enough not to sit between the user and their keyboard. */
 internal const val MODE_TRANSITION_MS = 150
+
+private val IdleVoiceStateFlow: StateFlow<VoiceSessionState> =
+    MutableStateFlow(VoiceSessionState.Idle)
 
 /**
  * The mode-intercepting wrapper around the real [KeyboardController], allocated once.
@@ -58,6 +64,10 @@ internal fun rememberInterceptingController(
     remember(delegate, appModeState) {
         object : KeyboardController {
             override fun commitText(text: String) = delegate.commitText(text)
+
+            override fun setComposingText(text: String) = delegate.setComposingText(text)
+
+            override fun finishComposingText() = delegate.finishComposingText()
 
             override fun textBeforeCursor(maxChars: Int): String =
                 delegate.textBeforeCursor(maxChars)
@@ -97,6 +107,10 @@ fun MainIMEView(
     emojiPickerViewModel: EmojiPickerViewModel,
     fileManager: StickerFileManager,
     onStickerClick: (Sticker) -> Unit,
+    voiceState: StateFlow<VoiceSessionState> = IdleVoiceStateFlow,
+    onMicClick: () -> Unit = {},
+    onVoiceStopClick: () -> Unit = {},
+    onVoiceCancelClick: () -> Unit = {},
 ) {
     val appModeState = remember { mutableStateOf(AppMode.TYPING) }
     val currentAppMode = appModeState.value
@@ -241,6 +255,10 @@ fun MainIMEView(
                                 TypingKeyboardView(
                                     keyboardController = interceptingController,
                                     typingViewModel = typingViewModel,
+                                    voiceState = voiceState,
+                                    onMicClick = onMicClick,
+                                    onVoiceStopClick = onVoiceStopClick,
+                                    onVoiceCancelClick = onVoiceCancelClick,
                                 )
                             }
                             AppMode.EMOJI_PICKER, AppMode.STICKER_PICKER -> {
