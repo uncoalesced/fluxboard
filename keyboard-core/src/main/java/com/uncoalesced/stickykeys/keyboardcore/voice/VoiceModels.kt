@@ -144,11 +144,6 @@ sealed interface VoiceSessionState {
     ) : VoiceSessionState
 }
 
-data class VoicePersonalizationDecision(
-    val finalText: String,
-    val appliedChanges: List<String>,
-)
-
 object VoiceManifestLoader {
     private const val MANIFEST_ASSET_PATH = "voice/model_manifest.json"
 
