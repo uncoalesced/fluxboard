@@ -197,6 +197,34 @@ class KeyboardPreferences
             _englishVariantOverride.value = normalized
         }
 
+        private val _voiceQualityPreference =
+            MutableStateFlow(prefs.getString("voice_quality_pref", "auto") ?: "auto")
+        val voiceQualityPreference: StateFlow<String> = _voiceQualityPreference.asStateFlow()
+
+        private val _voiceModelOverride =
+            MutableStateFlow(prefs.getString("voice_model_override", null))
+        val voiceModelOverride: StateFlow<String?> = _voiceModelOverride.asStateFlow()
+
+        private val _voiceBenchmarkLatencyMs =
+            MutableStateFlow(prefs.getLong("voice_benchmark_latency_ms", -1L))
+        val voiceBenchmarkLatencyMs: StateFlow<Long> = _voiceBenchmarkLatencyMs.asStateFlow()
+
+        private val _voiceBenchmarkModelId =
+            MutableStateFlow(prefs.getString("voice_benchmark_model_id", null))
+        val voiceBenchmarkModelId: StateFlow<String?> = _voiceBenchmarkModelId.asStateFlow()
+
+        private val _voiceDemotedTier =
+            MutableStateFlow(prefs.getString("voice_demoted_tier", null))
+        val voiceDemotedTier: StateFlow<String?> = _voiceDemotedTier.asStateFlow()
+
+        private val _voiceOnboardingDone =
+            MutableStateFlow(prefs.getBoolean("voice_onboarding_done", false))
+        val voiceOnboardingDone: StateFlow<Boolean> = _voiceOnboardingDone.asStateFlow()
+
+        private val _voiceWifiOnlyDownloads =
+            MutableStateFlow(prefs.getBoolean("voice_wifi_only_downloads", true))
+        val voiceWifiOnlyDownloads: StateFlow<Boolean> = _voiceWifiOnlyDownloads.asStateFlow()
+
         /** Turns glide typing on or off. */
         fun setGlideTyping(enabled: Boolean) {
             prefs.edit().putBoolean("glide_typing", enabled).apply()
@@ -416,6 +444,53 @@ class KeyboardPreferences
             val clamped = dp.coerceIn(0, MAX_BOTTOM_PADDING_DP)
             prefs.edit().putInt("keyboard_bottom_padding_dp", clamped).apply()
             _keyboardBottomPaddingDp.value = clamped
+        }
+
+        fun setVoiceQualityPreference(prefValue: String) {
+            prefs.edit().putString("voice_quality_pref", prefValue).apply()
+            _voiceQualityPreference.value = prefValue
+        }
+
+        fun setVoiceModelOverride(modelId: String?) {
+            val cleaned = modelId?.takeIf { it.isNotBlank() }
+            if (cleaned == null) {
+                prefs.edit().remove("voice_model_override").apply()
+            } else {
+                prefs.edit().putString("voice_model_override", cleaned).apply()
+            }
+            _voiceModelOverride.value = cleaned
+        }
+
+        fun recordVoiceBenchmark(
+            modelId: String,
+            latencyMs: Long,
+        ) {
+            prefs
+                .edit()
+                .putString("voice_benchmark_model_id", modelId)
+                .putLong("voice_benchmark_latency_ms", latencyMs)
+                .apply()
+            _voiceBenchmarkModelId.value = modelId
+            _voiceBenchmarkLatencyMs.value = latencyMs
+        }
+
+        fun setVoiceDemotedTier(modelId: String?) {
+            if (modelId == null) {
+                prefs.edit().remove("voice_demoted_tier").apply()
+            } else {
+                prefs.edit().putString("voice_demoted_tier", modelId).apply()
+            }
+            _voiceDemotedTier.value = modelId
+        }
+
+        fun setVoiceOnboardingDone(done: Boolean) {
+            prefs.edit().putBoolean("voice_onboarding_done", done).apply()
+            _voiceOnboardingDone.value = done
+        }
+
+        fun setVoiceWifiOnlyDownloads(wifiOnly: Boolean) {
+            prefs.edit().putBoolean("voice_wifi_only_downloads", wifiOnly).apply()
+            _voiceWifiOnlyDownloads.value = wifiOnly
         }
 
         companion object {
