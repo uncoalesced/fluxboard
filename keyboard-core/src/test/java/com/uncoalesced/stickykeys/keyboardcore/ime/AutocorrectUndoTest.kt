@@ -424,8 +424,6 @@ private class MutableBufferController(
         buffer.append('\n')
     }
 
-    override fun handleEditorAction() = Unit
-
     override fun switchMode(mode: AppMode) = Unit
 
     override fun moveCursor(
