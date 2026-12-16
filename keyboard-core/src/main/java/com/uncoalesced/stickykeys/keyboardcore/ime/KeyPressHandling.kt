@@ -161,8 +161,8 @@ internal fun handleKeyPress(
             // the start of a field. Handled before the ordinary commit because it *replaces*
             // the space already there rather than adding to it.
             if (viewModel.consumeDoubleSpace()) {
-                val replacement =
-                    doubleSpaceReplacement(controller.textBeforeCursor(WORD_CONTEXT_CHARS))
+                // Nothing has changed since textBefore was read, so no second editor read.
+                val replacement = doubleSpaceReplacement(textBefore)
                 if (replacement != null) {
                     viewModel.consumeWordTouches()
                     controller.replaceTextBeforeCursor(1, replacement)
@@ -202,6 +202,10 @@ internal fun handleKeyPress(
             }
 
             if (typedWord.isNotBlank()) {
+                // The lookup suspends. If the field changed meanwhile (hidden, refocused, or an
+                // incognito tab closed), the result belongs to a session that is gone: learning
+                // it would bypass that session's incognito flag.
+                val session = viewModel.inputSession.value
                 coroutineScope.launch {
                     val corrected =
                         viewModel.getAutoCorrectionFor(
@@ -209,6 +213,7 @@ internal fun handleKeyPress(
                             clauseStart,
                             touchesSnapshot = touches,
                         )
+                    if (viewModel.inputSession.value != session) return@launch
                     // Only rewrite if nothing else touched the text meanwhile -- otherwise
                     // the replace would eat characters the user typed during the lookup.
                     if (corrected != null && viewModel.isCurrent(token)) {
@@ -253,6 +258,7 @@ internal fun handleKeyPress(
                     // Autocorrect used to fire on the space bar and nowhere else, so anyone
                     // who ends sentences with punctuation -- which is everyone -- saw it work
                     // on some words and not others with no discernible pattern.
+                    val session = viewModel.inputSession.value
                     coroutineScope.launch {
                         val corrected =
                             viewModel.getAutoCorrectionFor(
@@ -260,6 +266,7 @@ internal fun handleKeyPress(
                                 clauseStart,
                                 touchesSnapshot = touches,
                             )
+                        if (viewModel.inputSession.value != session) return@launch
                         if (corrected != null && viewModel.isCurrent(token)) {
                             // Replace "<typed><punctuation>" in one round-trip, so the
                             // punctuation the user just saw appear never flickers.
