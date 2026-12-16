@@ -1,6 +1,7 @@
 // Engineered by uncoalesced
 package com.uncoalesced.stickykeys
 
+import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -25,7 +26,9 @@ import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysTheme
 import com.uncoalesced.stickykeys.keyboardcore.theme.rememberSystemAnimatorScale
 import com.uncoalesced.stickykeys.navigation.AppNavGraph
 import com.uncoalesced.stickykeys.stickercore.capture.ScreenshotObserver
+import com.uncoalesced.stickykeys.ui.components.purgeEditCache
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
@@ -49,7 +52,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        handleIntent(intent)
+        // A recreated activity (rotation) still holds the launch intent; reading it again would
+        // push a second crop screen over whatever the user had reached since.
+        if (savedInstanceState == null) {
+            handleIntent(intent)
+            lifecycleScope.launch(Dispatchers.IO) { purgeEditCache(cacheDir) }
+        }
 
         // Phase 9 primary path: a screenshot taken while this activity exists
         // (foreground or backgrounded) lands directly in the creation flow.
@@ -95,6 +103,7 @@ class MainActivity : ComponentActivity() {
                             initialImageUri = sharedImageUri,
                             initialRoute = initialRoute,
                             onInitialRouteHandled = { initialRoute = null },
+                            onInitialImageHandled = { sharedImageUri = null },
                         )
                     }
                 }
@@ -116,9 +125,9 @@ class MainActivity : ComponentActivity() {
     private fun handleIntent(intent: Intent?) {
         if (intent?.action == Intent.ACTION_SEND && intent.type?.startsWith("image/") == true) {
             val uri = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
-            uri?.let {
-                sharedImageUri = it.toString()
-            }
+            // content:// only. A file:// URI would be opened with this app's own permissions,
+            // letting another app make it display files from its private storage.
+            if (uri?.scheme == ContentResolver.SCHEME_CONTENT) sharedImageUri = uri.toString()
         }
         // Also read on onNewIntent, not only on first launch: the app is usually already in the
         // back stack by the time someone reaches for the keyboard's settings shortcut, so the
