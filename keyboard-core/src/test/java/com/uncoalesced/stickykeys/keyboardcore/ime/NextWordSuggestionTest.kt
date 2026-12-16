@@ -166,8 +166,7 @@ class NextWordSuggestionTest {
             assertEquals(emptyList<String>(), viewModel.suggestions.value)
 
             // And the space that follows the full stop must not bring it back either: it carries
-            // the boundary rather than ending it, which is why `onSpacePressed` deliberately
-            // leaves `atSentenceStart` alone.
+            // the boundary rather than ending it.
             finishWordWithSpace("hello")
             advanceUntilIdle()
 

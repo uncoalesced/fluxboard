@@ -229,12 +229,20 @@ class WordContextTest {
             // is not a sentence boundary -- but the old version hard-coded true whenever the
             // local currentWord mirror was empty, and it is always empty right after
             // punctuation committed and cleared it.
+            //
+            // Since the caps rework a full stop arms shift only once a space follows it, so the
+            // case is now "Hello. " backspaced to "Hello." and then to "Hello": neither is a
+            // sentence start.
             "Hello".forEach { viewModel.onKeyPressed(it.toString()) }
             viewModel.onSymbolCommitted(".")
+            assertFalse(viewModel.shouldAutoCapitalize.value)
+            viewModel.onSpacePressed()
             assertTrue(viewModel.shouldAutoCapitalize.value)
 
-            viewModel.onDelete("Hello.")
+            viewModel.onDelete("Hello. ")
+            assertFalse(viewModel.shouldAutoCapitalize.value)
 
+            viewModel.onDelete("Hello.")
             assertFalse(viewModel.shouldAutoCapitalize.value)
         }
 
