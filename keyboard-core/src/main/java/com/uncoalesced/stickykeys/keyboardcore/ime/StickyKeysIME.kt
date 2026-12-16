@@ -1,6 +1,7 @@
 // Engineered by uncoalesced
 package com.uncoalesced.stickykeys.keyboardcore.ime
 
+import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
@@ -14,6 +15,7 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.SavedStateRegistry
@@ -26,8 +28,7 @@ import com.uncoalesced.stickykeys.keyboardcore.domain.engine.PredictionEngine
 import com.uncoalesced.stickykeys.stickercore.data.file.StickerFileManager
 import com.uncoalesced.stickykeys.stickercore.domain.repository.StickerRepository
 import dagger.hilt.android.AndroidEntryPoint
-import java.text.DecimalFormatSymbols
-import java.util.Locale
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -130,11 +131,37 @@ class StickyKeysIME :
         )
     }
 
+    private var activeVariant: EnglishVariant = EnglishVariant.US
+
     override fun onCreate() {
         super.onCreate()
         savedStateRegistryController.performRestore(null)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
         clipboardHistoryManager.startListening()
+        refreshEnglishVariant()
+        lifecycleScope.launch {
+            keyboardPreferences.englishVariantOverride.collect {
+                refreshEnglishVariant()
+            }
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        refreshEnglishVariant(newConfig)
+    }
+
+    private fun refreshEnglishVariant(config: Configuration = resources.configuration) {
+        val variant =
+            EnglishVariant.resolve(
+                config.locales,
+                keyboardPreferences.englishVariantOverride.value,
+            )
+        activeVariant = variant
+        lifecycleScope.launch {
+            predictionEngine.setEnglishVariant(variant)
+        }
+        typingViewModel().setEnglishVariant(variant)
     }
 
     /**
@@ -254,6 +281,7 @@ class StickyKeysIME :
         pendingCarets.clear()
         selStart = (info?.initialSelStart ?: 0).coerceAtLeast(0)
         selEnd = (info?.initialSelEnd ?: 0).coerceAtLeast(selStart)
+        refreshEnglishVariant()
         typingViewModel().onInputStarted(
             initialCapsMode = info?.initialCapsMode ?: 0,
             capsFlags = capsFlagsFor(info?.inputType ?: 0),
@@ -267,7 +295,7 @@ class StickyKeysIME :
             numpadColumn =
                 numpadColumnFor(
                     info?.inputType ?: 0,
-                    DecimalFormatSymbols.getInstance(Locale.getDefault()).decimalSeparator,
+                    activeVariant.decimalSeparator,
                 ),
         )
         // A field can be focused with the caret already inside a word -- editing an existing
