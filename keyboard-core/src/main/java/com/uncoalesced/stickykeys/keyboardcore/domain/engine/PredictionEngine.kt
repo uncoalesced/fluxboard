@@ -3,6 +3,7 @@ package com.uncoalesced.stickykeys.keyboardcore.domain.engine
 
 import android.content.Context
 import com.uncoalesced.stickykeys.keyboardcore.data.local.dao.PersonalDictionaryDao
+import com.uncoalesced.stickykeys.keyboardcore.ime.EnglishVariant
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -120,6 +121,11 @@ class PredictionEngine
         @Volatile
         private var namesBuffer: MappedByteBuffer? = null
 
+        @Volatile
+        private var activeDictAsset: String = EnglishVariant.US.dictAsset
+
+        private val dictSwapMutex = Mutex()
+
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private val bloomTrajectoryAligner = BloomTrajectoryAligner()
 
@@ -177,9 +183,29 @@ class PredictionEngine
             }
 
         private fun mapDictionary() {
-            buffer = mapAssetFile("base_dict.bin")
+            buffer = mapAssetFile(activeDictAsset)
             namesBuffer = mapAssetFile("names_dict.bin")
         }
+
+        /**
+         * Switches the primary dictionary to [variant]'s asset on IO without disturbing in-flight
+         * lookups, which each read through their own [ByteBuffer.duplicate].
+         */
+        suspend fun setEnglishVariant(variant: EnglishVariant) =
+            withContext(Dispatchers.IO) {
+                val targetAsset = variant.dictAsset
+                dictSwapMutex.withLock {
+                    if (activeDictAsset == targetAsset && buffer != null) return@withLock
+                    val mapped = mapAssetFile(targetAsset)
+                    if (mapped != null) {
+                        activeDictAsset = targetAsset
+                        buffer = mapped
+                    } else if (buffer == null) {
+                        activeDictAsset = EnglishVariant.US.dictAsset
+                        buffer = mapAssetFile(activeDictAsset)
+                    }
+                }
+            }
 
         private fun loadBloomSpatialProfile() {
             try {
