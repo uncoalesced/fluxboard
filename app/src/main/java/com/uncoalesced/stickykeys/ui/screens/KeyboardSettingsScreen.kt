@@ -57,6 +57,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.uncoalesced.stickykeys.R
 import com.uncoalesced.stickykeys.keyboardcore.data.local.KeyboardPreferences
+import com.uncoalesced.stickykeys.keyboardcore.ime.EnglishVariant
 import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysTheme
 import com.uncoalesced.stickykeys.ui.components.LoadingScreen
 import com.uncoalesced.stickykeys.ui.components.ScreenHeading
@@ -87,6 +88,7 @@ fun KeyboardSettingsScreen(
             val glideTyping by viewModel.glideTyping.collectAsState()
             val bloomTypeLearning by viewModel.bloomTypeLearning.collectAsState()
             val personalizedLearning by viewModel.personalizedLearning.collectAsState()
+            val englishVariantOverride by viewModel.englishVariantOverride.collectAsState()
             val keyboardHeight by viewModel.keyboardHeightPercent.collectAsState()
             val keyboardBottomPadding by viewModel.keyboardBottomPaddingDp.collectAsState()
 
@@ -150,6 +152,8 @@ fun KeyboardSettingsScreen(
                 stringResource(R.string.settings_clear_learned_data)
             val labelDoubleSpace = stringResource(R.string.text_double_space_period)
             val summaryDoubleSpace = stringResource(R.string.text_double_space_period_summary)
+            val labelEnglishVariant = stringResource(R.string.text_english_variant)
+            val labelEnglishVariantAuto = stringResource(R.string.text_english_variant_auto)
 
             val labelHeight = stringResource(R.string.text_keyboard_height)
             val summaryHeight = stringResource(R.string.text_keyboard_height_summary)
@@ -305,12 +309,64 @@ fun KeyboardSettingsScreen(
                         labelGlideTyping,
                         labelDoubleSpace,
                         labelPersonalizedLearning,
+                        labelEnglishVariant,
                     )
                 ) {
                     SettingsGroup(
                         title = stringResource(R.string.settings_group_typing),
                         icon = keyboardIcon,
                     ) {
+                        if (matches(labelEnglishVariant)) {
+                            var variantExpanded by remember { mutableStateOf(false) }
+                            val selectedVariantLabel =
+                                EnglishVariant.fromTag(englishVariantOverride)?.displayName
+                                    ?: labelEnglishVariantAuto
+                            Text(
+                                labelEnglishVariant,
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
+                            )
+                            ExposedDropdownMenuBox(
+                                expanded = variantExpanded,
+                                onExpandedChange = { variantExpanded = !variantExpanded },
+                            ) {
+                                OutlinedTextField(
+                                    value = selectedVariantLabel,
+                                    onValueChange = {},
+                                    readOnly = true,
+                                    trailingIcon = {
+                                        ExposedDropdownMenuDefaults.TrailingIcon(
+                                            expanded = variantExpanded,
+                                        )
+                                    },
+                                    modifier = Modifier.fillMaxWidth().menuAnchor(),
+                                )
+                                ExposedDropdownMenu(
+                                    expanded = variantExpanded,
+                                    onDismissRequest = { variantExpanded = false },
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text(labelEnglishVariantAuto) },
+                                        onClick = {
+                                            viewModel.setEnglishVariantOverride(
+                                                EnglishVariant.OVERRIDE_AUTO,
+                                            )
+                                            variantExpanded = false
+                                        },
+                                    )
+                                    EnglishVariant.entries.forEach { variant ->
+                                        DropdownMenuItem(
+                                            text = { Text(variant.displayName) },
+                                            onClick = {
+                                                viewModel.setEnglishVariantOverride(variant.tag)
+                                                variantExpanded = false
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                        }
                         if (matches(labelAutoCap)) {
                             SettingsSwitchRow(
                                 title = labelAutoCap,
