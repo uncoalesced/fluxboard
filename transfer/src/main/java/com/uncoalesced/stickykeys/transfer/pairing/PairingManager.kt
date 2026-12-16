@@ -52,11 +52,9 @@ class PairingManager
 
             // Derive shared secret
             return try {
-                // We need our own ephemeral key to establish trust back if we didn't generate one.
-                // But since this is a receiver scanning, they should generate their key now.
-                if (cryptoManager.getMyPublicKey() == null) {
-                    cryptoManager.generateEphemeralKeyPair()
-                }
+                // A fresh key for every receive. With one CryptoManager per process, a phone that
+                // once sent would otherwise reuse that old key here.
+                cryptoManager.generateEphemeralKeyPair()
 
                 sharedSecret = cryptoManager.computeSharedSecret(token.publicKeyBase64)
                 Result.success(Unit)
