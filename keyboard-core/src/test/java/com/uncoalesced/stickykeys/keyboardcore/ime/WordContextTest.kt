@@ -376,6 +376,10 @@ private class FakeController(
 
     override fun commitText(text: String) = Unit
 
+    override fun setComposingText(text: String) = Unit
+
+    override fun finishComposingText() = Unit
+
     override fun replaceTextBeforeCursor(
         charCount: Int,
         replacement: String,
