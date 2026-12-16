@@ -11,6 +11,7 @@ import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CancellationException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -85,6 +86,18 @@ class StickerEncodingTest {
 
         val decoded = BitmapFactory.decodeFile(Uri.parse(uri).path)
         assertEquals(0, Color.alpha(decoded.getPixel(8, 8)))
+    }
+
+    @Test
+    fun `the launch sweep removes edit-flow PNGs and nothing else`() {
+        val editUri = writeBitmapToCache(context.cacheDir, "crop", solid(4, 4, Color.RED))
+        val edit = File(Uri.parse(editUri).path!!)
+        val other = File(context.cacheDir, "migration_payload.zip").apply { writeText("keep") }
+
+        purgeEditCache(context.cacheDir)
+
+        assertFalse(edit.exists())
+        assertTrue(other.exists())
     }
 
     @Test
