@@ -72,5 +72,34 @@
             android:theme="@style/Theme.StickyKeys" />
         <!-- No intent-filter until a sender exists: the link chose the host and the key, and
              the activity downloaded and saved whatever arrived without asking. -->
+
+        <activity
+            android:name=".voice.RecordAudioPermissionActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="com.uncoalesced.stickykeys.action.REQUEST_RECORD_AUDIO" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- Custom HiltWorkerFactory configuration in StickyKeysApplication; disable default startup. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
+
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
     </application>
 </manifest>
