@@ -202,6 +202,8 @@ fun TypingKeyboardView(
         modeState.value =
             when {
                 isPin -> KeyboardMode.PIN
+                // A field that wants every letter in capitals (CAP_CHARACTERS): a code, a plate.
+                typingViewModel.capsCharacters.value -> KeyboardMode.LETTERS_CAPS_LOCK
                 shouldAutoCapitalize -> KeyboardMode.LETTERS_UPPER
                 else -> KeyboardMode.LETTERS_LOWER
             }
