@@ -5,6 +5,7 @@ import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.uncoalesced.stickykeys.keyboardcore.clipboard.ClipChipTracker
 import com.uncoalesced.stickykeys.keyboardcore.data.local.KeyboardPreferences
 import com.uncoalesced.stickykeys.keyboardcore.diagnostics.TypingStatsStore
 import com.uncoalesced.stickykeys.keyboardcore.diagnostics.UsageRecorder
@@ -43,6 +44,7 @@ class TypingViewModel
         private val incognitoState: IncognitoState,
         private val usageLog: UsageRecorder,
         private val typingStats: TypingStatsStore,
+        private val clipChipTracker: ClipChipTracker = ClipChipTracker(),
     ) : ViewModel() {
         private val _suggestions = MutableStateFlow<List<String>>(emptyList())
         val suggestions: StateFlow<List<String>> = _suggestions
@@ -204,6 +206,24 @@ class TypingViewModel
          * so the pad can never open without knowing what the field accepts.
          */
         val numpadColumn: StateFlow<List<String>?> = _numpadColumn
+
+        /**
+         * The last copy, offered in the strip as a one-tap paste. The strip still filters it
+         * through `visibleClip`, which knows the field and the privacy state.
+         */
+        val clipChip: StateFlow<String?> = clipChipTracker.clip
+
+        /** Anything was pasted: the chip's offer is used up and prior touch points are stale. */
+        fun onClipPasted() {
+            clipChipTracker.onPasted()
+            synchronized(currentWordTouches) { currentWordTouches.clear() }
+        }
+
+        /** Withdraws the chip if it has outlived its age limit; returns ms until it will. */
+        fun expireStaleClip(nowMs: Long): Long {
+            clipChipTracker.expireIfStale(nowMs)
+            return clipChipTracker.msUntilStale(nowMs)
+        }
 
         private fun setTail(text: String) {
             textTail = text.takeLast(CAPS_TAIL_CHARS)
@@ -575,6 +595,7 @@ class TypingViewModel
             // in a private field. Below the gate, "Words typed" would quietly stall while
             // "Keys typed" beside it kept climbing, which reads as the stat being broken.
             typingStats.recordWord()
+            clipChipTracker.onWordFinished()
             if (incognitoState.active.value || literalField) return
             val prev = previousWord
             if (word.contains(' ')) {
