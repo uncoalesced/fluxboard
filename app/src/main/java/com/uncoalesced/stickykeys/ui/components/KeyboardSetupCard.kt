@@ -36,7 +36,12 @@ import androidx.lifecycle.LifecycleEventObserver
  * user comes back from Settings, and disappears entirely once setup is complete.
  */
 @Composable
-fun KeyboardSetupCard(modifier: Modifier = Modifier) {
+fun KeyboardSetupCard(
+    modifier: Modifier = Modifier,
+    showVoiceSetup: Boolean = false,
+    onEnableVoiceTyping: () -> Unit = {},
+    onSkipVoiceTyping: () -> Unit = {},
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -56,7 +61,7 @@ fun KeyboardSetupCard(modifier: Modifier = Modifier) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    if (enabled && active) return
+    if (enabled && active && !showVoiceSetup) return
 
     Card(
         modifier = modifier.fillMaxWidth().padding(bottom = 16.dp),
@@ -113,6 +118,28 @@ fun KeyboardSetupCard(modifier: Modifier = Modifier) {
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text("Choose FluxBoard")
+                    }
+                }
+            }
+            if (showVoiceSetup) {
+                Text(
+                    "Optional: set up 100% offline on-device voice typing (never sends audio off your phone).",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = onEnableVoiceTyping,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("Set up voice typing")
+                    }
+                    OutlinedButton(
+                        onClick = onSkipVoiceTyping,
+                    ) {
+                        Text("Skip for now")
                     }
                 }
             }
