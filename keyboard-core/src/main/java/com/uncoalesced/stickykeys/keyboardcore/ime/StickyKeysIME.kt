@@ -26,6 +26,8 @@ import com.uncoalesced.stickykeys.keyboardcore.domain.engine.PredictionEngine
 import com.uncoalesced.stickykeys.stickercore.data.file.StickerFileManager
 import com.uncoalesced.stickykeys.stickercore.domain.repository.StickerRepository
 import dagger.hilt.android.AndroidEntryPoint
+import java.text.DecimalFormatSymbols
+import java.util.Locale
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -258,6 +260,11 @@ class StickyKeysIME :
             enterAction =
                 (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION,
             literalField = isLiteralField(info?.inputType ?: 0),
+            numpadColumn =
+                numpadColumnFor(
+                    info?.inputType ?: 0,
+                    DecimalFormatSymbols.getInstance(Locale.getDefault()).decimalSeparator,
+                ),
         )
         // A field can be focused with the caret already inside a word -- editing an existing
         // draft, or a search box being corrected. onInputStarted clears the word tracker, so
