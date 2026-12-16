@@ -196,6 +196,15 @@ class TypingViewModel
         /** The field wants every letter in capitals, so its sessions open in caps lock. */
         val capsCharacters: StateFlow<Boolean> = _capsCharacters
 
+        private val _numpadColumn = MutableStateFlow<List<String>?>(null)
+
+        /**
+         * The symbols beside the number pad for this field, or null when it is not a number,
+         * phone or date field. Non-null is also what opens the session on the pad: one value,
+         * so the pad can never open without knowing what the field accepts.
+         */
+        val numpadColumn: StateFlow<List<String>?> = _numpadColumn
+
         private fun setTail(text: String) {
             textTail = text.takeLast(CAPS_TAIL_CHARS)
         }
@@ -274,8 +283,10 @@ class TypingViewModel
             enterIsNewline: Boolean = false,
             enterAction: Int = EditorInfo.IME_ACTION_UNSPECIFIED,
             literalField: Boolean = false,
+            numpadColumn: List<String>? = null,
         ) {
             _resizeMode.value = false
+            _numpadColumn.value = numpadColumn
             this.literalField = literalField
             backspacedWord = null
             currentWord = ""
