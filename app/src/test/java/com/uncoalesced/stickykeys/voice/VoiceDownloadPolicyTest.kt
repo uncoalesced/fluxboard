@@ -53,6 +53,17 @@ class VoiceDownloadPolicyTest {
             )
         assertTrue(badUrl is DownloadPreconditionResult.DisallowedUrl)
 
+        val traversalUrl =
+            VoiceDownloadPolicy.checkPreconditions(
+                spec = tinySpec,
+                downloadUrl = "${VoiceModelManifest.ALLOWED_MODELS_BASE_URL}../tiny.ort?x=1",
+                availableDiskBytes = 10_000_000_000L,
+                isMeteredNetwork = false,
+                allowMetered = false,
+                runAttemptCount = 0,
+            )
+        assertTrue(traversalUrl is DownloadPreconditionResult.DisallowedUrl)
+
         val validUrl = "${VoiceModelManifest.ALLOWED_MODELS_BASE_URL}tiny.ort"
         val lowDisk =
             VoiceDownloadPolicy.checkPreconditions(
