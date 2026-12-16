@@ -5,20 +5,29 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import dagger.hilt.android.qualifiers.ApplicationContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import javax.inject.Inject
+import javax.inject.Singleton
 
 /**
  * Manages local storage, SHA-256 integrity, atomic staging, sideloading,
  * and reconciliation for offline STT models under `filesDir/voice_models/`.
  */
+@Singleton
 class VoiceModelStore(
     private val modelsRootDir: File,
 ) {
-    constructor(context: Context) : this(File(context.filesDir, VOICE_MODELS_DIR))
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+    ) : this(File(context.filesDir, VOICE_MODELS_DIR))
 
     private val stagingRootDir: File get() = File(modelsRootDir, STAGING_DIR)
     private val registryFile: File get() = File(modelsRootDir, REGISTRY_FILE)
@@ -194,6 +203,7 @@ class VoiceModelStore(
         val stageDir =
             File(stagingRootDir, "${candidate.id}-sideload-${System.currentTimeMillis()}")
         stageDir.mkdirs()
+        var promoted = false
         return try {
             for (fileSpec in candidate.files) {
                 val match =
@@ -212,10 +222,15 @@ class VoiceModelStore(
                     IllegalStateException("Could not open ${match.name}"),
                 )
             }
-            promoteFromStaging(candidate, stageDir).map { candidate }
+            val outcome = promoteFromStaging(candidate, stageDir)
+            promoted = outcome.isSuccess
+            outcome.map { candidate }
         } catch (t: Throwable) {
-            stageDir.deleteRecursively()
             Result.failure(t)
+        } finally {
+            if (!promoted) {
+                stageDir.deleteRecursively()
+            }
         }
     }
 
@@ -224,7 +239,15 @@ class VoiceModelStore(
             if (!stagingRootDir.isDirectory) return
             val cutoffMs = System.currentTimeMillis() - STALE_STAGING_MS
             stagingRootDir.listFiles()?.forEach { child ->
-                if (child.name !in activeDownloadModelIds && child.lastModified() < cutoffMs) {
+                if (child.name in activeDownloadModelIds) return@forEach
+                val newestMtime =
+                    if (child.isDirectory) {
+                        val childMax = child.listFiles()?.maxOfOrNull { it.lastModified() }
+                        maxOf(child.lastModified(), childMax ?: 0L)
+                    } else {
+                        child.lastModified()
+                    }
+                if (newestMtime < cutoffMs) {
                     child.deleteRecursively()
                 }
             }
@@ -328,7 +351,11 @@ class VoiceModelStore(
         }
         val tmp = File(modelsRootDir, "$REGISTRY_FILE.tmp")
         tmp.writeText(JSONObject().put("installed", arr).toString(2), Charsets.UTF_8)
-        tmp.renameTo(registryFile)
+        Files.move(
+            tmp.toPath(),
+            registryFile.toPath(),
+            StandardCopyOption.REPLACE_EXISTING,
+        )
     }
 
     private fun copyWithLimit(
@@ -384,13 +411,15 @@ class VoiceModelStore(
         uri: Uri,
     ): Pair<String?, Long?> {
         val cursor =
-            resolver.query(
-                uri,
-                arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
-                null,
-                null,
-                null,
-            )
+            runCatching {
+                resolver.query(
+                    uri,
+                    arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                    null,
+                    null,
+                    null,
+                )
+            }.getOrNull()
         return cursor?.use { c ->
             if (c.moveToFirst()) {
                 val nameIdx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
