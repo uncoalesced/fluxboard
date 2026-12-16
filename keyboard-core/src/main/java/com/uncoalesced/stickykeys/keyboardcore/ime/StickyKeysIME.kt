@@ -532,30 +532,6 @@ class StickyKeysIME :
             predictCaret(minOf(selStart, selEnd) + 1)
             return
         }
-        performActionOrEnter(ic, info)
-    }
-
-    /**
-     * Runs the field's declared action, ignoring multi-line and the no-action flag.
-     *
-     * Separate from [sendEnter] because the two callers want different things: the return key
-     * has to respect a field that wants a literal newline, while a Send/Search affordance is
-     * an explicit request for the action itself.
-     */
-    override fun handleEditorAction() {
-        val ic = currentInputConnection ?: return
-        val info = currentInputEditorInfo
-        if (info == null) {
-            sendRawEnter(ic)
-            return
-        }
-        performActionOrEnter(ic, info)
-    }
-
-    private fun performActionOrEnter(
-        ic: android.view.inputmethod.InputConnection,
-        info: EditorInfo,
-    ) {
         val action = info.imeOptions and EditorInfo.IME_MASK_ACTION
         val actionable =
             action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED
