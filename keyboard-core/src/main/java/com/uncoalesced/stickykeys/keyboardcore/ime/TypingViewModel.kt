@@ -221,6 +221,12 @@ class TypingViewModel
         /** Whether the host asked not to be learned from, for the current session. */
         private var hostNoLearning = false
 
+        /**
+         * A URL, email or no-suggestions field: text the user means letter for letter. No
+         * autocorrect, key swap, suggestions or learning, but not sensitive -- see [isLiteralField].
+         */
+        private var literalField = false
+
         init {
             // The switch can be thrown from the keyboard mid-sentence or from the settings
             // screen, and both have to take effect without waiting for the next field focus --
@@ -239,8 +245,10 @@ class TypingViewModel
             noPersonalizedLearning: Boolean = false,
             enterIsNewline: Boolean = false,
             enterAction: Int = EditorInfo.IME_ACTION_UNSPECIFIED,
+            literalField: Boolean = false,
         ) {
             _resizeMode.value = false
+            this.literalField = literalField
             backspacedWord = null
             currentWord = ""
             // A different field is a different sentence, in a different app. Carrying the last
@@ -303,6 +311,7 @@ class TypingViewModel
         fun onInputFinished() {
             detectedFieldKind = FieldKind.NORMAL
             hostNoLearning = false
+            literalField = false
             synchronized(currentWordTouches) {
                 currentWordTouches.clear()
             }
@@ -365,8 +374,12 @@ class TypingViewModel
             atSentenceStart = false
             publishAutoCapitalize()
             learn(word)
+            // The vault stores the word with its path, so it obeys the same write gates as
+            // learn(): incognito and literal fields write nothing.
             if (stroke != null &&
                 !_fieldKind.value.isSensitive &&
+                !incognitoState.active.value &&
+                !literalField &&
                 isBiomechanicalLearningEnabled()
             ) {
                 val trajectory = stroke.bloomTrajectory
@@ -459,7 +472,10 @@ class TypingViewModel
             val now = System.currentTimeMillis()
             val quick = now - lastSpaceAt <= DOUBLE_TAP_WINDOW_MS
             lastSpaceAt = if (quick) 0L else now
-            return quick && keyboardPreferences.doubleSpacePeriodEnabled.value
+            // Not in a password: the full stop would land invisibly in text the user cannot read.
+            return quick &&
+                keyboardPreferences.doubleSpacePeriodEnabled.value &&
+                !_fieldKind.value.isCredential
         }
 
         private fun publishAutoCapitalize() {
@@ -511,7 +527,7 @@ class TypingViewModel
             // in a private field. Below the gate, "Words typed" would quietly stall while
             // "Keys typed" beside it kept climbing, which reads as the stat being broken.
             typingStats.recordWord()
-            if (incognitoState.active.value) return
+            if (incognitoState.active.value || literalField) return
             val prev = previousWord
             if (word.contains(' ')) {
                 val parts = word.trim().split(' ').filter { it.isNotBlank() }
@@ -558,6 +574,7 @@ class TypingViewModel
                 keyLabel.length != 1 ||
                 !keyLabel[0].isLetter() ||
                 _fieldKind.value.isSensitive ||
+                literalField ||
                 !keyboardPreferences.autoCorrectEnabled.value ||
                 currentWord.isEmpty() ||
                 (abs(touchPoint.normalizedX) < 0.28f && abs(touchPoint.normalizedY) < 0.28f)
@@ -894,7 +911,7 @@ class TypingViewModel
                     }
                 }
                 learn(word)
-                if (offerCorrections && !_fieldKind.value.isSensitive) {
+                if (offerCorrections && !_fieldKind.value.isSensitive && !literalField) {
                     offerCorrectionsOrPredict(word)
                     return
                 }
@@ -967,7 +984,7 @@ class TypingViewModel
             // Never on a secret, for two separate reasons: the lookup itself puts the password
             // through the dictionary, and a correction that fired would silently rewrite what
             // the user typed into a field where they cannot see it to check.
-            if (_fieldKind.value.isSensitive) return null
+            if (_fieldKind.value.isSensitive || literalField) return null
             if (word.isBlank() || !keyboardPreferences.autoCorrectEnabled.value) return null
             val touches =
                 touchesSnapshot ?: synchronized(currentWordTouches) { currentWordTouches.toList() }
@@ -1250,7 +1267,7 @@ class TypingViewModel
             // not to learn from and wrong for a password. Drawing dictionary matches for a
             // password prefix in a strip above the keyboard is a shoulder-surfing hazard on
             // its own, before any of it reaches storage.
-            if (_fieldKind.value.isSensitive) {
+            if (_fieldKind.value.isSensitive || literalField) {
                 _suggestions.value = emptyList()
                 return
             }
