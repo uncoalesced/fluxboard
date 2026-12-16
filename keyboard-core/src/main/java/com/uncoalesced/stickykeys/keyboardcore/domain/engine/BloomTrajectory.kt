@@ -38,7 +38,6 @@ fun buildBloomTrajectory(
     rawY: FloatArray,
     count: Int,
     targetPoints: Int = 48,
-    rawTimestamps: LongArray? = null,
 ): BloomTrajectory {
     if (count < 2) {
         val pts = FloatArray(targetPoints * 2)
