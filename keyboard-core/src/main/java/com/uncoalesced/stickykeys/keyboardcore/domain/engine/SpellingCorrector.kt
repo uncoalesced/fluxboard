@@ -138,6 +138,7 @@ internal class SpellingCorrector(
         // 2. Single adjacent QWERTY slip of a top-tier core English word (freq >= 215)
         for (i in lower.indices) {
             val ch = lower[i]
+            // English-only candidate enumeration; non-ASCII languages need alphabet expansion.
             for (c in 'a'..'z') {
                 if (c != ch && KeyProximity.areAdjacent(ch, c)) {
                     val substituted = lower.substring(0, i) + c + lower.substring(i + 1)
@@ -155,6 +156,7 @@ internal class SpellingCorrector(
             }
         }
         for (i in 0..lower.length) {
+            // English-only candidate enumeration; non-ASCII languages need alphabet expansion.
             for (c in 'a'..'z') {
                 val inserted = lower.substring(0, i) + c + lower.substring(i)
                 val freq = primaryFrequencyOf(inserted) ?: 0
@@ -728,6 +730,7 @@ internal class SpellingCorrector(
         touches: List<TouchPoint>?,
     ): Array<IntArray?>? {
         if (touches == null || touches.isEmpty()) return null
+        // English-only 26-letter fast table; non-ASCII edges fall back below in dfsEditDistance.
         return Array(targetWord.length) { idx ->
             if (idx < touches.size && touches[idx].char.lowercaseChar() == targetWord[idx]) {
                 val tp = touches[idx]
