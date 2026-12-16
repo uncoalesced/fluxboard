@@ -42,6 +42,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -110,11 +111,14 @@ fun StickersLibraryScreen(
     var screenshotAccessDenied by remember { mutableStateOf(false) }
 
     val screenshotContext = LocalContext.current
+    val screenshotScope = rememberCoroutineScope()
 
     /** Runs the lookup, assuming access has already been established. */
     fun grabLatestScreenshot() {
-        val uri = ScreenshotHelper.getLastScreenshotUri(screenshotContext)
-        if (uri != null) onImagePicked(uri.toString()) else screenshotUnavailable = true
+        screenshotScope.launch {
+            val uri = ScreenshotHelper.getLastScreenshotUri(screenshotContext)
+            if (uri != null) onImagePicked(uri.toString()) else screenshotUnavailable = true
+        }
     }
 
     // Requested here, at the button, rather than at first launch -- the app is usable without
