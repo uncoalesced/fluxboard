@@ -49,7 +49,6 @@ import com.uncoalesced.stickykeys.keyboardcore.clipboard.visibleClip
 import com.uncoalesced.stickykeys.keyboardcore.theme.KeyStyle
 import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysTheme
 import com.uncoalesced.stickykeys.keyboardcore.theme.TypeScale
-import java.text.DecimalFormatSymbols
 
 @Composable
 fun TypingKeyboardView(
@@ -78,14 +77,14 @@ fun TypingKeyboardView(
     // each keystroke, which is enough on its own to stop it skipping.
     val fieldKind by typingViewModel.fieldKind.collectAsState()
     val shouldAutoCapitalize by typingViewModel.shouldAutoCapitalize.collectAsState()
-    val locale = LocalConfiguration.current.locales[0]
-    val currencySymbol = remember(locale) { currencySymbolFor(locale) }
+    val englishVariant by typingViewModel.englishVariant.collectAsState()
+    val currencySymbol = englishVariant.currencySymbol
     // A number field's own column, or everything a number can take when the pad was opened
     // from the 1234 key in a text field.
     val numberFieldColumn by typingViewModel.numpadColumn.collectAsState()
     val numpadSymbols =
-        numberFieldColumn ?: remember(locale) {
-            fullNumpadColumn(DecimalFormatSymbols.getInstance(locale).decimalSeparator)
+        numberFieldColumn ?: remember(englishVariant) {
+            fullNumpadColumn(englishVariant.decimalSeparator)
         }
 
     val keyRows =
@@ -96,6 +95,7 @@ fun TypingKeyboardView(
             fieldKind,
             shouldAutoCapitalize,
             currencySymbol,
+            englishVariant,
         ) {
             if (fieldKind == FieldKind.PIN) {
                 return@remember KeyboardRows(KeyboardLayouts.pinRows)
@@ -117,9 +117,9 @@ fun TypingKeyboardView(
                                 key.copy(
                                     output =
                                         if (isUpper) {
-                                            key.output.uppercase()
+                                            key.output.uppercase(englishVariant.locale)
                                         } else {
-                                            key.output.lowercase()
+                                            key.output.lowercase(englishVariant.locale)
                                         },
                                 )
                             } else {
