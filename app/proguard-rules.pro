@@ -48,3 +48,5 @@
 -keepclassmembers class * extends androidx.room.RoomDatabase {
     <init>();
 }
+# sherpa-onnx JNI classes are called back by native C++ code.
+-keep class com.k2fsa.sherpa.onnx.** { *; }
