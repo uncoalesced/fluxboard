@@ -14,10 +14,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,6 +32,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -43,17 +47,29 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.uncoalesced.stickykeys.keyboardcore.R
 import com.uncoalesced.stickykeys.keyboardcore.clipboard.visibleClip
 import com.uncoalesced.stickykeys.keyboardcore.theme.KeyStyle
 import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysTheme
 import com.uncoalesced.stickykeys.keyboardcore.theme.TypeScale
+import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceSessionState
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+private val IdleTypingVoiceState: StateFlow<VoiceSessionState> =
+    MutableStateFlow(VoiceSessionState.Idle)
 
 @Composable
 fun TypingKeyboardView(
     keyboardController: KeyboardController,
     typingViewModel: TypingViewModel,
+    voiceState: StateFlow<VoiceSessionState> = IdleTypingVoiceState,
+    onMicClick: () -> Unit = {},
+    onVoiceStopClick: () -> Unit = {},
+    onVoiceCancelClick: () -> Unit = {},
 ) {
     // Held as a MutableState rather than a `by` local so the key-press handler can be
     // remembered once and still read the current mode -- capturing the mode by value would
@@ -457,10 +473,14 @@ fun TypingKeyboardView(
                                             .semantics { liveRegion = LiveRegionMode.Polite },
                                 )
                             }
+                            val activeVoice by voiceState.collectAsState()
+                            val allowVoice = !incognito && fieldKind != FieldKind.PIN
                             Row(
                                 modifier = Modifier.weight(1f),
                                 horizontalArrangement =
-                                    if (undo != null ||
+                                    if (activeVoice !is VoiceSessionState.Idle) {
+                                        Arrangement.SpaceBetween
+                                    } else if (undo != null ||
                                         (shownClip != null && suggestions.isEmpty())
                                     ) {
                                         Arrangement.Center
@@ -469,7 +489,14 @@ fun TypingKeyboardView(
                                     },
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                if (undo != null) {
+                                if (activeVoice !is VoiceSessionState.Idle) {
+                                    VoiceStatusBar(
+                                        voiceState = activeVoice,
+                                        onStopClick = onVoiceStopClick,
+                                        onCancelClick = onVoiceCancelClick,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                } else if (undo != null) {
                                     StripChip(
                                         label = "Undo: ${undo.original}",
                                         description =
@@ -533,27 +560,45 @@ fun TypingKeyboardView(
                             // Voice input sits here, at the strip's right edge, rather than in
                             // the quick-access row: it is reached for mid-sentence, and hiding
                             // it behind a disclosure toggle would cost two taps every time.
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .size(28.dp)
-                                        // Drawn at 28dp to fit the 40dp strip; the touch
-                                        // target is expanded to the 48dp minimum without
-                                        // changing what is drawn.
-                                        .minimumInteractiveComponentSize()
-                                        .clickable(role = Role.Button) {
-                                            comingSoon = "Voice input"
-                                        }.semantics {
-                                            contentDescription = "Voice input, coming soon"
-                                        },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_key_mic),
-                                    contentDescription = null,
-                                    tint = StickyKeysTheme.colors.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
+                            // Hidden on sensitive/PIN/incognito fields so mic never triggers there.
+                            if (allowVoice) {
+                                val isListening = activeVoice is VoiceSessionState.Listening
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .size(28.dp)
+                                            // Drawn at 28dp to fit the 40dp strip; the touch
+                                            // target is expanded to the 48dp minimum without
+                                            // changing what is drawn.
+                                            .minimumInteractiveComponentSize()
+                                            .clickable(role = Role.Button) {
+                                                if (isListening) {
+                                                    onVoiceStopClick()
+                                                } else {
+                                                    onMicClick()
+                                                }
+                                            }.semantics {
+                                                contentDescription =
+                                                    if (isListening) {
+                                                        "Stop voice input"
+                                                    } else {
+                                                        "Voice input"
+                                                    }
+                                            },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_key_mic),
+                                        contentDescription = null,
+                                        tint =
+                                            if (isListening) {
+                                                StickyKeysTheme.colors.primary
+                                            } else {
+                                                StickyKeysTheme.colors.onSurfaceVariant
+                                            },
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -633,3 +678,98 @@ private val WS_RUN = Regex("\\s+")
 
 /** Collapses line breaks and repeated whitespace so a copied block fits on one strip line. */
 internal fun formatClipChipLabel(text: String): String = WS_RUN.replace(text, " ").trim()
+
+@Composable
+private fun VoiceStatusBar(
+    voiceState: VoiceSessionState,
+    onStopClick: () -> Unit,
+    onCancelClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        val label =
+            when (voiceState) {
+                is VoiceSessionState.Listening -> {
+                    val preview = voiceState.partialText.trim()
+                    if (preview.isEmpty()) "Listening..." else preview
+                }
+                is VoiceSessionState.Processing -> "Transcribing..."
+                is VoiceSessionState.DownloadingRequired ->
+                    "Downloading voice model (${voiceState.progressPercent}%)"
+                VoiceSessionState.PermissionRequired -> "Grant mic permission in prompt"
+                is VoiceSessionState.ModelMissing -> "Voice model missing (open Settings > Voice)"
+                is VoiceSessionState.Error -> voiceState.message
+                VoiceSessionState.Idle -> ""
+            }
+
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (voiceState is VoiceSessionState.Listening) {
+                val barFraction = (0.2f + voiceState.rmsLevel * 0.8f).coerceIn(0.2f, 1f)
+                Box(
+                    modifier =
+                        Modifier
+                            .width(28.dp)
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(
+                                StickyKeysTheme.colors.onSurfaceVariant.copy(alpha = 0.25f),
+                            ),
+                ) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(barFraction)
+                                .background(StickyKeysTheme.colors.primary),
+                    )
+                }
+            }
+            Text(
+                text = label,
+                style = StickyKeysTheme.typography.labelLarge,
+                color = StickyKeysTheme.colors.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (voiceState is VoiceSessionState.Listening) {
+                Text(
+                    text = "Done",
+                    style =
+                        StickyKeysTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                    color = StickyKeysTheme.colors.accentText,
+                    modifier =
+                        Modifier
+                            .minimumInteractiveComponentSize()
+                            .clickable(role = Role.Button, onClick = onStopClick)
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                )
+            }
+            Text(
+                text = "Cancel",
+                style = StickyKeysTheme.typography.labelLarge,
+                color = StickyKeysTheme.colors.onSurfaceVariant,
+                modifier =
+                    Modifier
+                        .minimumInteractiveComponentSize()
+                        .clickable(role = Role.Button, onClick = onCancelClick)
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+            )
+        }
+    }
+}
