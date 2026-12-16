@@ -16,6 +16,7 @@ import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.MappedByteBuffer
 import java.nio.channels.FileChannel
+import java.util.PriorityQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -588,15 +589,6 @@ class PredictionEngine
                 glideDecoder.decode(stroke, previousWord)
             }
 
-        suspend fun decodeGlideBloom(
-            trajectory: BloomTrajectory,
-            keyCentroids: (Char) -> Pair<Float, Float>?,
-            previousWord: String? = null,
-        ): List<String> =
-            withContext(Dispatchers.IO) {
-                bloomTypeDecoder.decode(trajectory, keyCentroids, previousWord)
-            }
-
         fun learnGlideWord(
             word: String,
             trajectory: BloomTrajectory,
@@ -711,35 +703,70 @@ class PredictionEngine
                 if (!found) return emptyList()
             }
 
-            val results = mutableListOf<Suggestion>()
-            val queue = ArrayDeque<Pair<Int, String>>()
-            queue.add(Pair(currentOffset, prefix))
-            var visited = 0
+            if (limit <= 0) return emptyList()
 
-            while (queue.isNotEmpty() && visited < MAX_SUGGESTION_NODES) {
-                val (offset, currentWord) = queue.removeFirst()
-                visited++
+            // One slot per queued node in parallel arrays; a word is spelled out only for the
+            // [limit] winners. Building a String and a Pair per node cost ~15,000 of each at
+            // the first letter of every word, then sorted them all to keep ten.
+            var offsets = IntArray(256)
+            var parents = IntArray(256)
+            var chars = CharArray(256)
+            var depths = IntArray(256)
+            offsets[0] = currentOffset
+            parents[0] = -1
+            depths[0] = prefix.length
+            var size = 1
+            var head = 0
 
-                buf.position(offset)
+            // Min-heap on (freq, -slot): evicts the lowest score, and among equal scores the
+            // later slot, so ties keep breadth-first order as the stable sort did.
+            val top = PriorityQueue<Long>(limit + 1)
+
+            while (head < size && head < MAX_SUGGESTION_NODES) {
+                val slot = head++
+                buf.position(offsets[slot])
                 val freq = buf.get().toInt() and 0xFF
                 val isTerminal = buf.get().toInt() and 0xFF
                 val childCount = buf.get().toInt() and 0xFF
 
                 if (isTerminal == 1) {
-                    results.add(Suggestion(currentWord, freq.toFloat()))
+                    val key = (freq.toLong() shl 32) or (Int.MAX_VALUE - slot).toLong()
+                    if (top.size < limit) {
+                        top.add(key)
+                    } else if (key > top.peek()!!) {
+                        top.poll()
+                        top.add(key)
+                    }
                 }
 
-                if (currentWord.length >= MAX_SUGGESTION_WORD) continue
+                if (depths[slot] >= MAX_SUGGESTION_WORD) continue
+                if (size + childCount > offsets.size) {
+                    val grown = maxOf(offsets.size * 2, size + childCount)
+                    offsets = offsets.copyOf(grown)
+                    parents = parents.copyOf(grown)
+                    chars = chars.copyOf(grown)
+                    depths = depths.copyOf(grown)
+                }
                 for (i in 0 until childCount) {
                     val c1 = buf.get().toInt() and 0xFF
                     val c2 = buf.get().toInt() and 0xFF
-                    val childChar = ((c1 shl 8) or c2).toChar()
-                    val nextOffset = buf.getInt()
-                    queue.add(Pair(nextOffset, currentWord + childChar))
+                    offsets[size] = buf.getInt()
+                    parents[size] = slot
+                    chars[size] = ((c1 shl 8) or c2).toChar()
+                    depths[size] = depths[slot] + 1
+                    size++
                 }
             }
 
-            return results.sortedByDescending { it.score }.take(limit)
+            return top.sortedDescending().map { key ->
+                var slot = Int.MAX_VALUE - (key and 0xFFFFFFFFL).toInt()
+                val tail = StringBuilder()
+                while (parents[slot] != -1) {
+                    tail.append(chars[slot])
+                    slot = parents[slot]
+                }
+                Suggestion(prefix + tail.reverse(), (key ushr 32).toFloat())
+            }
         }
 
         /**
@@ -986,9 +1013,10 @@ class PredictionEngine
 
         /**
          * Returns true if [word] is outside the primary core dictionary and lies within one
-         * localized edit of a high-frequency core word.
+         * localized edit of a high-frequency core word. The learning quarantine's classifier;
+         * exposed so a test can reach it through a real dictionary.
          */
-        fun isLikelyOneEditTypoOfCoreWord(word: String): Boolean {
+        internal fun isLikelyOneEditTypoOfCoreWord(word: String): Boolean {
             val normalized = word.lowercase().trim()
             if (normalized.isEmpty()) return false
             return spellingCorrector.isLikelyTypoOfHighFreqCoreWord(normalized)
