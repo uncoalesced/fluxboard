@@ -151,7 +151,9 @@ class BigramLanguageModel
          */
         private fun followerRecords(previousWord: String?): List<Pair<String, Int>>? {
             if (previousWord == null) return null
-            return table[previousWord] ?: table[previousWord.replace("'", "")]
+            // The table is lowercase; "Ok" after an undo missed the "ok" entry.
+            val key = previousWord.lowercase()
+            return table[key] ?: table[key.replace("'", "")]
         }
 
         override fun boostFor(
