@@ -172,6 +172,7 @@ object DeviceVoiceProfile {
         benchmarkLatency5sMs: Long,
         thermalStatus: Int,
         installedModelIds: Set<String>,
+        benchmarkModelId: String? = null,
     ): String {
         if (!manualOverrideModelId.isNullOrBlank() && manualOverrideModelId in installedModelIds) {
             return manualOverrideModelId
@@ -185,6 +186,7 @@ object DeviceVoiceProfile {
                 VoiceQualityPreference.AUTO -> {
                     val autoCandidate =
                         if (assessment.parakeetEligible &&
+                            benchmarkModelId == VoiceModelManifest.MODEL_ID_PARAKEET &&
                             isParakeetPassingBenchmark(benchmarkLatency5sMs)
                         ) {
                             VoiceModelManifest.MODEL_ID_PARAKEET
