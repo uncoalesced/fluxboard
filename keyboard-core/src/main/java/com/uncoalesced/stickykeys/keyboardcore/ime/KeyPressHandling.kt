@@ -38,6 +38,7 @@ internal fun handleKeyPress(
         // Opens on the page the user last used, not always the first one (issue #30).
         "SYMBOLS" -> setMode(viewModel.symbolsPageMemory.page)
         "ABC" -> setMode(KeyboardMode.LETTERS_LOWER)
+        "NUMPAD" -> setMode(KeyboardMode.NUMPAD)
         // One tap from either key straight into the unified picker: no menu, no intermediate
         // panel. They differ only in which tab the picker opens on.
         "EMOJI" -> controller.switchMode(AppMode.EMOJI_PICKER)
@@ -118,13 +119,7 @@ internal fun handleKeyPress(
                         )
                     }
                 }
-                setMode(
-                    if (viewModel.shouldAutoCapitalize.value) {
-                        KeyboardMode.LETTERS_UPPER
-                    } else {
-                        KeyboardMode.LETTERS_LOWER
-                    },
-                )
+                setMode(sentenceStartMode(viewModel, currentMode))
                 return
             }
             viewModel.onWordAbandoned()
@@ -138,13 +133,7 @@ internal fun handleKeyPress(
             // Read the flag rather than leaving this to the auto-capitalize effect: that
             // effect only re-runs when its key *changes*, so if the flag was already true
             // nothing would fire and the board would sit in lower case at a sentence start.
-            setMode(
-                if (viewModel.shouldAutoCapitalize.value) {
-                    KeyboardMode.LETTERS_UPPER
-                } else {
-                    KeyboardMode.LETTERS_LOWER
-                },
-            )
+            setMode(sentenceStartMode(viewModel, currentMode))
         }
         "SPACE" -> {
             // Read from the editor, not from the running buffer, and read before the space is
@@ -160,20 +149,16 @@ internal fun handleKeyPress(
             // cannot produce ".. " after a sentence that already ended, or a stray period at
             // the start of a field. Handled before the ordinary commit because it *replaces*
             // the space already there rather than adding to it.
-            if (viewModel.consumeDoubleSpace()) {
+            // Not on the number pad: two spaces between groups of digits are a separator the
+            // user typed, not the end of a sentence.
+            if (currentMode != KeyboardMode.NUMPAD && viewModel.consumeDoubleSpace()) {
                 // Nothing has changed since textBefore was read, so no second editor read.
                 val replacement = doubleSpaceReplacement(textBefore)
                 if (replacement != null) {
                     viewModel.consumeWordTouches()
                     controller.replaceTextBeforeCursor(1, replacement)
                     viewModel.onSentenceStarted()
-                    setMode(
-                        if (viewModel.shouldAutoCapitalize.value) {
-                            KeyboardMode.LETTERS_UPPER
-                        } else {
-                            KeyboardMode.LETTERS_LOWER
-                        },
-                    )
+                    setMode(sentenceStartMode(viewModel, currentMode))
                     return
                 }
             }
@@ -360,3 +345,20 @@ internal const val MAX_WORD_DELETE_LOOKBEHIND = 64
 /** How many characters the word under the caret occupies, read from the editor. */
 internal fun currentWordSpan(controller: KeyboardController): Int =
     currentWordText(controller).length
+
+/**
+ * The board after something that starts a new sentence: Enter, or a double-space full stop.
+ *
+ * Letters, in the case auto-capitalize asks for, except on the number pad: Enter in an amount
+ * or code field submits or moves on, and dropping the user onto QWERTY for the next value
+ * would make them find the `1234` key again for every one.
+ */
+private fun sentenceStartMode(
+    viewModel: TypingViewModel,
+    currentMode: KeyboardMode,
+): KeyboardMode =
+    when {
+        currentMode == KeyboardMode.NUMPAD -> KeyboardMode.NUMPAD
+        viewModel.shouldAutoCapitalize.value -> KeyboardMode.LETTERS_UPPER
+        else -> KeyboardMode.LETTERS_LOWER
+    }
