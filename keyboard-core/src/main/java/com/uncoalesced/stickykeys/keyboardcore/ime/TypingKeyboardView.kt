@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
@@ -44,6 +45,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.uncoalesced.stickykeys.keyboardcore.R
+import com.uncoalesced.stickykeys.keyboardcore.clipboard.visibleClip
 import com.uncoalesced.stickykeys.keyboardcore.theme.KeyStyle
 import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysTheme
 import com.uncoalesced.stickykeys.keyboardcore.theme.TypeScale
@@ -156,10 +158,23 @@ fun TypingKeyboardView(
 
     val suggestions by typingViewModel.suggestions.collectAsState()
     val undoState by typingViewModel.undoState.collectAsState()
+    val clipChip by typingViewModel.clipChip.collectAsState()
     val incognito by typingViewModel.incognito.collectAsState()
     val privateMode by typingViewModel.privateMode.collectAsState()
+    val shownClip = visibleClip(clipChip, incognito, fieldKind)
+    val clipPreview = remember(shownClip) { shownClip?.let(::formatClipChipLabel) }
     val activeTheme by typingViewModel.activeTheme.collectAsState()
     val context = LocalContext.current
+
+    LaunchedEffect(clipChip) {
+        if (clipChip != null) {
+            val remaining = typingViewModel.expireStaleClip(System.currentTimeMillis())
+            if (remaining > 0L) {
+                kotlinx.coroutines.delay(remaining)
+                typingViewModel.expireStaleClip(System.currentTimeMillis())
+            }
+        }
+    }
 
     val coroutineScope = rememberCoroutineScope()
 
@@ -213,6 +228,16 @@ fun TypingKeyboardView(
         rememberGlideHandler(keyboardController, typingViewModel, coroutineScope, modeState)
 
     val onSuggestionTap = rememberSuggestionTapHandler(keyboardController, typingViewModel)
+    val onClipChipTap =
+        remember(keyboardController, typingViewModel) {
+            { text: String ->
+                keyboardController.commitText(text)
+                typingViewModel.onClipPasted()
+                typingViewModel.onEditorContextChanged(
+                    keyboardController.textBeforeCursor(WORD_CONTEXT_CHARS),
+                )
+            }
+        }
 
     // A different field is now focused, possibly in a different app. Every latch is
     // session-scoped: a caps lock set while writing one message must not still be on when the
@@ -435,8 +460,8 @@ fun TypingKeyboardView(
                             Row(
                                 modifier = Modifier.weight(1f),
                                 horizontalArrangement =
-                                    if (undo !=
-                                        null
+                                    if (undo != null ||
+                                        (shownClip != null && suggestions.isEmpty())
                                     ) {
                                         Arrangement.Center
                                     } else {
@@ -461,6 +486,38 @@ fun TypingKeyboardView(
                                             typingViewModel.onUndoApplied(undo.original)
                                         },
                                     )
+                                } else if (shownClip != null && clipPreview != null) {
+                                    val clipIcon = painterResource(R.drawable.ic_key_clipboard)
+                                    if (suggestions.isEmpty()) {
+                                        StripChip(
+                                            label = clipPreview,
+                                            description = "Paste from clipboard: $clipPreview",
+                                            color = StickyKeysTheme.colors.onSurface,
+                                            leadingIcon = clipIcon,
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 4.dp),
+                                            onClick = { onClipChipTap(shownClip) },
+                                        )
+                                    } else {
+                                        suggestions.take(2).forEach { suggestion ->
+                                            StripChip(
+                                                label = suggestion,
+                                                description = "Suggestion: $suggestion",
+                                                color = StickyKeysTheme.colors.onSurface,
+                                                onClick = { onSuggestionTap(suggestion) },
+                                            )
+                                        }
+                                        StripChip(
+                                            label = clipPreview,
+                                            description = "Paste from clipboard: $clipPreview",
+                                            color = StickyKeysTheme.colors.onSurface,
+                                            leadingIcon = clipIcon,
+                                            modifier = Modifier.widthIn(max = 128.dp),
+                                            onClick = { onClipChipTap(shownClip) },
+                                        )
+                                    }
                                 } else {
                                     suggestions.forEach { suggestion ->
                                         StripChip(
@@ -571,3 +628,9 @@ fun TypingKeyboardView(
 
 /** The number pad grid's width in key units: three digits and the control column. */
 private const val NUMPAD_GRID_UNITS = 4.2f
+
+private val WHITESPACE_RUN = Regex("\\s+")
+
+/** Collapses line breaks and repeated whitespace so a copied block fits on one strip line. */
+internal fun formatClipChipLabel(text: String): String =
+    WHITESPACE_RUN.replace(text, " ").trim()
