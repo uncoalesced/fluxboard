@@ -3,6 +3,7 @@ package com.uncoalesced.stickykeys.keyboardcore.ime
 
 import android.text.InputType
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,7 +14,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysTheme
 
 /** Operators shown after the separators and signs on a decimal or signed number field. */
@@ -92,11 +96,23 @@ private fun numberColumn(
 @Composable
 internal fun NumpadSymbolColumn(
     symbols: List<String>,
+    hasBackgroundImage: Boolean,
     onKeyPress: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = StickyKeysTheme.colors
     val shape = StickyKeysTheme.shapes.medium
+    val keyStyle = StickyKeysTheme.keyStyle
+    val cellPadding = keyPaddingFor(LocalImePanelMetrics.current.keyScale, KEY_BASE_PADDING)
+    val cellBackground =
+        resolveKeyColors(
+            keyOutput = "+",
+            weight = 1f,
+            mode = KeyboardMode.NUMPAD,
+            palette = palette,
+            hasBackgroundImage = hasBackgroundImage,
+            keyStyle = keyStyle,
+        )
     LazyColumn(modifier = modifier) {
         items(symbols) { symbol ->
             Box(
@@ -104,14 +120,19 @@ internal fun NumpadSymbolColumn(
                     Modifier
                         .fillParentMaxHeight(0.25f)
                         .fillMaxWidth()
-                        .padding(3.dp)
-                        .background(palette.surfaceVariant, shape)
-                        .clickable { onKeyPress(symbol) },
+                        .padding(cellPadding)
+                        .background(cellBackground.background, shape)
+                        .then(
+                            cellBackground.border?.let {
+                                Modifier.border(keyStyle.borderWidth, it, shape)
+                            } ?: Modifier,
+                        ).clickable(role = Role.Button) { onKeyPress(symbol) }
+                        .semantics { contentDescription = symbol },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = symbol,
-                    color = palette.onSurfaceVariant,
+                    color = cellBackground.foreground,
                     style = StickyKeysTheme.typography.bodyLarge,
                 )
             }
