@@ -29,6 +29,9 @@ interface StickerDao {
     @Update
     fun updateSticker(sticker: StickerEntity)
 
+    @Query("UPDATE stickers SET categoryId = NULL WHERE categoryId = :categoryId")
+    fun clearCategoryForStickers(categoryId: String)
+
     @Query("DELETE FROM stickers WHERE id = :id")
     fun deleteStickerById(id: String)
 }
