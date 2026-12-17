@@ -3,6 +3,7 @@ package com.uncoalesced.stickykeys.transfer.migration
 
 import com.uncoalesced.stickykeys.transfer.crypto.CryptoManager
 import com.uncoalesced.stickykeys.transfer.pairing.PairingManager
+import com.uncoalesced.stickykeys.transfer.pairing.PairingToken
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -11,6 +12,8 @@ import kotlinx.coroutines.withContext
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.net.ServerSocket
+import java.net.Socket
+import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.CipherOutputStream
@@ -24,6 +27,7 @@ sealed interface MigrationServerState {
 
     data class WaitingForConnection(
         val pairingToken: String,
+        val includeClipboard: Boolean = false,
     ) : MigrationServerState
 
     data object PackagingData : MigrationServerState
@@ -69,22 +73,59 @@ class MigrationServer
                     packager.purgeScratchFiles()
                     serverSocket = ServerSocket(0).apply { soTimeout = ACCEPT_TIMEOUT_MS }
                     val port = serverSocket!!.localPort
-                    val token = pairingManager.generatePairingToken(port)
-                    _state.value = MigrationServerState.WaitingForConnection(token)
+                    val tokenString = pairingManager.generatePairingToken(port)
+                    val expectedSecret = PairingToken.fromJsonString(tokenString)?.authSecret
+                    _state.value =
+                        MigrationServerState.WaitingForConnection(tokenString, includeClipboard)
 
-                    // Bounded, so a port scanner or a stray connection that takes the one accept()
-                    // fails the send instead of leaving both phones waiting with no way out.
-                    val socket = serverSocket!!.accept().apply { soTimeout = READ_TIMEOUT_MS }
+                    // Bounded accept loop: rejects unauthenticated LAN probes without opening
+                    // the bundle or dropping the QR session before the intended receiver scans.
+                    val deadlineMs = System.currentTimeMillis() + ACCEPT_TIMEOUT_MS
+                    var authenticatedSocket: Socket? = null
+                    var receiverPubKey: String? = null
+                    while (authenticatedSocket == null) {
+                        val remainingMs = (deadlineMs - System.currentTimeMillis()).toInt()
+                        if (remainingMs <= 0) {
+                            throw java.net.SocketTimeoutException("Accept timed out")
+                        }
+                        serverSocket?.soTimeout = remainingMs
+                        val candidate =
+                            serverSocket!!.accept().apply {
+                                soTimeout = READ_TIMEOUT_MS
+                            }
+                        val dataIn = DataInputStream(candidate.getInputStream())
+                        val candidatePubKey = runCatching { dataIn.readUTF() }.getOrNull()
+                        if (candidatePubKey == null) {
+                            runCatching { candidate.close() }
+                            continue
+                        }
+                        if (expectedSecret != null) {
+                            val clientMac = runCatching { dataIn.readUTF() }.getOrNull()
+                            val expectedMac =
+                                PairingToken.computeHmacBase64(expectedSecret, candidatePubKey)
+                            val macMatches =
+                                clientMac != null &&
+                                    MessageDigest.isEqual(
+                                        clientMac.toByteArray(Charsets.UTF_8),
+                                        expectedMac.toByteArray(Charsets.UTF_8),
+                                    )
+                            if (!macMatches) {
+                                runCatching { candidate.close() }
+                                continue
+                            }
+                        }
+                        authenticatedSocket = candidate
+                        receiverPubKey = candidatePubKey
+                    }
+
+                    val socket = authenticatedSocket
+                    val pubKey = receiverPubKey!!
                     _state.value = MigrationServerState.PackagingData
 
-                    val dataIn = DataInputStream(socket.getInputStream())
                     val dataOut = DataOutputStream(socket.getOutputStream())
 
-                    // 1. Read Receiver's Public Key
-                    val receiverPubKey = dataIn.readUTF()
-
                     // 2. Derive Shared Secret
-                    val secret = cryptoManager.computeSharedSecret(receiverPubKey)
+                    val secret = cryptoManager.computeSharedSecret(pubKey)
                     val secretKey = SecretKeySpec(secret, "AES")
 
                     // 3. Package Data to Temp File
