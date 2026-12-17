@@ -16,6 +16,52 @@ Two version boundaries are worth knowing about. `v0.1.2-ALPHA` was never tagged,
 so read that section as everything after the `v0.1.1-ALPHA` tag. `v0.1.3` and
 `v0.1.5` were skipped as alpha numbers; `v0.1.5` was held back for the first beta.
 
+## [v1.0.0-beta-02] - 2026-12-17
+
+### Upgrading
+
+`v1.0.0-beta-02` (`versionCode = 17`) uses the same release signing certificate as `v1.0.0-testing`
+(`SHA-256: 3aa818c7bc42aa8a8a5bc67367aa48ff61ea5f9fa19ff003ad9b0364a9a10d7a`), so it upgrades in place
+from `v1.0.0-testing`. If you are coming from `v0.1.7.5-BETA` or earlier, back up via LAN Device
+Transfer first, uninstall the older beta, and install `v1.0.0-beta-02`.
+
+### Added
+
+- **On-device offline speech-to-text (`sherpa-onnx` v2.0.4):** Bundled Silero VAD v5 (`2.31 MB`)
+  and `sherpa-onnx` static ONNX Runtime (`arm64-v8a` / `armeabi-v7a`, 16 KB ELF page aligned) with
+  dedicated capture and decode threads, Main-thread `InputConnection` session-token guards, Silero
+  VAD tail flush, 1.0 s false-trigger silence reset, and idle model unloading. Optional offline
+  models (`Moonshine Tiny EN` `44.2 MB`, `Moonshine Base EN` `141.3 MB`, `Parakeet TDT 0.6B v2 INT8`
+  `661.3 MB`) can be downloaded on demand from `models-v1` (SHA-256 verified, Wi-Fi-only default,
+  WorkManager `dataSync` foreground service) or sideloaded from local files via Settings > Voice.
+  Includes `DeviceVoiceProfile` hardware classification, runtime 500 ms latency demotion, a built-in
+  5s WAV latency benchmark (`445 ms` measured for Moonshine Tiny EN on Redmi 2201117TI / Snapdragon 680),
+  and local personalization from the user lexicon and `VarCon` dialect table.
+- **Regional English variants:** Collapsed into a single `en` IME subtype resolving `en-US`, `en-GB`,
+  `en-AU`, `en-CA`, and `en-IN` automatically from system locale or manual override, switching base
+  spelling dictionaries, currency keys (`$` / `£` / `₹`), decimal separators, and locale casing rules.
+- **Gboard-style number pad (`1234`):** Rebuilt number, phone, and date/time pad with a 3x4 digit
+  grid, compact vector spacebar icon (`ic_key_space`), a field-aware scrollable operator column
+  themed with `KeyStyle` and `Role.Button` semantics, and a `1234` switch key on the symbols page.
+- **Clipboard paste chip in suggestion strip:** Displays an idle full-width paste chip for newly
+  copied text, shrinks to `128.dp` beside up to two typing suggestions, re-expands when backspacing a
+  word back to empty, pastes verbatim without overwriting typed text, and expires after 12 typed
+  words, 10 minutes, paste, history wipe, or privacy activation.
+
+### Fixed and Hardened
+
+- **Whole-repo `/ponytail-audit` & review hardening:** Fixed LAN migration mutual authentication
+  (`authSecret` HMAC-SHA256 in `PairingToken`/`MigrationServer`/`MigrationClient`), enforced
+  512 MB / 5,000-entry zip-bomb limits in `MigrationPackager`, fixed `StickerFileProvider.query`
+  closed `Cursor` bug when `DISPLAY_NAME` is omitted, replaced `CipherInputStream` with direct
+  AES-GCM `update()`/`doFinal()` verification in `StickerTransferService`, fixed orphaned `categoryId`
+  on category delete, decoded sticker thumbnails off the Main thread, bounded `ClipboardDao` /
+  `ClipboardHistoryManager` to 100 entries / 100,000 chars, fixed `clearAll()` `.bin` resurrection
+  races and prewarm bigram timestamp decay, fixed glide-revert bigram rollback and `ABC` / `CAP_CHARACTERS`
+  / punctuation-revert auto-caps edge cases, fixed `RecordAudioPermissionActivity` task affinity and
+  config-change relaunches, removed dead `TouchUpScreen` and `ComingSoonNotice`, and added Android
+  `lintDebug`, `work.impl.background.gcm` scan, and `sherpa-onnx` AAR verification to CI.
+
 ## [v1.0.0-testing] - 2026-11-21
 
 ### Upgrading from v0.1.7.5-BETA
