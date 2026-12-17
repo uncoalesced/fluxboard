@@ -1,7 +1,9 @@
 // Engineered by uncoalesced
 package com.uncoalesced.stickykeys.transfer.pairing
 
+import android.util.Base64
 import com.uncoalesced.stickykeys.transfer.crypto.CryptoManager
+import java.security.SecureRandom
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -26,6 +28,9 @@ class PairingManager
         fun generatePairingToken(port: Int): String {
             val publicKey = cryptoManager.generateEphemeralKeyPair()
             val ip = networkDiscoveryManager.getLocalIpAddress() ?: "127.0.0.1"
+            val secretBytes = ByteArray(16)
+            SecureRandom().nextBytes(secretBytes)
+            val authSecret = Base64.encodeToString(secretBytes, Base64.NO_WRAP)
 
             val token =
                 PairingToken(
@@ -33,6 +38,7 @@ class PairingManager
                     ip = ip,
                     port = port,
                     timestamp = System.currentTimeMillis(),
+                    authSecret = authSecret,
                 )
             return token.toJsonString()
         }
