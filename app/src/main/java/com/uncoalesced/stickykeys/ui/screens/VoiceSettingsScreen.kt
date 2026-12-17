@@ -6,6 +6,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,7 +51,7 @@ import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceQualityPreference
 import com.uncoalesced.stickykeys.ui.components.LoadingScreen
 import com.uncoalesced.stickykeys.ui.components.brandSwitchColors
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun VoiceSettingsScreen(
     onBack: () -> Unit,
@@ -330,17 +333,21 @@ fun VoiceSettingsScreen(
                                     color = MaterialTheme.colorScheme.error,
                                 )
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
                                 if (!installed) {
                                     Button(onClick = { viewModel.startDownload(spec.id) }) {
-                                        Text("Download")
+                                        Text("Download", maxLines = 1, softWrap = false)
                                     }
                                 } else {
                                     OutlinedButton(
                                         onClick = { viewModel.runBenchmark(spec.id) },
                                         enabled = !isBenchmarking,
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                     ) {
-                                        Text("Test latency")
+                                        Text("Test latency", maxLines = 1, softWrap = false)
                                     }
                                     OutlinedButton(
                                         onClick = {
@@ -348,14 +355,20 @@ fun VoiceSettingsScreen(
                                                 if (isOverridden) null else spec.id,
                                             )
                                         },
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                     ) {
-                                        Text(if (isOverridden) "Using override" else "Use this")
+                                        Text(
+                                            text = if (isOverridden) "Using override" else "Use this",
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
                                     }
                                     TextButton(
                                         onClick = { viewModel.deleteModel(spec.id) },
                                         enabled = !isBenchmarking,
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                     ) {
-                                        Text("Delete")
+                                        Text("Delete", maxLines = 1, softWrap = false)
                                     }
                                 }
                             }
