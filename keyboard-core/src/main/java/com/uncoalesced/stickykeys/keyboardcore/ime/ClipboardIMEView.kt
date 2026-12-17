@@ -21,6 +21,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -146,6 +147,7 @@ fun ClipboardIMEView(
                 )
             }
         } else {
+            val nowMs = remember(entries) { System.currentTimeMillis() }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(8.dp),
@@ -154,6 +156,7 @@ fun ClipboardIMEView(
                 items(entries, key = { it.id }) { entry ->
                     ClipboardEntryRow(
                         entry = entry,
+                        nowMs = nowMs,
                         onClick = { onPasteText(entry.text) },
                         onDelete = { viewModel.deleteEntry(entry.id) },
                     )
@@ -166,6 +169,7 @@ fun ClipboardIMEView(
 @Composable
 fun ClipboardEntryRow(
     entry: ClipboardEntryEntity,
+    nowMs: Long = System.currentTimeMillis(),
     onClick: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -194,7 +198,7 @@ fun ClipboardEntryRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = relativeAge(System.currentTimeMillis() - entry.timestamp),
+                text = relativeAge(nowMs - entry.timestamp),
                 style = StickyKeysTheme.typography.labelMedium,
                 color = StickyKeysTheme.colors.onSurfaceVariant.copy(alpha = 0.6f),
             )
