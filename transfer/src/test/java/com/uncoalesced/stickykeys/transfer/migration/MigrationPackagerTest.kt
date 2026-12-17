@@ -176,4 +176,25 @@ class MigrationPackagerTest {
 
         assertTrue(result.isFailure)
     }
+
+    @Test
+    fun `extractDataFromStream rejects archives exceeding max entry cap and deletes staging`() {
+        val baos = ByteArrayOutputStream()
+        ZipOutputStream(baos).use { zos ->
+            for (i in 0..MigrationPackager.MAX_ZIP_ENTRIES) {
+                zos.putNextEntry(ZipEntry("files/stickers/s$i.webp"))
+                zos.write(byteArrayOf(1))
+                zos.closeEntry()
+            }
+        }
+        val result =
+            runCatching {
+                runBlocking {
+                    packager.extractDataFromStream(ByteArrayInputStream(baos.toByteArray()))
+                }
+            }
+        assertTrue(result.isFailure)
+        val staging = File(context.filesDir, StagedRestore.STAGING_DIR)
+        assertFalse("Staging must be deleted when zip cap is exceeded", staging.exists())
+    }
 }
