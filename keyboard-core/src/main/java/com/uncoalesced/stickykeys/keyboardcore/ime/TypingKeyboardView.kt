@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -85,10 +86,6 @@ fun TypingKeyboardView(
     // Collapsed by default: the row is a disclosure, and leaving it open would permanently
     // cost the panel its height for six buttons most sessions never touch.
     var quickExpanded by remember { mutableStateOf(false) }
-
-    // Null when nothing is being announced. Holds the label of the stubbed feature so one
-    // notice serves translate, grammar and voice rather than three near-identical ones.
-    var comingSoon by remember { mutableStateOf<String?>(null) }
 
     // Recomputed only when the layout, the letter case or the number-row setting actually
     // changes. Rebuilding this list on every recomposition handed the key grid a fresh List
@@ -174,8 +171,6 @@ fun TypingKeyboardView(
             }
         }
 
-    val suggestions by typingViewModel.suggestions.collectAsState()
-    val undoState by typingViewModel.undoState.collectAsState()
     val clipChip by typingViewModel.clipChip.collectAsState()
     val incognito by typingViewModel.incognito.collectAsState()
     val privateMode by typingViewModel.privateMode.collectAsState()
@@ -183,6 +178,41 @@ fun TypingKeyboardView(
     val clipPreview = remember(shownClip) { shownClip?.let(::formatClipChipLabel) }
     val activeTheme by typingViewModel.activeTheme.collectAsState()
     val context = LocalContext.current
+
+    val onQuickAction =
+        remember(typingViewModel, keyboardController, context) {
+            { action: QuickAction ->
+                typingViewModel.performKeyPressHaptic()
+                when (action.id) {
+                    "grid" -> keyboardController.switchMode(AppMode.EMOJI_PICKER)
+                    "clipboard" -> keyboardController.switchMode(AppMode.CLIPBOARD)
+                    "textedit" -> keyboardController.switchMode(AppMode.TEXT_EDIT)
+                    "private" ->
+                        typingViewModel.setPrivateMode(!typingViewModel.privateMode.value)
+                    "settings" -> openAppAt(context, ROUTE_KEYBOARD_SETTINGS)
+                    "switchime" -> keyboardController.showInputMethodPicker()
+                    "resize" -> typingViewModel.setResizeMode(true)
+                }
+                if (action.id != "private") quickExpanded = false
+            }
+        }
+    val onMediaAction =
+        remember(context) {
+            { action: MediaTransport.Action -> MediaTransport.dispatch(context, action) }
+        }
+    val isMediaPlayingCheck =
+        remember(context) { { MediaTransport.isPlaying(context) } }
+    val onUndoTap =
+        remember(keyboardController, typingViewModel) {
+            { activeUndo: UndoAction ->
+                val span = activeUndo.corrected.length + activeUndo.suffix.length
+                keyboardController.replaceTextBeforeCursor(
+                    span,
+                    activeUndo.original + activeUndo.suffix,
+                )
+                typingViewModel.onUndoApplied(activeUndo.original)
+            }
+        }
 
     LaunchedEffect(clipChip) {
         if (clipChip != null) {
@@ -294,7 +324,6 @@ fun TypingKeyboardView(
     // them without a same-field reclassification doing the same.
     LaunchedEffect(inputSession) {
         quickExpanded = false
-        comingSoon = null
     }
 
     LaunchedEffect(shouldAutoCapitalize) {
@@ -327,6 +356,7 @@ fun TypingKeyboardView(
 
         Column(modifier = Modifier.fillMaxWidth()) {
             if (resizing) {
+                Spacer(modifier = Modifier.height(rememberResizeHeadroom(panelHeight)))
                 KeyboardResizeBar(
                     onHeightDelta = { steps ->
                         typingViewModel.setKeyboardHeightPercent(heightPercent + steps)
@@ -339,33 +369,10 @@ fun TypingKeyboardView(
                     expanded = quickExpanded,
                     palette = StickyKeysTheme.colors,
                     privateMode = privateMode,
-                    onAction = { action ->
-                        typingViewModel.performKeyPressHaptic()
-                        when {
-                            action.comingSoon -> comingSoon = action.label
-                            action.id == "grid" ->
-                                keyboardController.switchMode(
-                                    AppMode.EMOJI_PICKER,
-                                )
-                            action.id == "clipboard" ->
-                                keyboardController.switchMode(AppMode.CLIPBOARD)
-                            action.id == "textedit" ->
-                                keyboardController.switchMode(AppMode.TEXT_EDIT)
-                            action.id == "private" ->
-                                typingViewModel.setPrivateMode(!privateMode)
-                            action.id == "settings" ->
-                                openAppAt(context, ROUTE_KEYBOARD_SETTINGS)
-                            action.id == "switchime" -> keyboardController.showInputMethodPicker()
-                            action.id == "resize" -> typingViewModel.setResizeMode(true)
-                        }
-                        // The privacy toggle stays put. Collapsing the row on it would hide the
-                        // control the instant it was used, so confirming the state means reopening
-                        // the toolbar -- and a privacy switch you cannot see is one you stop
-                        // trusting. Everything else here navigates away, so it collapses.
-                        if (!action.comingSoon && action.id != "private") quickExpanded = false
-                    },
-                    onMedia = { action -> MediaTransport.dispatch(context, action) },
-                    isMediaPlaying = { MediaTransport.isPlaying(context) },
+                    fieldKind = fieldKind,
+                    onAction = onQuickAction,
+                    onMedia = onMediaAction,
+                    isMediaPlaying = isMediaPlayingCheck,
                 )
             }
 
@@ -427,79 +434,55 @@ fun TypingKeyboardView(
                     // something to show changed the IME window height by the strip's height every
                     // time a word completed, which shoves the host app's content up and down mid
                     // sentence. An empty strip costs one blank row and keeps the window still.
-                    val undo = undoState
-                    run {
-                        Row(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = contentPadding)
-                                    .height(stripHeight)
-                                    .background(StickyKeysTheme.colors.surface)
-                                    .padding(horizontal = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            QuickAccessToggle(
-                                expanded = quickExpanded,
-                                palette = StickyKeysTheme.colors,
-                                onToggle = { quickExpanded = !quickExpanded },
-                                modifier = Modifier.padding(end = 6.dp),
-                            )
-                            if (incognito) {
-                                // Status only: intentionally not clickable and not a toggle.
-                                // The toggle is a labelled control in the quick-access row, and
-                                // overloading the indicator with a hidden action would mean the
-                                // one thing on screen reporting the state could also silently
-                                // change it.
-                                //
-                                // It says which of the two it is, because they end differently:
-                                // the automatic one lifts by itself when the field changes, the
-                                // manual one only when the user turns it off, and a user who
-                                // cannot tell them apart cannot know whether to go looking.
-                                Icon(
-                                    imageVector = Icons.Default.Lock,
-                                    contentDescription =
-                                        if (privateMode) {
-                                            "Private mode on: nothing typed is being learned"
-                                        } else {
-                                            "Incognito: typing is not being learned"
-                                        },
-                                    tint = StickyKeysTheme.colors.onSurfaceVariant,
-                                    modifier =
-                                        Modifier
-                                            .padding(end = 8.dp)
-                                            .size(16.dp)
-                                            // The indicator appears and disappears on its own as
-                                            // the host field changes; without a live region a
-                                            // screen reader user is never told either happened.
-                                            .semantics { liveRegion = LiveRegionMode.Polite },
-                                )
-                            }
-                            SuggestionAndVoiceStrip(
-                                voiceState = voiceState,
-                                incognito = incognito,
-                                fieldKind = fieldKind,
-                                undo = undo,
-                                shownClip = shownClip,
-                                clipPreview = clipPreview,
-                                suggestions = suggestions,
-                                onSuggestionTap = onSuggestionTap,
-                                onClipChipTap = onClipChipTap,
-                                onUndoTap = { activeUndo ->
-                                    val span =
-                                        activeUndo.corrected.length + activeUndo.suffix.length
-                                    keyboardController.replaceTextBeforeCursor(
-                                        span,
-                                        activeUndo.original + activeUndo.suffix,
-                                    )
-                                    typingViewModel.onUndoApplied(activeUndo.original)
-                                },
-                                onMicClick = onMicClick,
-                                onVoiceStopClick = onVoiceStopClick,
-                                onVoiceCancelClick = onVoiceCancelClick,
-                                modifier = Modifier.weight(1f),
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = contentPadding)
+                                .height(stripHeight)
+                                .background(StickyKeysTheme.colors.surface)
+                                .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        QuickAccessToggle(
+                            expanded = quickExpanded,
+                            palette = StickyKeysTheme.colors,
+                            onToggle = { quickExpanded = !quickExpanded },
+                            modifier = Modifier.padding(end = 6.dp),
+                        )
+                        if (incognito) {
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription =
+                                    if (privateMode) {
+                                        "Private mode on: nothing typed is being learned"
+                                    } else {
+                                        "Incognito: typing is not being learned"
+                                    },
+                                tint = StickyKeysTheme.colors.onSurfaceVariant,
+                                modifier =
+                                    Modifier
+                                        .padding(end = 8.dp)
+                                        .size(16.dp)
+                                        .semantics { liveRegion = LiveRegionMode.Polite },
                             )
                         }
+                        SuggestionAndVoiceStrip(
+                            voiceState = voiceState,
+                            suggestionsState = typingViewModel.suggestions,
+                            undoStateFlow = typingViewModel.undoState,
+                            incognito = incognito,
+                            fieldKind = fieldKind,
+                            shownClip = shownClip,
+                            clipPreview = clipPreview,
+                            onSuggestionTap = onSuggestionTap,
+                            onClipChipTap = onClipChipTap,
+                            onUndoTap = onUndoTap,
+                            onMicClick = onMicClick,
+                            onVoiceStopClick = onVoiceStopClick,
+                            onVoiceCancelClick = onVoiceCancelClick,
+                            modifier = Modifier.weight(1f),
+                        )
                     }
 
                     // Grid and trail share one Box so the trail can be drawn in the same
@@ -516,6 +499,7 @@ fun TypingKeyboardView(
                         if (numpad) {
                             NumpadSymbolColumn(
                                 symbols = numpadSymbols,
+                                hasBackgroundImage = bgBitmap != null,
                                 onKeyPress = onKeyPress,
                                 modifier =
                                     Modifier
@@ -543,26 +527,13 @@ fun TypingKeyboardView(
                                 onGlide = onGlide,
                                 enterAction = enterAction,
                                 edgeInset = contentPadding,
+                                startEdgeInset = if (numpad) 0.dp else contentPadding,
                                 onTouchPress = onTouchPress,
                             )
                             if (glideEnabled) {
                                 GlideTrailOverlay(glideTracker = glideTracker)
                             }
                         }
-                    }
-                }
-
-                // Drawn last so it sits over the keys. Tapping it dismisses.
-                comingSoon?.let { label ->
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        ComingSoonNotice(
-                            label = label,
-                            palette = StickyKeysTheme.colors,
-                            onDismiss = { comingSoon = null },
-                        )
                     }
                 }
             }
@@ -581,12 +552,12 @@ internal fun formatClipChipLabel(text: String): String = WS_RUN.replace(text, " 
 @Composable
 private fun SuggestionAndVoiceStrip(
     voiceState: StateFlow<VoiceSessionState>,
+    suggestionsState: StateFlow<List<String>>,
+    undoStateFlow: StateFlow<UndoAction?>,
     incognito: Boolean,
     fieldKind: FieldKind,
-    undo: UndoAction?,
     shownClip: String?,
     clipPreview: String?,
-    suggestions: List<String>,
     onSuggestionTap: (String) -> Unit,
     onClipChipTap: (String) -> Unit,
     onUndoTap: (UndoAction) -> Unit,
@@ -595,9 +566,11 @@ private fun SuggestionAndVoiceStrip(
     onVoiceCancelClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Collected inside its own non-inline composable so ~30 Hz rmsLevel emissions during
-    // voice dictation only recompose this strip and never invalidate TypingKeyboardView.
+    // Collected inside this non-inline composable so keystroke suggestions, undo state, and
+    // ~30 Hz voice RMS emissions only recompose this strip and never TypingKeyboardView.
     val activeVoice by voiceState.collectAsState()
+    val suggestions by suggestionsState.collectAsState()
+    val activeUndo = undoStateFlow.collectAsState().value
     val allowVoice = !incognito && fieldKind != FieldKind.PIN
 
     Row(
@@ -609,7 +582,7 @@ private fun SuggestionAndVoiceStrip(
             horizontalArrangement =
                 if (activeVoice !is VoiceSessionState.Idle) {
                     Arrangement.SpaceBetween
-                } else if (undo != null || (shownClip != null && suggestions.isEmpty())) {
+                } else if (activeUndo != null || (shownClip != null && suggestions.isEmpty())) {
                     Arrangement.Center
                 } else {
                     Arrangement.SpaceEvenly
@@ -623,13 +596,13 @@ private fun SuggestionAndVoiceStrip(
                     onCancelClick = onVoiceCancelClick,
                     modifier = Modifier.weight(1f),
                 )
-            } else if (undo != null) {
+            } else if (activeUndo != null) {
                 StripChip(
-                    label = "Undo: ${undo.original}",
-                    description = "Undo autocorrect, restore ${undo.original}",
+                    label = "Undo: ${activeUndo.original}",
+                    description = "Undo autocorrect, restore ${activeUndo.original}",
                     color = StickyKeysTheme.colors.accentText,
                     announce = true,
-                    onClick = { onUndoTap(undo) },
+                    onClick = { onUndoTap(activeUndo) },
                 )
             } else if (shownClip != null && clipPreview != null) {
                 val clipIcon = painterResource(R.drawable.ic_key_clipboard)
