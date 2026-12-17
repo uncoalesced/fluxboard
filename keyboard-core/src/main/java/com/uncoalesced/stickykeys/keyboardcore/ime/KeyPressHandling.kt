@@ -37,7 +37,7 @@ internal fun handleKeyPress(
         }
         // Opens on the page the user last used, not always the first one (issue #30).
         "SYMBOLS" -> setMode(viewModel.symbolsPageMemory.page)
-        "ABC" -> setMode(KeyboardMode.LETTERS_LOWER)
+        "ABC" -> setMode(sentenceStartMode(viewModel, KeyboardMode.LETTERS_LOWER))
         "NUMPAD" -> setMode(KeyboardMode.NUMPAD)
         // One tap from either key straight into the unified picker: no menu, no intermediate
         // panel. They differ only in which tab the picker opens on.
@@ -177,13 +177,7 @@ internal fun handleKeyPress(
             if (currentMode == KeyboardMode.SYMBOLS ||
                 currentMode == KeyboardMode.SYMBOLS_SHIFTED
             ) {
-                setMode(
-                    if (viewModel.shouldAutoCapitalize.value) {
-                        KeyboardMode.LETTERS_UPPER
-                    } else {
-                        KeyboardMode.LETTERS_LOWER
-                    },
-                )
+                setMode(sentenceStartMode(viewModel, KeyboardMode.LETTERS_LOWER))
             }
 
             if (typedWord.isNotBlank()) {
@@ -359,6 +353,7 @@ private fun sentenceStartMode(
 ): KeyboardMode =
     when {
         currentMode == KeyboardMode.NUMPAD -> KeyboardMode.NUMPAD
+        viewModel.capsCharacters.value -> KeyboardMode.LETTERS_CAPS_LOCK
         viewModel.shouldAutoCapitalize.value -> KeyboardMode.LETTERS_UPPER
         else -> KeyboardMode.LETTERS_LOWER
     }
