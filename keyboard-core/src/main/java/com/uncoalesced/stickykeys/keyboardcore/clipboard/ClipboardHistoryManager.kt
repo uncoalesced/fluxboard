@@ -81,6 +81,8 @@ class ClipboardHistoryManager
              * infinite.
              */
             const val REDELIVERY_WINDOW_MS = 1_000L
+            const val MAX_CLIP_CHARS = 100_000
+            const val MAX_HISTORY_ENTRIES = 100
         }
 
         private fun handleClipboardChange() {
@@ -104,29 +106,42 @@ class ClipboardHistoryManager
 
             if (clipData.itemCount > 0) {
                 val item = clipData.getItemAt(0)
-                val text = item.text?.toString()
-                if (!text.isNullOrBlank()) {
-                    // Checked and claimed synchronously, before the write is dispatched: the
-                    // duplicate callback arrives long before an IO coroutine could finish.
-                    val now = System.currentTimeMillis()
-                    if (text == lastCapturedText &&
-                        now - lastCapturedAt < REDELIVERY_WINDOW_MS
-                    ) {
-                        return
-                    }
-                    lastCapturedText = text
-                    lastCapturedAt = now
-                    // After every gate above: a clip that is not stored is never offered.
-                    clipChip.onCaptured(text, now)
-                    scope.launch {
-                        val entry =
-                            ClipboardEntryEntity(
-                                text = text,
-                                timestamp = now,
-                            )
-                        clipboardDao.insert(entry)
-                    }
+                val rawText = item.text?.toString()
+                if (!rawText.isNullOrBlank()) {
+                    captureClipText(rawText)
                 }
+            }
+        }
+
+        internal fun captureClipText(
+            rawText: String,
+            now: Long = System.currentTimeMillis(),
+        ) {
+            val bounded =
+                if (rawText.length > MAX_CLIP_CHARS) {
+                    rawText.substring(0, MAX_CLIP_CHARS)
+                } else {
+                    rawText
+                }
+            // Checked and claimed synchronously, before the write is dispatched: the
+            // duplicate callback arrives long before an IO coroutine could finish.
+            if (bounded == lastCapturedText &&
+                now - lastCapturedAt < REDELIVERY_WINDOW_MS
+            ) {
+                return
+            }
+            lastCapturedText = bounded
+            lastCapturedAt = now
+            // After every gate above: a clip that is not stored is never offered.
+            clipChip.onCaptured(bounded, now)
+            scope.launch {
+                val entry =
+                    ClipboardEntryEntity(
+                        text = bounded,
+                        timestamp = now,
+                    )
+                clipboardDao.insert(entry)
+                clipboardDao.pruneOldest(MAX_HISTORY_ENTRIES)
             }
         }
     }
