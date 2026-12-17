@@ -24,10 +24,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 
 /**
  * Setup card for the two things a custom IME cannot do for itself: being enabled
@@ -126,20 +127,29 @@ fun KeyboardSetupCard(
                     "Optional: set up 100% offline on-device voice typing (never sends audio off your phone).",
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Button(
                         onClick = onEnableVoiceTyping,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text("Set up voice typing")
+                        Text(
+                            "Set up voice typing",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                     OutlinedButton(
                         onClick = onSkipVoiceTyping,
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text("Skip for now")
+                        Text(
+                            "Skip for now",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
