@@ -187,11 +187,6 @@ class PredictionEngine
                 }
             }
 
-        private fun mapDictionary() {
-            buffer = mapAssetFile(activeDictAsset)
-            namesBuffer = mapAssetFile("names_dict.bin")
-        }
-
         /**
          * Switches the primary dictionary to [variant]'s asset on IO without disturbing in-flight
          * lookups, which each read through their own [ByteBuffer.duplicate].
@@ -285,12 +280,10 @@ class PredictionEngine
         }
 
         internal fun saveBloomTapProfileAsync() {
-            if (!personalLearningEngine.isEnabled ||
-                personalLearningEngine.isIncognitoOrPassword
-            ) {
-                return
-            }
+            if (personalLearningEngine.isIncognitoOrPassword) return
+            val clearGen = personalLearningEngine.currentClearGeneration()
             scope.launch {
+                if (clearGen != personalLearningEngine.currentClearGeneration()) return@launch
                 saveBloomTapProfile()
             }
         }
@@ -303,12 +296,14 @@ class PredictionEngine
 
         private fun syncMemoryVaultAsync() {
             if (personalLearningEngine.bigramDao == null) return
+            val clearGen = personalLearningEngine.currentClearGeneration()
             // Coalesced: every learned word used to queue a full vault encode and write. One
             // queued save covers the burst; clearing the flag first means a word learned while
             // it runs queues the next one, so nothing is lost.
             if (!vaultSaveQueued.compareAndSet(false, true)) return
             scope.launch {
                 vaultSaveQueued.set(false)
+                if (clearGen != personalLearningEngine.currentClearGeneration()) return@launch
                 try {
                     BloomMemoryVault.saveCurrentState(
                         vaultFile = File(context.filesDir, "bloom_user_memory.bin"),
@@ -322,9 +317,11 @@ class PredictionEngine
         }
 
         private fun saveBloomSpatialProfileAsync() {
+            val clearGen = personalLearningEngine.currentClearGeneration()
             if (!profileSaveQueued.compareAndSet(false, true)) return
             scope.launch {
                 profileSaveQueued.set(false)
+                if (clearGen != personalLearningEngine.currentClearGeneration()) return@launch
                 saveBloomSpatialProfile()
             }
         }
@@ -635,14 +632,13 @@ class PredictionEngine
             if (normalized.length < 2 || !trajectory.isUsable) return
 
             val sampleIndices = IntArray(normalized.length)
-            val score =
-                bloomTrajectoryAligner.alignAndScore(
-                    trajectory = trajectory,
-                    word = normalized,
-                    keyCentroids = keyCentroids,
-                    profile = bloomSpatialProfile,
-                    outSampleIndices = sampleIndices,
-                ) ?: return
+            bloomTrajectoryAligner.alignAndScore(
+                trajectory = trajectory,
+                word = normalized,
+                keyCentroids = keyCentroids,
+                profile = bloomSpatialProfile,
+                outSampleIndices = sampleIndices,
+            ) ?: return
 
             // Save snapshot before learning for instant rollback on backspace or alternative selection
             bloomSpatialProfile.saveSnapshot()
@@ -848,21 +844,19 @@ class PredictionEngine
                         buf.get()
                         buf.get()
                         val childCount = buf.get().toInt() and 0xFF
-                        val matchedChildren = mutableListOf<Pair<Char, Int>>()
+                        val childTableStart = buf.position()
                         for (i in 0 until childCount) {
+                            buf.position(childTableStart + i * 6)
                             val c1 = buf.get().toInt() and 0xFF
                             val c2 = buf.get().toInt() and 0xFF
                             val childChar = ((c1 shl 8) or c2).toChar()
                             val offset = buf.getInt()
                             val originalKey = candidateMap[childChar]
                             if (originalKey != null) {
-                                matchedChildren.add(originalKey to offset)
-                            }
-                        }
-                        for ((candKey, childOffset) in matchedChildren) {
-                            val trieScore = probeCandidateSubtree(buf, childOffset)
-                            if (trieScore > 0f) {
-                                result[candKey] = trieScore
+                                val trieScore = probeCandidateSubtree(buf, offset)
+                                if (trieScore > 0f) {
+                                    result[originalKey] = trieScore
+                                }
                             }
                         }
                     }
@@ -872,12 +866,12 @@ class PredictionEngine
 
             for (cand in candidates) {
                 val lowerCand = cand.lowercaseChar()
-                val personalMatches =
-                    personalLearningEngine.lexicon
-                        .wordsMatchingPrefix(p + lowerCand, 2)
-                        .filter { it.second >= BloomPersonalLexicon.SHIELD_STRIKE_THRESHOLD }
-                if (personalMatches.isNotEmpty()) {
-                    val topCount = personalMatches.first().second
+                val topCount =
+                    personalLearningEngine.lexicon.maxCountMatchingPrefix(
+                        p + lowerCand,
+                        BloomPersonalLexicon.SHIELD_STRIKE_THRESHOLD,
+                    )
+                if (topCount > 0) {
                     val personalBoost = personalScore(topCount)
                     result[cand] = (result[cand] ?: 0f) + personalBoost
                 }
@@ -990,7 +984,7 @@ class PredictionEngine
                     spellingCorrector.nearestWordWithCost(
                         normalized = normalized,
                         previousWord = previousWord,
-                        personalWords = personalCorrectionTargets(),
+                        personalWords = ::personalCorrectionTargets,
                         touches = touches,
                         revertHistory = revertHistory,
                         adaptiveThresholdOffset = adaptiveThreshold.currentOffset(),
@@ -1002,7 +996,7 @@ class PredictionEngine
                 }
 
                 val corrected =
-                    spellingCorrector.splitOnOmittedSpace(normalized, previousWord)
+                    spellingCorrector.splitOnOmittedSpace(normalized)
                         ?: singleMatch?.first
                         ?: return@withContext null
 
@@ -1083,7 +1077,7 @@ class PredictionEngine
                 }
                 try {
                     spellingCorrector
-                        .offersFor(normalized, personalCorrectionTargets())
+                        .offersFor(normalized, ::personalCorrectionTargets)
                         .map { spellingCorrector.matchCase(trimmed, it) }
                 } catch (e: Exception) {
                     emptyList()
@@ -1113,6 +1107,11 @@ class PredictionEngine
          * this one is real.
          */
         private fun personalCorrectionTargets(): List<Pair<String, Float>> {
+            val fromLexicon =
+                personalLearningEngine.lexicon
+                    .snapshot()
+                    .filter { it.value >= BloomPersonalLexicon.SHIELD_STRIKE_THRESHOLD }
+                    .map { (w, count) -> w to personalScore(count) }
             val fromDb =
                 try {
                     personalDao
@@ -1123,11 +1122,6 @@ class PredictionEngine
                 } catch (e: Exception) {
                     emptyList()
                 }
-            val fromLexicon =
-                personalLearningEngine.lexicon
-                    .snapshot()
-                    .filter { it.value >= BloomPersonalLexicon.SHIELD_STRIKE_THRESHOLD }
-                    .map { (w, count) -> w to personalScore(count) }
             return (fromLexicon + fromDb).distinctBy { it.first }.take(MAX_PERSONAL_TARGETS)
         }
     }
