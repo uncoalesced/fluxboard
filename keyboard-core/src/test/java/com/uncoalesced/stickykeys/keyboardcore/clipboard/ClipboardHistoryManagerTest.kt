@@ -117,4 +117,29 @@ class ClipboardHistoryManagerTest {
                 clipboardDao.insert(match { it.text == "Hello World" })
             }
         }
+
+    @Test
+    fun `oversized clipboard copy is bounded safely and pruned`() {
+        val tracker = ClipChipTracker()
+        val manager =
+            ClipboardHistoryManager(
+                context,
+                clipboardDao,
+                com.uncoalesced.stickykeys.keyboardcore.ime
+                    .IncognitoState(),
+                tracker,
+            )
+        val giant = "x".repeat(150_000)
+
+        manager.captureClipText(giant, now = 1_000L)
+        Thread.sleep(120)
+
+        verify(exactly = 1) {
+            clipboardDao.insert(match { it.text.length == 100_000 })
+        }
+        verify(exactly = 1) {
+            clipboardDao.pruneOldest(100)
+        }
+        org.junit.Assert.assertEquals(100_000, tracker.clip.value?.length)
+    }
 }
