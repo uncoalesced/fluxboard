@@ -103,34 +103,24 @@ enum class EnglishVariant(
             return byTag[tag.trim().replace('_', '-').lowercase(Locale.ROOT)]
         }
 
-        /**
-         * Resolves the active variant: a valid manual [overrideTag] wins, otherwise the first
-         * `en-*` entry in [locales] whose country is supported, falling back to [US].
-         */
         fun resolve(
             locales: List<Locale>,
             overrideTag: String? = OVERRIDE_AUTO,
-        ): EnglishVariant {
-            fromTag(overrideTag)?.let { return it }
-            for (loc in locales) {
-                if (loc.language.equals("en", ignoreCase = true)) {
-                    val country = loc.country.uppercase(Locale.ROOT)
-                    byCountry[country]?.let { return it }
-                    // First English entry without a mapped region (e.g. bare "en") stops the
-                    // search and falls back to US rather than jumping over the user's primary en.
-                    return US
-                }
-            }
-            return US
-        }
+        ): EnglishVariant = resolveFirstEnglish(locales.size, locales::get, overrideTag)
 
         fun resolve(
             locales: LocaleList,
             overrideTag: String? = OVERRIDE_AUTO,
+        ): EnglishVariant = resolveFirstEnglish(locales.size(), locales::get, overrideTag)
+
+        private inline fun resolveFirstEnglish(
+            count: Int,
+            at: (Int) -> Locale,
+            overrideTag: String?,
         ): EnglishVariant {
             fromTag(overrideTag)?.let { return it }
-            for (i in 0 until locales.size()) {
-                val loc = locales[i]
+            for (i in 0 until count) {
+                val loc = at(i)
                 if (loc.language.equals("en", ignoreCase = true)) {
                     val country = loc.country.uppercase(Locale.ROOT)
                     return byCountry[country] ?: US
