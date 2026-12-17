@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -63,17 +64,32 @@ fun VideoTrimScreen(
 
     var rangeValues by remember { mutableStateOf(0f..10000f) }
     var currentPreviewFrame by remember { mutableStateOf<Bitmap?>(null) }
+    val scrubRetriever = remember(videoUriString) { MediaMetadataRetriever() }
+    var scrubSourceReady by remember(videoUriString) { mutableStateOf(false) }
+
+    DisposableEffect(scrubRetriever) {
+        onDispose {
+            runCatching { scrubRetriever.release() }
+        }
+    }
 
     LaunchedEffect(videoUriString) {
         withContext(Dispatchers.IO) {
             val retriever = MediaMetadataRetriever()
             try {
                 retriever.setDataSource(context, videoUri)
+                runCatching { scrubRetriever.setDataSource(context, videoUri) }.onSuccess {
+                    scrubSourceReady = true
+                }
                 val durationStr =
                     retriever.extractMetadata(
                         MediaMetadataRetriever.METADATA_KEY_DURATION,
                     )
-                val duration = durationStr?.toLongOrNull() ?: 5000L
+                val duration = durationStr?.toLongOrNull() ?: 0L
+                if (duration <= 0L) {
+                    loadFailed = true
+                    return@withContext
+                }
                 totalDurationMs = duration
 
                 val initialMax = minOf(duration, MAX_TRIM_DURATION_MS)
@@ -90,7 +106,9 @@ fun VideoTrimScreen(
                             MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
                         )
                     if (bmp != null) {
-                        frameList.add(Bitmap.createScaledBitmap(bmp, 120, 120, true))
+                        val scaled = Bitmap.createScaledBitmap(bmp, 120, 120, true)
+                        if (scaled !== bmp) bmp.recycle()
+                        frameList.add(scaled)
                     }
                 }
                 keyframes = frameList
@@ -115,14 +133,13 @@ fun VideoTrimScreen(
     }
 
     // Update preview frame when scrub position changes
-    LaunchedEffect(rangeValues.start) {
+    LaunchedEffect(rangeValues.start, scrubSourceReady) {
+        if (!scrubSourceReady || totalDurationMs <= 0L) return@LaunchedEffect
         withContext(Dispatchers.IO) {
-            val retriever = MediaMetadataRetriever()
             try {
-                retriever.setDataSource(context, videoUri)
                 val frameUs = (rangeValues.start * 1000f).toLong()
                 val frame =
-                    retriever.getFrameAtTime(
+                    scrubRetriever.getFrameAtTime(
                         frameUs,
                         MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
                     )
@@ -133,8 +150,6 @@ fun VideoTrimScreen(
                 e.printStackTrace()
             } catch (e: OutOfMemoryError) {
                 e.printStackTrace()
-            } finally {
-                retriever.release()
             }
         }
     }
