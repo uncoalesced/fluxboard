@@ -1,6 +1,7 @@
 // Engineered by uncoalesced
 package com.uncoalesced.stickykeys.ui.screens
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -41,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -68,9 +70,11 @@ import com.uncoalesced.stickykeys.stickercore.domain.model.Category
 import com.uncoalesced.stickykeys.stickercore.domain.model.Sticker
 import com.uncoalesced.stickykeys.ui.components.LoadingScreen
 import com.uncoalesced.stickykeys.ui.components.ScreenHeading
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun StickersLibraryScreen(
@@ -494,14 +498,18 @@ internal fun StickerGridItem(
     onToggleFavourite: () -> Unit,
     onLongClick: () -> Unit,
 ) {
+    val thumbMtime = sticker.thumbnailFile.lastModified()
     val bitmap =
-        remember(sticker.thumbnailFile) {
-            if (sticker.thumbnailFile.exists()) {
-                BitmapFactory.decodeFile(sticker.thumbnailFile.absolutePath)
-            } else {
-                null
-            }
-        }
+        produceState<Bitmap?>(initialValue = null, sticker.id, thumbMtime) {
+            value =
+                withContext(Dispatchers.IO) {
+                    if (sticker.thumbnailFile.exists()) {
+                        BitmapFactory.decodeFile(sticker.thumbnailFile.absolutePath)
+                    } else {
+                        null
+                    }
+                }
+        }.value
 
     Card(
         modifier =
