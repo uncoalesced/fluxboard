@@ -125,6 +125,37 @@ class ClipChipStripTest {
             .onNodeWithContentDescription("Paste from clipboard: secret")
             .assertDoesNotExist()
     }
+
+    @Test
+    fun `backspacing typed word back to empty expands clip chip full-width`() {
+        val tracker = ClipChipTracker()
+        tracker.onCaptured("copied text", nowMs = System.currentTimeMillis())
+        val vm = buildViewModel(tracker)
+        vm.onInputStarted(initialCapsMode = 0, fieldKind = FieldKind.NORMAL)
+        val controller = RecordingController("")
+
+        composeRule.setContent {
+            TypingKeyboardView(keyboardController = controller, typingViewModel = vm)
+        }
+        "hel".forEach {
+            controller.commitText(it.toString())
+            vm.onKeyPressed(it.toString())
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Suggestion: hello").assertIsDisplayed()
+
+        repeat(3) {
+            vm.onDelete(controller.text)
+            controller.text = controller.text.dropLast(1)
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithContentDescription("Suggestion: hello").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Suggestion: hel").assertDoesNotExist()
+        composeRule
+            .onNodeWithContentDescription("Paste from clipboard: copied text")
+            .assertIsDisplayed()
+    }
 }
 
 private class RecordingController(
