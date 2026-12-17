@@ -191,16 +191,23 @@ class VoiceSettingsViewModel
                         return@launch
                     }
                     _statusMessage.value = "Running 5s audio benchmark on ${spec.displayName}..."
+                    store.releaseActiveSessions()
                     val threads = hardware.cpuCores.coerceIn(1, 4)
+                    val previousActive = store.activeModelId
+                    store.activeModelId = spec.id
                     val outcome =
-                        runCatching {
-                            VoiceBenchmarkRunner.run5sBenchmark(
-                                assets = appContext.assets,
-                                factory = SherpaVoiceBackendFactory,
-                                spec = spec,
-                                modelDir = store.modelDir(spec.id),
-                                threads = threads,
-                            )
+                        try {
+                            runCatching {
+                                VoiceBenchmarkRunner.run5sBenchmark(
+                                    assets = appContext.assets,
+                                    factory = SherpaVoiceBackendFactory,
+                                    spec = spec,
+                                    modelDir = store.modelDir(spec.id),
+                                    threads = threads,
+                                )
+                            }
+                        } finally {
+                            store.activeModelId = previousActive
                         }
                     outcome.fold(
                         onSuccess = { result ->
