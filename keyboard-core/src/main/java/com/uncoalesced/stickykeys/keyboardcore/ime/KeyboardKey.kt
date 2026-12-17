@@ -20,9 +20,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -119,7 +121,7 @@ internal fun KeyboardKey(
     // palettes and, unlike a ripple, cannot be missed on a key the finger is covering.
     val accent = StickyKeysTheme.colors.primary
     val pressTarget = if (pressed.value) pressedFill(background, accent) else background
-    val animatedBackground by
+    val animatedBackgroundState =
         animateColorAsState(
             pressTarget,
             // Down has to be immediate or the feedback arrives after the character does.
@@ -265,8 +267,12 @@ internal fun KeyboardKey(
                             spotColor = it,
                         )
                     } ?: Modifier,
-                ).background(animatedBackground, shape)
-                .then(
+                ).drawBehind {
+                    drawOutline(
+                        shape.createOutline(size, layoutDirection, this),
+                        animatedBackgroundState.value,
+                    )
+                }.then(
                     border?.let { Modifier.border(keyStyle.borderWidth, it, shape) }
                         ?: Modifier,
                 )
