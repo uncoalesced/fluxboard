@@ -17,7 +17,7 @@ body:
     attributes:
       label: Version
       description: The exact string from the app's Settings tab, at the top.
-      placeholder: v1.0.0-testing
+      placeholder: v1.0.0-beta-02
     validations:
       required: true
 
@@ -76,6 +76,7 @@ body:
         - Themes and appearance
         - Keyboard size or position
         - Emoji or sticker picker
+        - Voice typing
         - Clipboard history
         - Text editing panel or cursor
         - Media controls
