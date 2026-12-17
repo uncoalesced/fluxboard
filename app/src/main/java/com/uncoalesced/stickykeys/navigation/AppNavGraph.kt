@@ -336,20 +336,6 @@ fun AppNavGraph(
                 )
             }
 
-            composable("touchup/{origUri}/{segUri}") { backStackEntry ->
-                val origUri = backStackEntry.arguments?.getString("origUri") ?: ""
-                val segUri = backStackEntry.arguments?.getString("segUri") ?: ""
-                com.uncoalesced.stickykeys.ui.screens.creation.TouchUpScreen(
-                    originalUriString = origUri,
-                    segmentedUriString = segUri,
-                    onTouchUpComplete = { finalUri ->
-                        val encodedUri = Uri.encode(finalUri)
-                        navController.navigate("save/$encodedUri")
-                    },
-                    onCancel = backToStickers,
-                )
-            }
-
             composable("erase/{uri}") { backStackEntry ->
                 val uri = backStackEntry.arguments?.getString("uri") ?: ""
                 com.uncoalesced.stickykeys.ui.screens.creation.EraseScreen(
