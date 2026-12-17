@@ -189,7 +189,9 @@ class BloomPersonalBigramCache(
                 if (nextMap != null) {
                     if (nextMap.remove(next) != null) pairCount.decrementAndGet()
                     lastUsedTimestamps[prev]?.remove(next)
-                    transitions.computeIfPresent(prev) { _, map -> if (map.isEmpty()) null else map }
+                    transitions.computeIfPresent(prev) { _, map ->
+                        if (map.isEmpty()) null else map
+                    }
                     lastUsedTimestamps.computeIfPresent(prev) { _, map ->
                         if (map.isEmpty()) null else map
                     }
