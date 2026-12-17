@@ -159,5 +159,24 @@ class DeviceVoiceProfileTest {
                 benchmarkModelId = VoiceModelManifest.MODEL_ID_PARAKEET,
             ),
         )
+
+        // When Tiny is preferred and absent, fallback prefers Base before Parakeet
+        assertEquals(
+            VoiceModelManifest.MODEL_ID_BASE,
+            DeviceVoiceProfile.chooseActiveModelId(
+                assessment = flagship,
+                preference = VoiceQualityPreference.TINY,
+                manualOverrideModelId = null,
+                demotedTierModelId = null,
+                benchmarkLatency5sMs = 0L,
+                thermalStatus = 0,
+                installedModelIds =
+                    setOf(
+                        VoiceModelManifest.MODEL_ID_PARAKEET,
+                        VoiceModelManifest.MODEL_ID_BASE,
+                    ),
+                benchmarkModelId = null,
+            ),
+        )
     }
 }
