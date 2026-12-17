@@ -8,6 +8,7 @@ import com.uncoalesced.stickykeys.keyboardcore.ime.KeyboardLayouts
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,7 +27,7 @@ class LayoutManager
         @ApplicationContext private val context: Context,
         private val keyboardPreferences: KeyboardPreferences,
     ) {
-        private val coroutineScope = CoroutineScope(Dispatchers.IO)
+        private val coroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private val customLayoutsDir = File(context.filesDir, "layouts")
 
         private val _availableLayouts = MutableStateFlow<List<KeyboardLayoutConfig>>(emptyList())
