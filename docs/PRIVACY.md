@@ -129,7 +129,7 @@ offline voice decoding, not theming, not sticker creation, not GIF conversion.
 | `INTERNET`, `ACCESS_NETWORK_STATE` | Local Wi-Fi device transfer and optional user-initiated `models-v1` speech model downloads | Not a prompted permission |
 | `VIBRATE` | Keyboard haptics | Not a prompted permission |
 | `RECORD_AUDIO` | On-device offline speech-to-text dictation in the keyboard | Only when you tap the mic button without permission already granted |
-| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC` | Keeping user-initiated voice model downloads alive via WorkManager | Not a prompted permission |
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED` | Keeping user-initiated voice model downloads alive across background execution and reboots via WorkManager | Not a prompted permission |
 | `READ_MEDIA_IMAGES` (Android 13+) | Reading a screenshot or photo you chose to import | When you tap Extract Screenshot or import |
 | `READ_MEDIA_VISUAL_USER_SELECTED` (Android 14+) | Lets you grant access to specific photos instead of all of them | Same prompt |
 | `READ_EXTERNAL_STORAGE` (Android 12 and below only, capped at API 32) | The older equivalent of the above | When you tap Extract Screenshot or import |
