@@ -92,6 +92,25 @@ class BloomPersonalLexicon(
     }
 
     /**
+     * Allocation-free lookup for the highest frequency among personal words matching [prefix]
+     * with count >= [minCount], or 0 when none qualify.
+     */
+    fun maxCountMatchingPrefix(
+        prefix: String,
+        minCount: Int = 1,
+    ): Int {
+        val p = prefix.lowercase().trim()
+        if (p.isEmpty()) return 0
+        var best = 0
+        for ((word, count) in wordCounts) {
+            if (count >= minCount && count > best && word.startsWith(p)) {
+                best = count
+            }
+        }
+        return best
+    }
+
+    /**
      * Prunes the lowest frequency entries if current size exceeds [maxEntries].
      */
     fun prune(maxEntries: Int = maxCapacity) {
