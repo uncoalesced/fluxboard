@@ -17,6 +17,7 @@ class BloomPersonalBigramCache(
     // previousWord -> Map<nextWord, count>
     private val transitions = ConcurrentHashMap<String, ConcurrentHashMap<String, Int>>()
     private val lastUsedTimestamps = ConcurrentHashMap<String, ConcurrentHashMap<String, Long>>()
+    private val writeLock = Any()
 
     /**
      * Pairs held, kept as a running count. Summing every inner map on each insert made loading
@@ -47,37 +48,26 @@ class BloomPersonalBigramCache(
         val n = next.lowercase().trim()
         if (p.isEmpty() || n.isEmpty()) return 0
 
-        // Only a new pair needs room. Bumping a pair already held used to prune 500 others
-        // once the cache was full.
-        if (transitions[p]?.containsKey(n) != true && pairCount.get() >= maxCapacity) {
-            prune(maxCapacity - maxOf(1, maxCapacity / 20)) // prune lowest 5%
-        }
+        return synchronized(writeLock) {
+            // Only a new pair needs room. Bumping a pair already held used to prune 500 others
+            // once the cache was full.
+            if (transitions[p]?.containsKey(n) != true && pairCount.get() >= maxCapacity) {
+                prune(maxCapacity - maxOf(1, maxCapacity / 20)) // prune lowest 5%
+            }
 
-        val tsMap = lastUsedTimestamps.computeIfAbsent(p) { ConcurrentHashMap() }
-        tsMap[n] = timestampMs
-        var nextMap = transitions.computeIfAbsent(p) { ConcurrentHashMap() }
-        var added = false
-        var result = increment
-        var inserted = false
-        while (!inserted) {
-            added = false
+            lastUsedTimestamps.computeIfAbsent(p) { ConcurrentHashMap() }[n] = timestampMs
+            val nextMap = transitions.computeIfAbsent(p) { ConcurrentHashMap() }
+            var added = false
+            var result = increment
             nextMap.compute(n) { _, count ->
                 if (count == null) added = true
                 val nextCount = minOf(255, (count ?: 0) + increment)
                 result = nextCount
                 nextCount
             }
-            if (transitions[p] === nextMap) {
-                inserted = true
-            } else {
-                // Concurrent empty-map cleanup won between computeIfAbsent and compute; retry on the active map.
-                if (added) nextMap.remove(n)
-                nextMap = transitions.computeIfAbsent(p) { ConcurrentHashMap() }
-                lastUsedTimestamps.computeIfAbsent(p) { ConcurrentHashMap() }[n] = timestampMs
-            }
+            if (added) pairCount.incrementAndGet()
+            result
         }
-        if (added) pairCount.incrementAndGet()
-        return result
     }
 
     /**
@@ -92,23 +82,25 @@ class BloomPersonalBigramCache(
         val n = next.lowercase().trim()
         if (p.isEmpty() || n.isEmpty()) return 0
 
-        val nextMap = transitions[p] ?: return 0
-        var remaining = 0
-        nextMap.compute(n) { _, count ->
-            val updated = (count ?: 1) - 1
-            if (updated <= 0) {
-                remaining = 0
-                lastUsedTimestamps[p]?.remove(n)
-                if (count != null) pairCount.decrementAndGet()
-                null
-            } else {
-                remaining = updated
-                updated
+        return synchronized(writeLock) {
+            val nextMap = transitions[p] ?: return@synchronized 0
+            var remaining = 0
+            nextMap.compute(n) { _, count ->
+                val updated = (count ?: 1) - 1
+                if (updated <= 0) {
+                    remaining = 0
+                    lastUsedTimestamps[p]?.remove(n)
+                    if (count != null) pairCount.decrementAndGet()
+                    null
+                } else {
+                    remaining = updated
+                    updated
+                }
             }
+            transitions.computeIfPresent(p) { _, map -> if (map.isEmpty()) null else map }
+            lastUsedTimestamps.computeIfPresent(p) { _, map -> if (map.isEmpty()) null else map }
+            remaining
         }
-        transitions.computeIfPresent(p) { _, map -> if (map.isEmpty()) null else map }
-        lastUsedTimestamps.computeIfPresent(p) { _, map -> if (map.isEmpty()) null else map }
-        return remaining
     }
 
     /** Returns the count of times [next] was seen following [prev]. */
@@ -178,27 +170,31 @@ class BloomPersonalBigramCache(
      * Prunes lowest-frequency transitions if total count exceeds [maxEntries].
      */
     fun prune(maxEntries: Int = maxCapacity) {
-        val currentTotal = totalTransitionsCount()
-        if (currentTotal <= maxEntries) return
-        val excess = currentTotal - maxEntries
+        synchronized(writeLock) {
+            val currentTotal = totalTransitionsCount()
+            if (currentTotal <= maxEntries) return
+            val excess = currentTotal - maxEntries
 
-        // Find the lowest transitions
-        val allEntries = mutableListOf<Triple<String, String, Int>>()
-        for ((prev, nextMap) in transitions) {
-            for ((next, count) in nextMap) {
-                allEntries.add(Triple(prev, next, count))
+            // Find the lowest transitions
+            val allEntries = mutableListOf<Triple<String, String, Int>>()
+            for ((prev, nextMap) in transitions) {
+                for ((next, count) in nextMap) {
+                    allEntries.add(Triple(prev, next, count))
+                }
             }
-        }
-        allEntries.sortBy { it.third }
-        for (i in 0 until minOf(excess, allEntries.size)) {
-            val (prev, next, _) = allEntries[i]
-            val nextMap = transitions[prev]
-            if (nextMap != null) {
-                if (nextMap.remove(next) != null) pairCount.decrementAndGet()
-                lastUsedTimestamps[prev]?.remove(next)
-                transitions.computeIfPresent(prev) { _, map -> if (map.isEmpty()) null else map }
-                lastUsedTimestamps.computeIfPresent(prev) { _, map ->
-                    if (map.isEmpty()) null else map
+            allEntries.sortBy { it.third }
+            for (i in 0 until minOf(excess, allEntries.size)) {
+                val (prev, next, _) = allEntries[i]
+                val nextMap = transitions[prev]
+                if (nextMap != null) {
+                    if (nextMap.remove(next) != null) pairCount.decrementAndGet()
+                    lastUsedTimestamps[prev]?.remove(next)
+                    transitions.computeIfPresent(prev) { _, map ->
+                        if (map.isEmpty()) null else map
+                    }
+                    lastUsedTimestamps.computeIfPresent(prev) { _, map ->
+                        if (map.isEmpty()) null else map
+                    }
                 }
             }
         }
@@ -206,9 +202,11 @@ class BloomPersonalBigramCache(
 
     /** Drops all cached bigrams. */
     fun clear() {
-        transitions.clear()
-        lastUsedTimestamps.clear()
-        pairCount.set(0)
+        synchronized(writeLock) {
+            transitions.clear()
+            lastUsedTimestamps.clear()
+            pairCount.set(0)
+        }
     }
 
     /** Returns an immutable snapshot copy of current transitions. */
