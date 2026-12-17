@@ -415,6 +415,10 @@ class TypingViewModel
             val isPrivate = hostNoLearning || effective.isSensitive
             incognitoState.set(isPrivate)
             predictionEngine.personalLearningEngine.isIncognitoOrPassword = isPrivate
+            if (effective.isSensitive) {
+                generation++
+                _suggestions.value = emptyList()
+            }
         }
 
         fun isCurrent(token: Int): Boolean = token == generation
@@ -832,16 +836,19 @@ class TypingViewModel
             val glided = consumeGlideCommit()
             generation++
             if (glided != null) {
+                val remaining = textBeforeCursor.dropLast(glided.length + 1)
+                val prior = if (textBeforeCursor.isNotEmpty()) precedingWord(remaining) else null
                 predictionEngine.revertGlideWord(glided)
-                predictionEngine.personalLearningEngine.onWordReverted(previousWord, glided)
+                predictionEngine.personalLearningEngine.onWordReverted(prior, glided)
                 // A glide clears currentWord and commits its own trailing space, so there is
                 // no partial word here to fall through to. Whether the word being undone sat
                 // at a sentence start is a property of the text in front of it, not of the
                 // glide -- so drop the word and its trailing space and ask about the rest.
-                val remaining = textBeforeCursor.dropLast(glided.length + 1)
                 if (textBeforeCursor.isNotEmpty()) {
                     currentWord = wordUnderCaret(remaining)
-                    previousWord = precedingWord(remaining)
+                    previousWord = prior
+                } else {
+                    previousWord = null
                 }
                 setTail(remaining)
                 atSentenceStart = capitalAfter(remaining)
@@ -887,10 +894,21 @@ class TypingViewModel
                 atSentenceStart = capitalAfter(remaining)
                 publishAutoCapitalize()
                 if (currentWord.isEmpty()) {
-                    // Nothing left to predict from, so the strip would otherwise be empty.
-                    // While the word was still shrinking the ordinary prefix suggestions cover
-                    // this already -- "hello" is among the completions of "hell".
-                    _suggestions.value = listOfNotNull(backspacedWord)
+                    if (clipChip.value != null) {
+                        // When a clip chip is visible and the user deletes back to empty, let the
+                        // clip chip reclaim full strip width rather than holding a stale/restored word.
+                        backspacedWord = null
+                        if (previousWord == null || pastSentenceEnd()) {
+                            _suggestions.value = emptyList()
+                        } else {
+                            updateSuggestions()
+                        }
+                    } else {
+                        // Nothing left to predict from, so the strip would otherwise be empty.
+                        // While the word was still shrinking the ordinary prefix suggestions cover
+                        // this already -- "hello" is among the completions of "hell".
+                        _suggestions.value = listOfNotNull(backspacedWord)
+                    }
                 } else {
                     updateSuggestions()
                 }
@@ -915,6 +933,10 @@ class TypingViewModel
             atSentenceStart = capitalAfter(remaining)
             publishAutoCapitalize()
             if (currentWord.isNotEmpty()) {
+                updateSuggestions()
+            } else if (previousWord == null || pastSentenceEnd()) {
+                _suggestions.value = emptyList()
+            } else {
                 updateSuggestions()
             }
             return 1
@@ -1033,7 +1055,9 @@ class TypingViewModel
             val token = generation
             viewModelScope.launch {
                 val offers = predictionEngine.getCorrectionOffers(word)
-                if (token != generation) return@launch
+                if (token != generation || _fieldKind.value.isSensitive || literalField) {
+                    return@launch
+                }
                 if (offers.isEmpty()) {
                     updateSuggestions()
                     return@launch
@@ -1182,8 +1206,23 @@ class TypingViewModel
                 currentWordTouches.clear()
             }
             generation++
-            // The correction and its trailing space are gone; the typed word is back.
-            setTail(textTail.trimEnd(' '))
+            // The correction and its trailing space/punctuation are gone; the typed word is back.
+            val updatedTail =
+                when {
+                    undoneAction == null -> textTail.trimEnd(' ')
+                    textTail.endsWith(undoneAction.corrected + undoneAction.suffix) ->
+                        textTail.dropLast(
+                            undoneAction.corrected.length + undoneAction.suffix.length,
+                        ) + original
+                    textTail.endsWith(undoneAction.original + undoneAction.suffix) ->
+                        textTail.dropLast(
+                            undoneAction.original.length + undoneAction.suffix.length,
+                        ) + original
+                    textTail.endsWith(undoneAction.suffix) ->
+                        textTail.dropLast(undoneAction.suffix.length)
+                    else -> textTail.trimEnd(' ')
+                }
+            setTail(updatedTail)
             atSentenceStart = capitalAfter(textTail)
             publishAutoCapitalize()
             if (!incognitoState.active.value) {
@@ -1407,8 +1446,10 @@ class TypingViewModel
                     } else {
                         predictionEngine.getSuggestions(prefix, previousWord)
                     }
-                if (token == generation) {
+                if (token == generation && !_fieldKind.value.isSensitive && !literalField) {
                     _suggestions.value = results
+                } else if (_fieldKind.value.isSensitive || literalField) {
+                    _suggestions.value = emptyList()
                 }
             }
         }
