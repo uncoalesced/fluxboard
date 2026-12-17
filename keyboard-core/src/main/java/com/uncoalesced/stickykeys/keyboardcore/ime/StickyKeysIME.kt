@@ -328,6 +328,10 @@ class StickyKeysIME :
         pendingCarets.clear()
         selStart = (info?.initialSelStart ?: 0).coerceAtLeast(0)
         selEnd = (info?.initialSelEnd ?: 0).coerceAtLeast(selStart)
+        if (voiceUiState.value is VoiceSessionState.PermissionRequired) {
+            voiceControllerInstance?.resetStateToIdle()
+            voiceUiState.value = VoiceSessionState.Idle
+        }
         refreshEnglishVariant()
         typingViewModel().onInputStarted(
             initialCapsMode = info?.initialCapsMode ?: 0,
@@ -439,6 +443,10 @@ class StickyKeysIME :
 
     override fun onWindowShown() {
         super.onWindowShown()
+        if (voiceUiState.value is VoiceSessionState.PermissionRequired) {
+            voiceControllerInstance?.resetStateToIdle()
+            voiceUiState.value = VoiceSessionState.Idle
+        }
         usageLog.onSessionStart()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
@@ -519,9 +527,15 @@ class StickyKeysIME :
         ) {
             return
         }
-        if (voiceUiState.value is VoiceSessionState.Listening) {
-            onVoiceStopClick()
-            return
+        when (voiceUiState.value) {
+            is VoiceSessionState.Listening -> {
+                onVoiceStopClick()
+                return
+            }
+            is VoiceSessionState.Processing,
+            is VoiceSessionState.DownloadingRequired,
+            -> return
+            else -> Unit
         }
         voiceInitJob?.cancel()
         voiceInitJob =
@@ -586,10 +600,17 @@ class StickyKeysIME :
                                         )
                                     } else if (err != null) {
                                         controller.reportError(err)
-                                    } else if (
-                                        voiceModelStore.isModelInstalled(voiceManifest, targetId)
-                                    ) {
-                                        controller.resetStateToIdle()
+                                    } else {
+                                        val nowInstalled =
+                                            withContext(Dispatchers.IO) {
+                                                voiceModelStore.isModelInstalled(
+                                                    voiceManifest,
+                                                    targetId,
+                                                )
+                                            }
+                                        if (nowInstalled) {
+                                            controller.resetStateToIdle()
+                                        }
                                     }
                                 }
                             }
