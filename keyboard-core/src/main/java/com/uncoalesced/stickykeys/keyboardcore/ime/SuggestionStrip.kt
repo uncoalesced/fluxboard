@@ -4,7 +4,6 @@ package com.uncoalesced.stickykeys.keyboardcore.ime
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -21,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
@@ -72,7 +72,7 @@ internal fun StripChip(
         )
     val resting = StickyKeysTheme.colors.surfaceVariant
     val accent = StickyKeysTheme.colors.primary
-    val background by
+    val backgroundState =
         animateColorAsState(
             if (pressed) pressedFill(resting, accent) else resting,
             animationSpec = tween(if (pressed) 0 else motionMs(PRESS_COLOR_ANIM_MS)),
@@ -84,7 +84,7 @@ internal fun StripChip(
                 scaleX = scale
                 scaleY = scale
             }.clip(StickyKeysTheme.shapes.pill)
-            .background(background)
+            .drawBehind { drawRect(backgroundState.value) }
             // indication = null for the same reason keys carry none: the strip is under
             // the thumb that pressed it, and a ripple animating outward from beneath a
             // fingertip is the feedback most easily hidden by the finger causing it. The
