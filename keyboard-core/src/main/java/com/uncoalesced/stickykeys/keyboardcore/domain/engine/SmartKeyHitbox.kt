@@ -7,7 +7,6 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
 import kotlin.math.hypot
-import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
@@ -20,14 +19,6 @@ internal object SmartKeyHitbox {
     /** Running centroid and variance exponential moving average decay factor. */
     const val ALPHA: Float = 0.95f
 
-    const val MAX_SPATIAL_DISTANCE_CAP: Float = 1.20f
-    const val SWEET_SPOT_RADIUS: Float = 0.25f
-    const val SWEET_SPOT_MULTIPLIER: Float = 0.96f // 4.0 * 0.24
-
-    const val BASE_PROXIMITY_INTERIOR: Float = 0.0694f
-    const val BASE_PROXIMITY_INITIAL: Float = 0.0779f
-    const val DISTANCE_WEIGHT_LENGTH: Float = 0.1524f
-
     const val DEFAULT_VAR: Float = 0.25f
     const val MIN_VAR: Float = 0.09f
     const val MAX_VAR: Float = 0.64f
@@ -36,6 +27,9 @@ internal object SmartKeyHitbox {
     private const val MAX_SCALE: Float = 1.35f
     private const val MAX_RETARGET_DISTANCE: Float = 1.35f
 
+    /** Neutral finite distance when a character is absent from the grid (e.g. accented). */
+    private const val NEUTRAL_NON_GRID_DISTANCE = 2.0f
+
     private const val MAGIC = 0x42544150 // "BTAP"
     private const val VERSION = 1
     private const val NUM_FLOATS = 52
@@ -43,28 +37,13 @@ internal object SmartKeyHitbox {
     private const val TOTAL_FILE_SIZE = 4 + 4 + PAYLOAD_BYTES + 32
     private const val MAX_DRIFT_KEY_WIDTH = 0.35f
 
-    private val ROWS =
-        listOf(
-            "qwertyuiop",
-            "asdfghjkl",
-            "zxcvbnm",
-        )
-
-    private val ROW_OFFSET = listOf(0f, 0.25f, 0.75f)
-
     data class KeyPos(
         val x: Float,
         val y: Float,
     )
 
     private val nominalPositions: Map<Char, KeyPos> =
-        buildMap {
-            ROWS.forEachIndexed { rowIndex, row ->
-                row.forEachIndexed { colIndex, char ->
-                    put(char, KeyPos(colIndex + ROW_OFFSET[rowIndex], rowIndex.toFloat()))
-                }
-            }
-        }
+        KeyProximity.positions.mapValues { (_, p) -> KeyPos(p.first, p.second) }
 
     /** Running touch offset centroids per key: char -> (meanOffsetX, meanOffsetY). */
     private val runningCentroids = mutableMapOf<Char, Pair<Float, Float>>()
@@ -219,10 +198,11 @@ internal object SmartKeyHitbox {
         }
     }
 
-    /** Returns a 52-float snapshot (deltaX, deltaY for 'a'..'z') of learned tap centroids. */
+    /** Returns a 52-float snapshot (deltaX, deltaY for English 'a'..'z') of learned tap centroids. */
     @Synchronized
     fun snapshot(): FloatArray {
         val out = FloatArray(NUM_FLOATS)
+        // English-only 26-letter slot mapping; keeps BTAP v1 binary layout unchanged.
         for (i in 0 until 26) {
             val ch = ('a'.code + i).toChar()
             val pair = runningCentroids[ch] ?: continue
@@ -291,22 +271,22 @@ internal object SmartKeyHitbox {
 
     /** Saves the learned tap centroids to [file] with magic header, version, and SHA-256 digest. */
     fun save(file: File) {
-        val floats = snapshot()
-        val buffer = ByteBuffer.allocate(TOTAL_FILE_SIZE).order(ByteOrder.LITTLE_ENDIAN)
-        buffer.putInt(MAGIC)
-        buffer.putInt(VERSION)
-
-        val payloadBytes = ByteArray(PAYLOAD_BYTES)
-        val payloadBuf = ByteBuffer.wrap(payloadBytes).order(ByteOrder.LITTLE_ENDIAN)
-        for (f in floats) {
-            payloadBuf.putFloat(f)
-        }
-        buffer.put(payloadBytes)
-
-        val digest = MessageDigest.getInstance("SHA-256").digest(payloadBytes)
-        buffer.put(digest)
-
         synchronized(ioLock) {
+            val floats = snapshot()
+            val buffer = ByteBuffer.allocate(TOTAL_FILE_SIZE).order(ByteOrder.LITTLE_ENDIAN)
+            buffer.putInt(MAGIC)
+            buffer.putInt(VERSION)
+
+            val payloadBytes = ByteArray(PAYLOAD_BYTES)
+            val payloadBuf = ByteBuffer.wrap(payloadBytes).order(ByteOrder.LITTLE_ENDIAN)
+            for (f in floats) {
+                payloadBuf.putFloat(f)
+            }
+            buffer.put(payloadBytes)
+
+            val digest = MessageDigest.getInstance("SHA-256").digest(payloadBytes)
+            buffer.put(digest)
+
             writeFileAtomically(file, buffer.array())
         }
     }
@@ -363,8 +343,8 @@ internal object SmartKeyHitbox {
         val typedLower = touch.char.lowercaseChar()
         val candLower = candidateChar.lowercaseChar()
 
-        val typedPos = nominalPositions[typedLower] ?: return Float.MAX_VALUE
-        val candPos = nominalPositions[candLower] ?: return Float.MAX_VALUE
+        val typedPos = nominalPositions[typedLower] ?: return NEUTRAL_NON_GRID_DISTANCE
+        val candPos = nominalPositions[candLower] ?: return NEUTRAL_NON_GRID_DISTANCE
 
         val (meanX, meanY) = getCentroid(typedLower)
         val touchX = typedPos.x + (touch.normalizedX - meanX)
@@ -387,8 +367,8 @@ internal object SmartKeyHitbox {
         val typedLower = touch.char.lowercaseChar()
         val candLower = candidateChar.lowercaseChar()
 
-        val typedPos = nominalPositions[typedLower] ?: return Float.MAX_VALUE
-        val candPos = nominalPositions[candLower] ?: return Float.MAX_VALUE
+        val typedPos = nominalPositions[typedLower] ?: return NEUTRAL_NON_GRID_DISTANCE
+        val candPos = nominalPositions[candLower] ?: return NEUTRAL_NON_GRID_DISTANCE
 
         val (meanX, meanY) = getCentroid(typedLower)
         val touchX = typedPos.x + (touch.normalizedX - meanX)
@@ -463,25 +443,6 @@ internal object SmartKeyHitbox {
         val outX = (physX - resolvedPos.x + resolvedMeanX).coerceIn(-0.5f, 0.5f)
         val outY = (physY - resolvedPos.y + resolvedMeanY).coerceIn(-0.5f, 0.5f)
         return outX to outY
-    }
-
-    /**
-     * Calibrated SmartKeys Spatial Cost with inner sweet-spot damping.
-     */
-    fun spatialCostFloat(
-        touch: TouchPoint,
-        candidateChar: Char,
-        isInitialChar: Boolean = false,
-    ): Float {
-        val d = mahalanobisDistance(touch, candidateChar)
-        val fd =
-            if (d <= SWEET_SPOT_RADIUS) {
-                SWEET_SPOT_MULTIPLIER * d
-            } else {
-                min(d, MAX_SPATIAL_DISTANCE_CAP)
-            }
-        val base = if (isInitialChar) BASE_PROXIMITY_INITIAL else BASE_PROXIMITY_INTERIOR
-        return base + fd * DISTANCE_WEIGHT_LENGTH
     }
 
     /**

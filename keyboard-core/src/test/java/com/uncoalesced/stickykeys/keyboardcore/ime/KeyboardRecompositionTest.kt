@@ -264,6 +264,10 @@ class KeyboardRecompositionTest {
 private class NoOpController : KeyboardController {
     override fun commitText(text: String) = Unit
 
+    override fun setComposingText(text: String) = Unit
+
+    override fun finishComposingText() = Unit
+
     override fun textBeforeCursor(maxChars: Int): String = ""
 
     override fun replaceTextBeforeCursor(
@@ -276,8 +280,6 @@ private class NoOpController : KeyboardController {
     override fun deleteBefore(charCount: Int) = Unit
 
     override fun sendEnter() = Unit
-
-    override fun handleEditorAction() = Unit
 
     override fun switchMode(mode: AppMode) = Unit
 

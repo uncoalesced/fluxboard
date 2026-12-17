@@ -34,6 +34,10 @@ fun openAppAt(
     val intent =
         context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
     intent.putExtra(EXTRA_INITIAL_ROUTE, route)
-    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    intent.addFlags(
+        Intent.FLAG_ACTIVITY_NEW_TASK or
+            Intent.FLAG_ACTIVITY_SINGLE_TOP or
+            Intent.FLAG_ACTIVITY_CLEAR_TOP,
+    )
     context.startActivity(intent)
 }

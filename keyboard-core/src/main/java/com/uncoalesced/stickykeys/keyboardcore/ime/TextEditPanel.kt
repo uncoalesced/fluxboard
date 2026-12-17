@@ -23,6 +23,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -157,11 +159,13 @@ private fun EditChip(
         label = "edit-chip-scale",
     )
     val restingFill = if (active) palette.primary else palette.surfaceVariant
-    val fill by animateColorAsState(
-        targetValue = if (pressed) pressedFill(restingFill, palette.primary) else restingFill,
-        animationSpec = tween(motionMs(PRESS_COLOR_ANIM_MS)),
-        label = "edit-chip-fill",
-    )
+    val fillState =
+        animateColorAsState(
+            targetValue = if (pressed) pressedFill(restingFill, palette.primary) else restingFill,
+            animationSpec = tween(motionMs(PRESS_COLOR_ANIM_MS)),
+            label = "edit-chip-fill",
+        )
+    val chipShape = StickyKeysTheme.shapes.small
     Box(
         modifier =
             modifier
@@ -170,8 +174,12 @@ private fun EditChip(
                     scaleY = scale
                 }.padding(2.dp)
                 .fillMaxHeight()
-                .background(fill, StickyKeysTheme.shapes.small)
-                .clickable(
+                .drawBehind {
+                    drawOutline(
+                        chipShape.createOutline(size, layoutDirection, this),
+                        fillState.value,
+                    )
+                }.clickable(
                     interactionSource = interactions,
                     indication = null,
                     onClick = onClick,

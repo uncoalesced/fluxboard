@@ -1,10 +1,10 @@
 <!-- Engineered by uncoalesced -->
 <p align="center">
-  <img src="assets/banner.png" alt="fluxboard v1.0.0-testing: a privacy-first keyboard with built-in stickers and GIFs" width="100%">
+  <img src="assets/banner.png" alt="fluxboard v1.0.0-beta-02: a privacy-first keyboard with built-in stickers and GIFs" width="100%">
 </p>
 
 <p align="center">
-  <a href="https://github.com/uncoalesced/fluxboard/releases/latest"><img alt="Version v1.0.0-testing" src="https://img.shields.io/badge/version-v1.0.0--testing-AD2F4A?labelColor=333333&style=flat-square"></a>
+  <a href="https://github.com/uncoalesced/fluxboard/releases/tag/v1.0.0-beta-02"><img alt="Version v1.0.0-beta-02" src="https://img.shields.io/badge/version-v1.0.0--beta--02-AD2F4A?labelColor=333333&style=flat-square"></a>
   <a href="https://github.com/uncoalesced/fluxboard/actions/workflows/ci.yml"><img alt="CI status" src="https://img.shields.io/github/actions/workflow/status/uncoalesced/fluxboard/ci.yml?branch=main&label=CI&labelColor=333333&style=flat-square"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/github/license/uncoalesced/fluxboard?color=4B4B4B&labelColor=333333&style=flat-square"></a>
   <a href="https://github.com/uncoalesced/fluxboard/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/uncoalesced/fluxboard?color=4B4B4B&labelColor=333333&style=flat-square"></a>
@@ -41,11 +41,11 @@ Store screenshots. Add PNGs to fastlane/metadata/android/en-US/images/phoneScree
 
 ## Install
 
-v1.0.0-testing needs Android 8.0 (API 26) or newer.
+v1.0.0-beta-02 needs Android 8.0 (API 26) or newer.
 
 | Source | Status | How to get it |
 |---|---|---|
-| GitHub Releases | Available | Download `FluxBoard-v1.0.0-testing-release.apk` from the [latest release](https://github.com/uncoalesced/fluxboard/releases/latest) |
+| GitHub Releases | Available | Download `FluxBoard-v1.0.0-beta-02-release.apk` from [v1.0.0-beta-02](https://github.com/uncoalesced/fluxboard/releases/tag/v1.0.0-beta-02) |
 | Obtainium | Available | Add `https://github.com/uncoalesced/fluxboard` as an app source |
 | Komi Store | Available | Search for FluxBoard, or add `uncoalesced/fluxboard` |
 | F-Droid | Planned | Store metadata already lives in [`fastlane/`](fastlane/metadata/android/en-US) |
@@ -63,10 +63,12 @@ After installing:
 ### Typing
 
 - Glide typing that copes with doubled letters, rounded corners and fast swipes. When two words share a path (to and too), the other reading is one tap away in the suggestion strip.
-- Autocorrect and next-word prediction run entirely on the device. Corrections are weighted by where the keys actually sit, so "vall" becomes "call", and "dont" becomes "don't".
+- Autocorrect and next-word prediction run entirely on the device across US, UK, Australian, Canadian, and Indian English variants auto-detected from your phone locale. Corrections are weighted by where keys actually sit, so "vall" becomes "call" and "dont" becomes "don't".
+- On-device offline voice typing powered by `sherpa-onnx` and bundled Silero VAD v5. Speech models (Moonshine Tiny EN, Moonshine Base EN, or Parakeet TDT 0.6B v2 INT8) stay in private storage and can be downloaded over Wi-Fi or sideloaded locally from Settings.
 - Space-bar cursor scrubbing, a text-editing panel, and hold-backspace-then-swipe to delete whole words.
-- Long-press any key for its symbols. The digits carry superscripts and fractions, and `4` offers currencies.
-- Emoji picker with search, recents and an emoticons tab, clipboard history that only you can clear, and media controls for whatever is playing.
+- A dedicated number pad (`1234`) with a field-aware scrollable operator column alongside symbol pages.
+- Long-press any key for its symbols. The digits carry superscripts and fractions, and `$` offers currencies sorted by locale.
+- Emoji picker with search, recents and an emoticons tab, a one-tap clipboard paste chip in the suggestion strip beside persistent clipboard history that only you can clear, and media controls for whatever is playing.
 
 ### Making it yours
 
@@ -92,23 +94,27 @@ Plenty of apps promise privacy. Two of FluxBoard's biggest claims are enforced b
 
 The full picture, including every permission and why it exists, is in [PRIVACY.md](docs/PRIVACY.md). See also [SECURITY.md](docs/SECURITY.md) and [TERMS.md](docs/TERMS.md).
 
-## Known limitations in v1.0.0-testing
+## Known limitations in v1.0.0-beta-02
 
 - No automatic background removal. ML Kit was taken out because it pulls in Play Services and a telemetry transport. Automatic removal will return only with an open, on-device model that ships in this repo.
 - Sticker links only work on your own network. The relay that would carry them further is written but not deployed.
-- Voice input is a placeholder and says so when you tap it.
-- English only, on one QWERTY-family layout (fully remappable).
+- Offline voice typing currently targets English (`en-*` variants) and needs a one-time speech model download or local file import (44 MB to 661 MB depending on model tier) before first use.
+- English only, on one QWERTY-family layout (fully remappable, with automatic US/UK/AU/CA/IN spelling variants).
 - Sticker delivery to WhatsApp and Discord is not confirmed on a real device.
 
 Found something rough? [Open an issue](https://github.com/uncoalesced/fluxboard/issues/new/choose).
 
 ## Build from source
 
-You need JDK 17+ and the Android SDK for API 36.
+You need JDK 17+ and the Android SDK for API 36. The `sherpa-onnx` static runtime AAR is fetched from upstream and verified against its pinned SHA-256 rather than checked into git:
 
 ```bash
 git clone https://github.com/uncoalesced/fluxboard.git
 cd fluxboard
+mkdir -p sherpa-onnx/libs
+curl -fsSL -o sherpa-onnx/libs/sherpa-onnx-static-link-onnxruntime-2.0.4.aar \
+  https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-static-link-onnxruntime-2.0.4.aar
+echo "0a8a733aeec4da28f0a22375606ee1c7d8b9c7125babd707a9a0d4e3a3975087  sherpa-onnx/libs/sherpa-onnx-static-link-onnxruntime-2.0.4.aar" | sha256sum -c -
 ./gradlew assembleDebug
 ```
 
@@ -121,12 +127,12 @@ Release signing reads a `keystore.properties` at the repo root that points at a 
 | | |
 |---|---|
 | Application ID | `com.uncoalesced.stickykeys` |
-| Version | v1.0.0-testing |
+| Version | v1.0.0-beta-02 |
 | Min / target SDK | 26 (Android 8.0) / 36 |
 | License | [MIT](LICENSE) |
 | Source tag | Each release is tagged with its version name |
 | Store metadata | [`fastlane/metadata/android/en-US`](fastlane/metadata/android/en-US) |
-| Language | Kotlin. Python is used only for the offline dictionary, emoji and icon tooling. |
+| Language | Kotlin. Python is used only for the offline dictionary, emoji, STT manifest, and icon tooling. |
 
 ## Under the hood
 
@@ -135,11 +141,12 @@ Release signing reads a `keystore.properties` at the repo root that points at a 
 | UI | Jetpack Compose, including inside the keyboard itself |
 | Architecture | MVVM with unidirectional data flow |
 | DI | Hilt (the IME's own ViewModels are built by hand) |
-| Persistence | Room for anything queryable, files on disk for sticker bytes |
+| Persistence | Room for anything queryable, files on disk for sticker bytes and voice models |
+| Speech | `sherpa-onnx` v2.0.4 + bundled Silero VAD v5 (Moonshine Tiny/Base EN and Parakeet TDT 0.6B v2 INT8 downloaded or sideloaded on demand) |
 | Concurrency | Coroutines and Flow |
-| Size | About 8 MB installed, with a 100 MB ceiling enforced in CI |
+| Size | About 52 MB installed (including native ONNX Runtime/sherpa-onnx shared libraries), with a 100 MB ceiling enforced in CI |
 
-The Gradle modules are `app` (settings and sticker management), `keyboard-core` (the IME, prediction, theming, clipboard), `sticker-core` (data layer and image pipeline), `transfer` (device-to-device migration) and `baselineprofile`. More in [ARCHITECTURE.md](docs/ARCHITECTURE.md).
+The Gradle modules are `app` (settings and sticker management), `keyboard-core` (the IME, prediction, theming, clipboard, voice session), `sticker-core` (data layer and image pipeline), `transfer` (device-to-device migration), `sherpa-onnx` (static AAR wrapper), and `baselineprofile`. More in [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Contributing
 
@@ -169,5 +176,5 @@ Using the app is also covered by [TERMS.md](docs/TERMS.md), which mostly repeats
     <img src="assets/logos/fluxboard-mark-light.svg" alt="FluxBoard mark" width="64">
   </picture>
   <br>
-  <sub>FluxBoard v1.0.0-testing</sub>
+  <sub>FluxBoard v1.0.0-beta-02</sub>
 </p>

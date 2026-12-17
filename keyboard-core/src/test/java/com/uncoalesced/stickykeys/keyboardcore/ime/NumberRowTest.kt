@@ -212,6 +212,27 @@ class NumberRowTest {
     }
 
     @Test
+    fun `near the right edge the finger selects the cell drawn under it`() {
+        // The full stop at ~264dp on a 360dp screen: six 40dp cells cannot start at the key,
+        // so the strip is pulled left to 120dp. Selection has to measure from there too.
+        val options = listOf(",", "?", "!", ";", ":", "'")
+        val state = KeyAlternatesState()
+        state.maxRightPx = 360f
+        state.show(
+            options,
+            androidx.compose.ui.geometry
+                .Rect(264f, 0f, 296f, 100f),
+            40f,
+        )
+
+        assertEquals(120f, state.stripLeftPx, 0.01f)
+        state.moveTo(300f)
+        assertEquals(":", options[state.selectedIndex])
+        state.moveTo(355f)
+        assertEquals(options.lastIndex, state.selectedIndex)
+    }
+
+    @Test
     fun `selection is clamped to the strip rather than running past its ends`() {
         val options = listOf("a", "b", "c")
         val state = KeyAlternatesState()

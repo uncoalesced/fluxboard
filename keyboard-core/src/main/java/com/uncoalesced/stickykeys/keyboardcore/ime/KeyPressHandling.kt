@@ -37,7 +37,8 @@ internal fun handleKeyPress(
         }
         // Opens on the page the user last used, not always the first one (issue #30).
         "SYMBOLS" -> setMode(viewModel.symbolsPageMemory.page)
-        "ABC" -> setMode(KeyboardMode.LETTERS_LOWER)
+        "ABC" -> setMode(sentenceStartMode(viewModel, KeyboardMode.LETTERS_LOWER))
+        "NUMPAD" -> setMode(KeyboardMode.NUMPAD)
         // One tap from either key straight into the unified picker: no menu, no intermediate
         // panel. They differ only in which tab the picker opens on.
         "EMOJI" -> controller.switchMode(AppMode.EMOJI_PICKER)
@@ -118,13 +119,7 @@ internal fun handleKeyPress(
                         )
                     }
                 }
-                setMode(
-                    if (viewModel.shouldAutoCapitalize.value) {
-                        KeyboardMode.LETTERS_UPPER
-                    } else {
-                        KeyboardMode.LETTERS_LOWER
-                    },
-                )
+                setMode(sentenceStartMode(viewModel, currentMode))
                 return
             }
             viewModel.onWordAbandoned()
@@ -138,13 +133,7 @@ internal fun handleKeyPress(
             // Read the flag rather than leaving this to the auto-capitalize effect: that
             // effect only re-runs when its key *changes*, so if the flag was already true
             // nothing would fire and the board would sit in lower case at a sentence start.
-            setMode(
-                if (viewModel.shouldAutoCapitalize.value) {
-                    KeyboardMode.LETTERS_UPPER
-                } else {
-                    KeyboardMode.LETTERS_LOWER
-                },
-            )
+            setMode(sentenceStartMode(viewModel, currentMode))
         }
         "SPACE" -> {
             // Read from the editor, not from the running buffer, and read before the space is
@@ -160,20 +149,16 @@ internal fun handleKeyPress(
             // cannot produce ".. " after a sentence that already ended, or a stray period at
             // the start of a field. Handled before the ordinary commit because it *replaces*
             // the space already there rather than adding to it.
-            if (viewModel.consumeDoubleSpace()) {
-                val replacement =
-                    doubleSpaceReplacement(controller.textBeforeCursor(WORD_CONTEXT_CHARS))
+            // Not on the number pad: two spaces between groups of digits are a separator the
+            // user typed, not the end of a sentence.
+            if (currentMode != KeyboardMode.NUMPAD && viewModel.consumeDoubleSpace()) {
+                // Nothing has changed since textBefore was read, so no second editor read.
+                val replacement = doubleSpaceReplacement(textBefore)
                 if (replacement != null) {
                     viewModel.consumeWordTouches()
                     controller.replaceTextBeforeCursor(1, replacement)
                     viewModel.onSentenceStarted()
-                    setMode(
-                        if (viewModel.shouldAutoCapitalize.value) {
-                            KeyboardMode.LETTERS_UPPER
-                        } else {
-                            KeyboardMode.LETTERS_LOWER
-                        },
-                    )
+                    setMode(sentenceStartMode(viewModel, currentMode))
                     return
                 }
             }
@@ -192,16 +177,14 @@ internal fun handleKeyPress(
             if (currentMode == KeyboardMode.SYMBOLS ||
                 currentMode == KeyboardMode.SYMBOLS_SHIFTED
             ) {
-                setMode(
-                    if (viewModel.shouldAutoCapitalize.value) {
-                        KeyboardMode.LETTERS_UPPER
-                    } else {
-                        KeyboardMode.LETTERS_LOWER
-                    },
-                )
+                setMode(sentenceStartMode(viewModel, KeyboardMode.LETTERS_LOWER))
             }
 
             if (typedWord.isNotBlank()) {
+                // The lookup suspends. If the field changed meanwhile (hidden, refocused, or an
+                // incognito tab closed), the result belongs to a session that is gone: learning
+                // it would bypass that session's incognito flag.
+                val session = viewModel.inputSession.value
                 coroutineScope.launch {
                     val corrected =
                         viewModel.getAutoCorrectionFor(
@@ -209,6 +192,7 @@ internal fun handleKeyPress(
                             clauseStart,
                             touchesSnapshot = touches,
                         )
+                    if (viewModel.inputSession.value != session) return@launch
                     // Only rewrite if nothing else touched the text meanwhile -- otherwise
                     // the replace would eat characters the user typed during the lookup.
                     if (corrected != null && viewModel.isCurrent(token)) {
@@ -253,6 +237,7 @@ internal fun handleKeyPress(
                     // Autocorrect used to fire on the space bar and nowhere else, so anyone
                     // who ends sentences with punctuation -- which is everyone -- saw it work
                     // on some words and not others with no discernible pattern.
+                    val session = viewModel.inputSession.value
                     coroutineScope.launch {
                         val corrected =
                             viewModel.getAutoCorrectionFor(
@@ -260,6 +245,7 @@ internal fun handleKeyPress(
                                 clauseStart,
                                 touchesSnapshot = touches,
                             )
+                        if (viewModel.inputSession.value != session) return@launch
                         if (corrected != null && viewModel.isCurrent(token)) {
                             // Replace "<typed><punctuation>" in one round-trip, so the
                             // punctuation the user just saw appear never flickers.
@@ -296,9 +282,10 @@ internal fun handleKeyPress(
                             viewModel.onWordAccepted(typedWord, touchesSnapshot = touches)
                         }
                     }
-                } else {
-                    viewModel.onWordAccepted(typedWord, touchesSnapshot = touches)
                 }
+                // Anything else (' - @ a digit) usually sits inside a word: "don't", "e-mail",
+                // "jdoe@". Learning here stored the fragment; the word is learned whole when a
+                // space or terminator ends it.
             }
 
             // One-shot shift is consumed by any key -- unless the key that consumed it also
@@ -352,3 +339,21 @@ internal const val MAX_WORD_DELETE_LOOKBEHIND = 64
 /** How many characters the word under the caret occupies, read from the editor. */
 internal fun currentWordSpan(controller: KeyboardController): Int =
     currentWordText(controller).length
+
+/**
+ * The board after something that starts a new sentence: Enter, or a double-space full stop.
+ *
+ * Letters, in the case auto-capitalize asks for, except on the number pad: Enter in an amount
+ * or code field submits or moves on, and dropping the user onto QWERTY for the next value
+ * would make them find the `1234` key again for every one.
+ */
+private fun sentenceStartMode(
+    viewModel: TypingViewModel,
+    currentMode: KeyboardMode,
+): KeyboardMode =
+    when {
+        currentMode == KeyboardMode.NUMPAD -> KeyboardMode.NUMPAD
+        viewModel.capsCharacters.value -> KeyboardMode.LETTERS_CAPS_LOCK
+        viewModel.shouldAutoCapitalize.value -> KeyboardMode.LETTERS_UPPER
+        else -> KeyboardMode.LETTERS_LOWER
+    }

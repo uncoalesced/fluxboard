@@ -47,10 +47,16 @@ class PickerKeyTest {
     }
 
     @Test
-    fun `the shipped board reaches the picker from both letter and symbol pages`() {
+    fun `the letters reach the picker and both symbol pages reach the number pad`() {
         val letters = KeyboardLayouts.letterRows(upper = false, showNumberRow = false)
         assertTrue(letters.flatten().any { it.output == "EMOJI" })
-        assertTrue(KeyboardLayouts.symbolsPrimaryRows.flatten().any { it.output == "EMOJI" })
-        assertTrue(KeyboardLayouts.symbolsShiftedRows.flatten().any { it.output == "EMOJI" })
+        // The symbol pages gave the emoji key's slot to the number pad: the picker is one tap
+        // away on the letters, and the pad had no way in at all from a text field.
+        val symbolPages =
+            listOf(KeyboardLayouts.symbolsPrimaryRows, KeyboardLayouts.symbolsShiftedRows)
+        for (page in symbolPages) {
+            assertTrue(page.flatten().any { it.output == "NUMPAD" })
+            assertTrue(page.flatten().none { it.output == "EMOJI" })
+        }
     }
 }

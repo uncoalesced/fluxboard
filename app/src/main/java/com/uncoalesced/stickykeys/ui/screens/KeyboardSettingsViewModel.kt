@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.uncoalesced.stickykeys.keyboardcore.clipboard.ClipChipTracker
 import com.uncoalesced.stickykeys.keyboardcore.data.local.KeyboardPreferences
 import com.uncoalesced.stickykeys.keyboardcore.data.local.dao.ClipboardDao
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.PersonalLearningEngine
@@ -38,6 +39,7 @@ class KeyboardSettingsViewModel
         private val typingStats:
             com.uncoalesced.stickykeys.keyboardcore.diagnostics.TypingStatsStore,
         private val personalLearningEngine: PersonalLearningEngine? = null,
+        private val clipChipTracker: ClipChipTracker? = null,
     ) : ViewModel() {
         /** Opening either editor is what arms the default-keyboard prompt. */
         fun onCustomizerOpened() {
@@ -65,6 +67,10 @@ class KeyboardSettingsViewModel
         val glideTyping = preferences.glideTypingEnabled
         val bloomTypeLearning = preferences.bloomTypeBiomechanicalLearning
         val personalizedLearning = preferences.personalizedLearningEnabled
+        val englishVariantOverride = preferences.englishVariantOverride
+        val voiceOnboardingDone = preferences.voiceOnboardingDone
+
+        fun setVoiceOnboardingDone(done: Boolean) = preferences.setVoiceOnboardingDone(done)
 
         fun setBloomTypeLearning(enabled: Boolean) =
             preferences.setBloomTypeBiomechanicalLearning(enabled)
@@ -82,6 +88,9 @@ class KeyboardSettingsViewModel
 
         /** Shows or hides the corner symbols. Long-press still types them either way. */
         fun setShowKeyHints(show: Boolean) = preferences.setShowKeyHints(show)
+
+        /** Sets the manual English variant override (`"auto"` or a variant tag). */
+        fun setEnglishVariantOverride(tag: String) = preferences.setEnglishVariantOverride(tag)
 
         /** Turns swipe-to-type on or off. */
         fun setGlideTyping(enabled: Boolean) = preferences.setGlideTyping(enabled)
@@ -106,6 +115,7 @@ class KeyboardSettingsViewModel
         fun setActiveLayout(id: String) = preferences.setActiveLayoutId(id)
 
         fun clearClipboardHistory() {
+            clipChipTracker?.forget(null)
             viewModelScope.launch(Dispatchers.IO) {
                 clipboardDao.deleteAll()
             }

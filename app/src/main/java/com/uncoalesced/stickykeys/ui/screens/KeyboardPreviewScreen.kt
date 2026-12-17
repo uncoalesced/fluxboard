@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,6 +28,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.uncoalesced.stickykeys.keyboardcore.ime.AppMode
 import com.uncoalesced.stickykeys.keyboardcore.ime.CursorMove
 import com.uncoalesced.stickykeys.keyboardcore.ime.KeyboardController
+import com.uncoalesced.stickykeys.keyboardcore.ime.ProvideKeyboardPreviewMetrics
 import com.uncoalesced.stickykeys.keyboardcore.ime.TypingKeyboardView
 import com.uncoalesced.stickykeys.keyboardcore.ime.TypingViewModel
 
@@ -52,6 +54,10 @@ private class PreviewKeyboardController(
         state.value =
             TextFieldValue(updated, TextRange(start + text.length))
     }
+
+    override fun setComposingText(text: String) = commitText(text)
+
+    override fun finishComposingText() = Unit
 
     override fun replaceTextBeforeCursor(
         charCount: Int,
@@ -97,8 +103,6 @@ private class PreviewKeyboardController(
     }
 
     override fun sendEnter() = commitText("\n")
-
-    override fun handleEditorAction() = Unit
 
     override fun switchMode(mode: AppMode) = Unit
 
@@ -187,10 +191,16 @@ fun KeyboardPreviewScreen(
                 )
             }
 
-            TypingKeyboardView(
-                keyboardController = controller,
-                typingViewModel = typingViewModel,
-            )
+            LaunchedEffect(Unit) {
+                typingViewModel.onInputStarted(0)
+            }
+
+            ProvideKeyboardPreviewMetrics(typingViewModel = typingViewModel) {
+                TypingKeyboardView(
+                    keyboardController = controller,
+                    typingViewModel = typingViewModel,
+                )
+            }
         }
     }
 }

@@ -119,4 +119,31 @@ class AndroidAnimatedStickerConverterTest {
         assertFalse(AndroidAnimatedStickerConverter.isValidAnimatedWebP(ByteArray(0)))
         assertFalse(AndroidAnimatedStickerConverter.isValidAnimatedWebP(ByteArray(64) { 0x41 }))
     }
+
+    @Test
+    fun `oversized chunk length does not overflow signed int`() {
+        val badChunk =
+            byteArrayOf(
+                'V'.code.toByte(),
+                'P'.code.toByte(),
+                '8'.code.toByte(),
+                'X'.code.toByte(),
+                0xFF.toByte(),
+                0xFF.toByte(),
+                0xFF.toByte(),
+                0x7F.toByte(),
+                0x02,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+            )
+        val bytes = riffWebP(badChunk)
+        assertFalse(AndroidAnimatedStickerConverter.isValidAnimatedWebP(bytes))
+    }
 }

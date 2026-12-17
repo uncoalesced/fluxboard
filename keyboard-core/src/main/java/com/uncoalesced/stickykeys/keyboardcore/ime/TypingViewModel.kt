@@ -1,9 +1,11 @@
 // Engineered by uncoalesced
 package com.uncoalesced.stickykeys.keyboardcore.ime
 
+import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.uncoalesced.stickykeys.keyboardcore.clipboard.ClipChipTracker
 import com.uncoalesced.stickykeys.keyboardcore.data.local.KeyboardPreferences
 import com.uncoalesced.stickykeys.keyboardcore.diagnostics.TypingStatsStore
 import com.uncoalesced.stickykeys.keyboardcore.diagnostics.UsageRecorder
@@ -42,6 +44,7 @@ class TypingViewModel
         private val incognitoState: IncognitoState,
         private val usageLog: UsageRecorder,
         private val typingStats: TypingStatsStore,
+        private val clipChipTracker: ClipChipTracker = ClipChipTracker(),
     ) : ViewModel() {
         private val _suggestions = MutableStateFlow<List<String>>(emptyList())
         val suggestions: StateFlow<List<String>> = _suggestions
@@ -79,22 +82,11 @@ class TypingViewModel
         /** Whether swiping across the letters decodes into a word. */
         val glideTypingEnabled: StateFlow<Boolean> = keyboardPreferences.glideTypingEnabled
 
-        val bloomTypeBiomechanicalLearning: StateFlow<Boolean> =
-            keyboardPreferences.bloomTypeBiomechanicalLearning
-
         private fun isBiomechanicalLearningEnabled(): Boolean {
             // Tests using relaxed mock preferences omit stubbing this flow, whose erased
             // StateFlow.value returns java.lang.Object instead of Boolean.
             val flow: StateFlow<Any?> = keyboardPreferences.bloomTypeBiomechanicalLearning
             return flow.value as? Boolean ?: false
-        }
-
-        fun setBloomTypeBiomechanicalLearning(enabled: Boolean) {
-            keyboardPreferences.setBloomTypeBiomechanicalLearning(enabled)
-        }
-
-        fun resetBloomLearning() {
-            predictionEngine.resetBloomSpatialProfile()
         }
 
         /** Panel sizing, chosen by the user rather than fixed. See `ImePanelHeight`. */
@@ -131,10 +123,6 @@ class TypingViewModel
         fun setResizeMode(on: Boolean) {
             _resizeMode.value = on
         }
-
-        /** Whether a second quick space becomes a full stop. */
-        val doubleSpacePeriodEnabled: StateFlow<Boolean> =
-            keyboardPreferences.doubleSpacePeriodEnabled
 
         private var currentWord = ""
         private val currentWordTouches = mutableListOf<TouchPoint>()
@@ -190,6 +178,87 @@ class TypingViewModel
         private var atSentenceStartBeforeKey = true
 
         /**
+         * The field's `TYPE_TEXT_FLAG_CAP_*` bits, from [capsFlagsFor]. 0 means the field asked
+         * for no capitals and gets none. Sentences until a session says otherwise.
+         */
+        private var capsFlags = InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+
+        /**
+         * The last few characters before the caret, as this keyboard last wrote or read them.
+         *
+         * Kept only so [atSentenceStart] can be asked of [capsModeAt] after every key -- the
+         * same question, with the same answer, as a resync that reads the field. Two flags
+         * patched per key could not see `e.g.` or `...`; a short tail can. A mirror like
+         * [currentWord], and replaced from the field whenever something else edits it.
+         */
+        private var textTail = ""
+
+        private val _capsCharacters = MutableStateFlow(false)
+
+        /** The field wants every letter in capitals, so its sessions open in caps lock. */
+        val capsCharacters: StateFlow<Boolean> = _capsCharacters
+
+        private val _numpadColumn = MutableStateFlow<List<String>?>(null)
+
+        /**
+         * The symbols beside the number pad for this field, or null when it is not a number,
+         * phone or date field. Non-null is also what opens the session on the pad: one value,
+         * so the pad can never open without knowing what the field accepts.
+         */
+        val numpadColumn: StateFlow<List<String>?> = _numpadColumn
+
+        private val _englishVariant = MutableStateFlow(EnglishVariant.US)
+
+        /** Resolved regional English variant driving dictionary, currency and decimal format. */
+        val englishVariant: StateFlow<EnglishVariant> = _englishVariant
+
+        /** Updates the active regional variant and swaps the engine's mapped dictionary. */
+        fun setEnglishVariant(variant: EnglishVariant) {
+            if (_englishVariant.value == variant) return
+            _englishVariant.value = variant
+            viewModelScope.launch {
+                predictionEngine.setEnglishVariant(variant)
+            }
+        }
+
+        /**
+         * The last copy, offered in the strip as a one-tap paste. The strip still filters it
+         * through `visibleClip`, which knows the field and the privacy state.
+         */
+        val clipChip: StateFlow<String?> = clipChipTracker.clip
+
+        /** Anything was pasted: the chip's offer is used up and prior touch points are stale. */
+        fun onClipPasted() {
+            clipChipTracker.onPasted()
+            synchronized(currentWordTouches) { currentWordTouches.clear() }
+        }
+
+        /** Withdraws the chip if it has outlived its age limit; returns ms until it will. */
+        fun expireStaleClip(nowMs: Long): Long {
+            clipChipTracker.expireIfStale(nowMs)
+            return clipChipTracker.msUntilStale(nowMs)
+        }
+
+        private fun setTail(text: String) {
+            textTail = text.takeLast(CAPS_TAIL_CHARS)
+        }
+
+        private fun appendTail(text: String) = setTail(textTail + text)
+
+        /** The caret sits after a sentence end ("Hello. |"), or at the start of the field. */
+        private fun pastSentenceEnd(): Boolean {
+            val last = textTail.trimEnd(' ').lastOrNull() ?: return true
+            return last in SENTENCE_ENDINGS || last == '\n'
+        }
+
+        /**
+         * Whether the next letter after [text] should be a capital. CAP_CHARACTERS is left out:
+         * caps lock serves it, and a one-shot shift re-armed after every letter would not.
+         */
+        private fun capitalAfter(text: CharSequence): Boolean =
+            capsModeAt(text, capsFlags and SHIFT_CAPS_FLAGS) != 0
+
+        /**
          * Bumped once per input session, so the view can tell "a different field is now
          * focused" from an ordinary recomposition.
          *
@@ -221,6 +290,12 @@ class TypingViewModel
         /** Whether the host asked not to be learned from, for the current session. */
         private var hostNoLearning = false
 
+        /**
+         * A URL, email or no-suggestions field: text the user means letter for letter. No
+         * autocorrect, key swap, suggestions or learning, but not sensitive -- see [isLiteralField].
+         */
+        private var literalField = false
+
         init {
             // The switch can be thrown from the keyboard mid-sentence or from the settings
             // screen, and both have to take effect without waiting for the next field focus --
@@ -232,15 +307,21 @@ class TypingViewModel
 
         /** Called from the IME when a new input session starts. [initialCapsMode] comes
          *  from EditorInfo.initialCapsMode -- non-zero means the field wants a capital.
+         *  [capsFlags] is [capsFlagsFor] of the field's input type.
          *  [noPersonalizedLearning] is the host's IME_FLAG_NO_PERSONALIZED_LEARNING. */
         fun onInputStarted(
             initialCapsMode: Int,
+            capsFlags: Int = InputType.TYPE_TEXT_FLAG_CAP_SENTENCES,
             fieldKind: FieldKind = FieldKind.NORMAL,
             noPersonalizedLearning: Boolean = false,
             enterIsNewline: Boolean = false,
             enterAction: Int = EditorInfo.IME_ACTION_UNSPECIFIED,
+            literalField: Boolean = false,
+            numpadColumn: List<String>? = null,
         ) {
             _resizeMode.value = false
+            _numpadColumn.value = numpadColumn
+            this.literalField = literalField
             backspacedWord = null
             currentWord = ""
             // A different field is a different sentence, in a different app. Carrying the last
@@ -259,6 +340,10 @@ class TypingViewModel
             enterInsertsNewline = enterIsNewline
             _enterAction.value = enterAction
             publishPrivacy()
+            this.capsFlags = capsFlags
+            _capsCharacters.value =
+                capsFlags and InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS != 0
+            textTail = ""
             atSentenceStart = initialCapsMode != 0
             publishAutoCapitalize()
             _inputSession.value += 1
@@ -303,6 +388,7 @@ class TypingViewModel
         fun onInputFinished() {
             detectedFieldKind = FieldKind.NORMAL
             hostNoLearning = false
+            literalField = false
             synchronized(currentWordTouches) {
                 currentWordTouches.clear()
             }
@@ -329,6 +415,10 @@ class TypingViewModel
             val isPrivate = hostNoLearning || effective.isSensitive
             incognitoState.set(isPrivate)
             predictionEngine.personalLearningEngine.isIncognitoOrPassword = isPrivate
+            if (effective.isSensitive) {
+                generation++
+                _suggestions.value = emptyList()
+            }
         }
 
         fun isCurrent(token: Int): Boolean = token == generation
@@ -362,11 +452,17 @@ class TypingViewModel
             currentWord = ""
             _undoState.value = null
             generation++
-            atSentenceStart = false
+            // The glide wrote the word and its own trailing space.
+            appendTail("$word ")
+            atSentenceStart = capitalAfter(textTail)
             publishAutoCapitalize()
             learn(word)
+            // The vault stores the word with its path, so it obeys the same write gates as
+            // learn(): incognito and literal fields write nothing.
             if (stroke != null &&
                 !_fieldKind.value.isSensitive &&
+                !incognitoState.active.value &&
+                !literalField &&
                 isBiomechanicalLearningEnabled()
             ) {
                 val trajectory = stroke.bloomTrajectory
@@ -459,19 +555,25 @@ class TypingViewModel
             val now = System.currentTimeMillis()
             val quick = now - lastSpaceAt <= DOUBLE_TAP_WINDOW_MS
             lastSpaceAt = if (quick) 0L else now
-            return quick && keyboardPreferences.doubleSpacePeriodEnabled.value
+            // Not in a password: the full stop would land invisibly in text the user cannot read.
+            return quick &&
+                keyboardPreferences.doubleSpacePeriodEnabled.value &&
+                !_fieldKind.value.isCredential
         }
 
         private fun publishAutoCapitalize() {
             _shouldAutoCapitalize.value =
                 atSentenceStart &&
                 keyboardPreferences.autoCapitalizeEnabled.value &&
-                // Never on a credential field. `initialCapsMode` is non-zero for an empty text
-                // field whatever its variation, so a password field armed shift and the first
+                // Only where the field asked for capitals. Without this an empty URL bar,
+                // email or search box armed shift too: "Google.com".
+                capsFlags and SHIFT_CAPS_FLAGS != 0 &&
+                // Never on a credential field. A password field once armed shift and the first
                 // character of the password was silently not the one the user pressed --
                 // observed on device as "correcthorse" entered as "Correcthorse". In a masked
                 // field that is invisible, which makes it worse rather than more forgivable:
-                // the user gets a failed login and no way to see why.
+                // the user gets a failed login and no way to see why. The caps-flag gate above
+                // covers most password fields too; this one stays for those that declare caps.
                 //
                 // Gated on isCredential, not isSensitive: the manual privacy switch also makes
                 // a field sensitive, and it must not stop capitalizing ordinary sentences.
@@ -511,7 +613,8 @@ class TypingViewModel
             // in a private field. Below the gate, "Words typed" would quietly stall while
             // "Keys typed" beside it kept climbing, which reads as the stat being broken.
             typingStats.recordWord()
-            if (incognitoState.active.value) return
+            clipChipTracker.onWordFinished()
+            if (incognitoState.active.value || literalField) return
             val prev = previousWord
             if (word.contains(' ')) {
                 val parts = word.trim().split(' ').filter { it.isNotBlank() }
@@ -558,6 +661,7 @@ class TypingViewModel
                 keyLabel.length != 1 ||
                 !keyLabel[0].isLetter() ||
                 _fieldKind.value.isSensitive ||
+                literalField ||
                 !keyboardPreferences.autoCorrectEnabled.value ||
                 currentWord.isEmpty() ||
                 (abs(touchPoint.normalizedX) < 0.28f && abs(touchPoint.normalizedY) < 0.28f)
@@ -632,8 +736,8 @@ class TypingViewModel
             }
             _undoState.value = null // Typing clears undo state
             generation++
-            // A letter was typed, so we are no longer at a sentence boundary.
-            atSentenceStart = false
+            appendTail(char)
+            atSentenceStart = capitalAfter(textTail)
             publishAutoCapitalize()
             updateSuggestions()
         }
@@ -664,6 +768,7 @@ class TypingViewModel
                     }
                 }
             }
+            textTail = textTail.dropLast(char.length)
             atSentenceStart = atSentenceStartBeforeKey
             generation++
             publishAutoCapitalize()
@@ -688,8 +793,9 @@ class TypingViewModel
             }
             _suggestions.value = emptyList()
             _undoState.value = null
-            // "." "!" "?" open a new sentence; anything else just continues.
-            atSentenceStart = text.any { it in SENTENCE_ENDINGS }
+            // A terminator opens a sentence only once a space follows it: "google.com", "3.5".
+            appendTail(text)
+            atSentenceStart = capitalAfter(textTail)
             publishAutoCapitalize()
             return ++generation
         }
@@ -716,9 +822,9 @@ class TypingViewModel
          * letter capitalized mid-word. Whether the caret ends up at a boundary is a property
          * of the text, and only the editor knows it.
          *
-         * Defaults to `""` for callers with no editor to read. That resolves to
-         * `startsNewSentence("")`, which is `true` -- exactly what all three branches used to
-         * hard-code, so a caller that only wants the returned count is unaffected.
+         * Defaults to `""` for callers with no editor to read. An empty field is where a
+         * sentence starts -- exactly what all three branches used to hard-code, so a caller
+         * that only wants the returned count is unaffected.
          */
         fun onDelete(textBeforeCursor: String = ""): Int {
             usageLog.onBackspace()
@@ -730,18 +836,22 @@ class TypingViewModel
             val glided = consumeGlideCommit()
             generation++
             if (glided != null) {
+                val remaining = textBeforeCursor.dropLast(glided.length + 1)
+                val prior = if (textBeforeCursor.isNotEmpty()) precedingWord(remaining) else null
                 predictionEngine.revertGlideWord(glided)
-                predictionEngine.personalLearningEngine.onWordReverted(previousWord, glided)
+                predictionEngine.personalLearningEngine.onWordReverted(prior, glided)
                 // A glide clears currentWord and commits its own trailing space, so there is
                 // no partial word here to fall through to. Whether the word being undone sat
                 // at a sentence start is a property of the text in front of it, not of the
                 // glide -- so drop the word and its trailing space and ask about the rest.
-                val remaining = textBeforeCursor.dropLast(glided.length + 1)
                 if (textBeforeCursor.isNotEmpty()) {
                     currentWord = wordUnderCaret(remaining)
-                    previousWord = precedingWord(remaining)
+                    previousWord = prior
+                } else {
+                    previousWord = null
                 }
-                atSentenceStart = startsNewSentence(remaining)
+                setTail(remaining)
+                atSentenceStart = capitalAfter(remaining)
                 publishAutoCapitalize()
                 // One press removed a whole word, so one tap has to be able to put it back.
                 backspacedWord = glided
@@ -751,7 +861,10 @@ class TypingViewModel
             if (currentWord.isNotEmpty()) {
                 // The first backspace of a run is the only moment the whole word is still
                 // known. Later presses must not overwrite it with the shrinking remainder.
-                if (backspacedWord == null) backspacedWord = currentWord
+                // Never in a sensitive field: the strip would show the deleted password.
+                if (backspacedWord == null && !_fieldKind.value.isSensitive) {
+                    backspacedWord = currentWord
+                }
                 val remaining =
                     if (textBeforeCursor.isNotEmpty()) {
                         val deleteLen =
@@ -777,13 +890,25 @@ class TypingViewModel
                 // unconditionally meant clearing a message and retyping it produced a
                 // lower-case first letter every time -- but an empty mirror is not the same
                 // fact as an empty field, which is what asking the text settles.
-                atSentenceStart = startsNewSentence(remaining)
+                setTail(remaining)
+                atSentenceStart = capitalAfter(remaining)
                 publishAutoCapitalize()
                 if (currentWord.isEmpty()) {
-                    // Nothing left to predict from, so the strip would otherwise be empty.
-                    // While the word was still shrinking the ordinary prefix suggestions cover
-                    // this already -- "hello" is among the completions of "hell".
-                    _suggestions.value = listOfNotNull(backspacedWord)
+                    if (clipChip.value != null) {
+                        // When a clip chip is visible and the user deletes back to empty, let the
+                        // clip chip reclaim full strip width rather than holding a stale/restored word.
+                        backspacedWord = null
+                        if (previousWord == null || pastSentenceEnd()) {
+                            _suggestions.value = emptyList()
+                        } else {
+                            updateSuggestions()
+                        }
+                    } else {
+                        // Nothing left to predict from, so the strip would otherwise be empty.
+                        // While the word was still shrinking the ordinary prefix suggestions cover
+                        // this already -- "hello" is among the completions of "hell".
+                        _suggestions.value = listOfNotNull(backspacedWord)
+                    }
                 } else {
                     updateSuggestions()
                 }
@@ -804,9 +929,14 @@ class TypingViewModel
                 currentWord = wordUnderCaret(remaining)
                 previousWord = precedingWord(remaining)
             }
-            atSentenceStart = startsNewSentence(remaining)
+            setTail(remaining)
+            atSentenceStart = capitalAfter(remaining)
             publishAutoCapitalize()
             if (currentWord.isNotEmpty()) {
+                updateSuggestions()
+            } else if (previousWord == null || pastSentenceEnd()) {
+                _suggestions.value = emptyList()
+            } else {
                 updateSuggestions()
             }
             return 1
@@ -831,12 +961,11 @@ class TypingViewModel
                 } else {
                     null
                 }
-            // atSentenceStart is deliberately left alone. A space does not begin a word, it
-            // ends one, so it carries whatever the preceding character decided: after "." it
-            // must stay true. Clearing it here was why the letter following a full stop was
-            // never capitalized -- the period set the flag and the space that always follows
-            // it immediately cleared it again, so auto-capitalize only ever fired on the very
-            // first word of a field.
+            // The space is what turns "Hello." into a sentence start, and "John" into a word
+            // start in a name field. It must never simply clear the flag: that was once why
+            // the letter after a full stop was never capitalized.
+            appendTail(" ")
+            atSentenceStart = capitalAfter(textTail)
             publishAutoCapitalize()
             return ++generation
         }
@@ -863,6 +992,8 @@ class TypingViewModel
             previousWord = null
             _suggestions.value = emptyList()
             _undoState.value = null
+            // A new line, or a double-space full stop: either way nothing before it matters.
+            textTail = ""
             atSentenceStart = true
             publishAutoCapitalize()
             return ++generation
@@ -883,6 +1014,7 @@ class TypingViewModel
                 val touches = touchesSnapshot ?: consumeWordTouches()
                 if (touches.isNotEmpty()) {
                     if (!_fieldKind.value.isSensitive &&
+                        !literalField &&
                         !incognitoState.active.value &&
                         isBiomechanicalLearningEnabled()
                     ) {
@@ -891,7 +1023,7 @@ class TypingViewModel
                     }
                 }
                 learn(word)
-                if (offerCorrections && !_fieldKind.value.isSensitive) {
+                if (offerCorrections && !_fieldKind.value.isSensitive && !literalField) {
                     offerCorrectionsOrPredict(word)
                     return
                 }
@@ -923,7 +1055,9 @@ class TypingViewModel
             val token = generation
             viewModelScope.launch {
                 val offers = predictionEngine.getCorrectionOffers(word)
-                if (token != generation) return@launch
+                if (token != generation || _fieldKind.value.isSensitive || literalField) {
+                    return@launch
+                }
                 if (offers.isEmpty()) {
                     updateSuggestions()
                     return@launch
@@ -964,7 +1098,7 @@ class TypingViewModel
             // Never on a secret, for two separate reasons: the lookup itself puts the password
             // through the dictionary, and a correction that fired would silently rewrite what
             // the user typed into a field where they cannot see it to check.
-            if (_fieldKind.value.isSensitive) return null
+            if (_fieldKind.value.isSensitive || literalField) return null
             if (word.isBlank() || !keyboardPreferences.autoCorrectEnabled.value) return null
             val touches =
                 touchesSnapshot ?: synchronized(currentWordTouches) { currentWordTouches.toList() }
@@ -1072,7 +1206,24 @@ class TypingViewModel
                 currentWordTouches.clear()
             }
             generation++
-            atSentenceStart = false
+            // The correction and its trailing space/punctuation are gone; the typed word is back.
+            val updatedTail =
+                when {
+                    undoneAction == null -> textTail.trimEnd(' ')
+                    textTail.endsWith(undoneAction.corrected + undoneAction.suffix) ->
+                        textTail.dropLast(
+                            undoneAction.corrected.length + undoneAction.suffix.length,
+                        ) + original
+                    textTail.endsWith(undoneAction.original + undoneAction.suffix) ->
+                        textTail.dropLast(
+                            undoneAction.original.length + undoneAction.suffix.length,
+                        ) + original
+                    textTail.endsWith(undoneAction.suffix) ->
+                        textTail.dropLast(undoneAction.suffix.length)
+                    else -> textTail.trimEnd(' ')
+                }
+            setTail(updatedTail)
+            atSentenceStart = capitalAfter(textTail)
             publishAutoCapitalize()
             if (!incognitoState.active.value) {
                 predictionEngine.recordAutoCorrectReverted(original)
@@ -1167,7 +1318,8 @@ class TypingViewModel
             backspacedWord = null
             _undoState.value = null
             generation++
-            atSentenceStart = startsNewSentence(remainingTextBeforeCursor)
+            setTail(remainingTextBeforeCursor)
+            atSentenceStart = capitalAfter(remainingTextBeforeCursor)
             publishAutoCapitalize()
             updateSuggestions()
         }
@@ -1184,7 +1336,18 @@ class TypingViewModel
          * paste, or a selection replaced by the host, it describes text that is no longer
          * there, and the suggestion strip sizes a deletion from its length.
          */
-        fun onEditorContextChanged(textBeforeCursor: String) {
+        fun onEditorContextChanged(textBeforeCursor: String?) {
+            if (textBeforeCursor == null) {
+                // The host did not answer (a busy WebView times reads out). That says nothing
+                // about where the caret is, so capitalization keeps what it had; reading it as
+                // an empty field armed shift in the middle of a sentence. The word is unknown.
+                currentWord = ""
+                previousWord = null
+                generation++
+                _undoState.value = null
+                updateSuggestions()
+                return
+            }
             currentWord = wordUnderCaret(textBeforeCursor)
             // Re-derived from the editor for the same reason [currentWord] is: after a caret
             // tap or a paste, whatever this keyboard last learned describes a sentence the
@@ -1197,7 +1360,8 @@ class TypingViewModel
             // Capitalization comes from the same source rather than being left at whatever the
             // last keystroke decided: a caret moved into the middle of a sentence must not
             // leave the board latched to upper case.
-            atSentenceStart = startsNewSentence(textBeforeCursor)
+            setTail(textBeforeCursor)
+            atSentenceStart = capitalAfter(textBeforeCursor)
             publishAutoCapitalize()
             updateSuggestions()
         }
@@ -1211,6 +1375,7 @@ class TypingViewModel
                 if (trajectory != null &&
                     stroke.keyCentroids.isNotEmpty() &&
                     !_fieldKind.value.isSensitive &&
+                    !literalField &&
                     isBiomechanicalLearningEnabled()
                 ) {
                     predictionEngine.correctGlideLearning(
@@ -1224,6 +1389,12 @@ class TypingViewModel
             }
             currentWord = ""
             _suggestions.value = emptyList()
+            // The tap replaced the word under the caret with the suggestion and a space, so it
+            // ends a word the way the space bar does: a shift still armed from a sentence start
+            // would otherwise capitalize the word after it.
+            setTail(textTail.dropLastWhile { !it.isWhitespace() } + suggestion + " ")
+            atSentenceStart = capitalAfter(textTail)
+            publishAutoCapitalize()
             learn(suggestion)
             // The tap wrote the word and its trailing space, so the caret is where it would be
             // after a space bar press and the strip should say the same thing it would there.
@@ -1247,7 +1418,7 @@ class TypingViewModel
             // not to learn from and wrong for a password. Drawing dictionary matches for a
             // password prefix in a strip above the keyboard is a shoulder-surfing hazard on
             // its own, before any of it reaches storage.
-            if (_fieldKind.value.isSensitive) {
+            if (_fieldKind.value.isSensitive || literalField) {
                 _suggestions.value = emptyList()
                 return
             }
@@ -1265,8 +1436,9 @@ class TypingViewModel
                         // boundary, where the previous word is on the far side of a full stop --
                         // the corpus counts that pair because they were adjacent, not because
                         // one follows the other, and it is the same reason `onSentenceStarted`
-                        // drops the context outright.
-                        if (atSentenceStart) {
+                        // drops the context outright. Asked of the text, not of the caps flag:
+                        // a field without caps flags still has sentences.
+                        if (pastSentenceEnd()) {
                             emptyList()
                         } else {
                             predictionEngine.getNextWordSuggestions(previousWord)
@@ -1274,8 +1446,10 @@ class TypingViewModel
                     } else {
                         predictionEngine.getSuggestions(prefix, previousWord)
                     }
-                if (token == generation) {
+                if (token == generation && !_fieldKind.value.isSensitive && !literalField) {
                     _suggestions.value = results
+                } else if (_fieldKind.value.isSensitive || literalField) {
+                    _suggestions.value = emptyList()
                 }
             }
         }
@@ -1283,3 +1457,13 @@ class TypingViewModel
 
 /** How many losing glide readings the suggestion strip holds. */
 private const val MAX_STRIP_SUGGESTIONS = 3
+
+/**
+ * How much of the text before the caret [TypingViewModel] keeps for capitalization. Enough to
+ * see back past `e.g.` or a closing quote; [capsModeAt] never looks further than one word.
+ */
+private const val CAPS_TAIL_CHARS = 32
+
+/** The caps requests a one-shot shift serves; CAP_CHARACTERS is caps lock's. */
+private const val SHIFT_CAPS_FLAGS =
+    InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES

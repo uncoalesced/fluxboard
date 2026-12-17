@@ -51,4 +51,21 @@ class KeyboardThemeImageTest {
         assertNull(restored.backgroundImagePath)
         assertEquals(0.4f, restored.imageOverlayOpacity, 0.01f)
     }
+
+    @Test
+    fun `an out of range overlay opacity is clamped, not passed to Color`() {
+        val json =
+            lightTheme().toJson().apply { put("imageOverlayOpacity", 3.0) }.toString()
+
+        assertEquals(1f, KeyboardTheme.fromJson(json).imageOverlayOpacity, 0.0001f)
+    }
+
+    private fun lightTheme() =
+        KeyboardTheme(
+            id = "default_theme",
+            name = "Default Theme",
+            isLight = true,
+            colors = lightStickyKeysColors(),
+            typeScale = TypeScale.SMALL,
+        )
 }

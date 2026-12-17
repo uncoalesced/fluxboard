@@ -88,20 +88,6 @@ class WordContextTest {
         assertEquals("abc", wordUnderCaret("123abc"))
     }
 
-    // --- startsNewSentence ---------------------------------------------------------------
-
-    @Test
-    fun `sentence start is derived from the text rather than from the last keystroke`() {
-        assertTrue(startsNewSentence(""))
-        assertTrue(startsNewSentence("Done. "))
-        assertTrue(startsNewSentence("Really?"))
-        assertTrue(startsNewSentence("Stop!  "))
-        assertTrue(startsNewSentence("line one\n"))
-
-        assertFalse(startsNewSentence("mid sentence "))
-        assertFalse(startsNewSentence("halfwor"))
-    }
-
     // --- endsAWord -----------------------------------------------------------------------
 
     @Test
@@ -229,12 +215,20 @@ class WordContextTest {
             // is not a sentence boundary -- but the old version hard-coded true whenever the
             // local currentWord mirror was empty, and it is always empty right after
             // punctuation committed and cleared it.
+            //
+            // Since the caps rework a full stop arms shift only once a space follows it, so the
+            // case is now "Hello. " backspaced to "Hello." and then to "Hello": neither is a
+            // sentence start.
             "Hello".forEach { viewModel.onKeyPressed(it.toString()) }
             viewModel.onSymbolCommitted(".")
+            assertFalse(viewModel.shouldAutoCapitalize.value)
+            viewModel.onSpacePressed()
             assertTrue(viewModel.shouldAutoCapitalize.value)
 
-            viewModel.onDelete("Hello.")
+            viewModel.onDelete("Hello. ")
+            assertFalse(viewModel.shouldAutoCapitalize.value)
 
+            viewModel.onDelete("Hello.")
             assertFalse(viewModel.shouldAutoCapitalize.value)
         }
 
@@ -382,6 +376,10 @@ private class FakeController(
 
     override fun commitText(text: String) = Unit
 
+    override fun setComposingText(text: String) = Unit
+
+    override fun finishComposingText() = Unit
+
     override fun replaceTextBeforeCursor(
         charCount: Int,
         replacement: String,
@@ -392,8 +390,6 @@ private class FakeController(
     override fun deleteBefore(charCount: Int) = Unit
 
     override fun sendEnter() = Unit
-
-    override fun handleEditorAction() = Unit
 
     override fun switchMode(mode: AppMode) = Unit
 

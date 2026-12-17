@@ -14,6 +14,9 @@ object KeyboardLayouts {
     /** Output token for a gap that occupies width but is not a key. */
     const val SPACER = "SPACER"
 
+    /** Weight of Delete, Space and Enter on the number pad: wider than a digit, by design. */
+    private const val NUMPAD_CONTROL_WEIGHT = 1.2f
+
     private fun key(
         output: String,
         hint: String? = null,
@@ -40,11 +43,10 @@ object KeyboardLayouts {
     /**
      * Each digit paired with the symbol shift produces from it, in row order.
      *
-     * One table, used three ways: the corner hint on the unshifted key, the key itself while
-     * shift is armed, and the first entry of the digit's long-press strip. They have to agree
-     * -- a hint that advertises one character while the hold produces another is the exact
-     * thing `KeyGestures` warns about -- so they come from here rather than from three lists
-     * that would drift.
+     * One table, used two ways: the corner hint on the unshifted key and the key itself while
+     * shift is armed, which have to agree. The long-press strip deliberately does not lead
+     * with the shifted symbol, since it is already one shift-tap away; see `DIGIT_ALTERNATES`
+     * in `KeyAlternates`.
      */
     val digitShiftPairs: List<Pair<String, String>> =
         listOf(
@@ -214,6 +216,31 @@ object KeyboardLayouts {
             listOf(spacer("pin_blank", 1f), key("0"), key("DEL")),
         )
 
+    /**
+     * The number pad's grid. Fixed rows like [pinRows] rather than a layout page, because the
+     * layout validator's rules for a page (a shift, a symbols key) do not describe a pad.
+     *
+     * Digits carry no alternates and no hint, so none of them waits out a hold window before it
+     * commits. `0` sits under `8` with a blank before it, as on [pinRows]: rowCells folds that
+     * blank into `0`'s touch target, so a tap there types the digit beside it. `ABC` takes the
+     * rest of the bottom row rather than a second blank, because a blank under Enter would be
+     * folded into `0` too, and a low tap aimed at Enter in a one-time-code field would type a
+     * digit. The control keys are wider than a digit, which is what draws them in the darker
+     * key colour. The symbols the field accepts sit in a column beside this grid, not on it,
+     * because which ones those are depends on the field.
+     */
+    val numpadRows: List<List<KeyDefinition>> =
+        listOf(
+            listOf("1", "2", "3").map { key(it) } + key("DEL", weight = NUMPAD_CONTROL_WEIGHT),
+            listOf("4", "5", "6").map { key(it) } + key("SPACE", weight = NUMPAD_CONTROL_WEIGHT),
+            listOf("7", "8", "9").map { key(it) } + key("ENTER", weight = NUMPAD_CONTROL_WEIGHT),
+            listOf(
+                spacer("numpad_blank", 1f),
+                key("0"),
+                key("ABC", weight = 1f + NUMPAD_CONTROL_WEIGHT),
+            ),
+        )
+
     /** Letter pages, with the digit row prepended when the user has asked for it. */
     fun letterRows(
         upper: Boolean,
@@ -236,15 +263,13 @@ object KeyboardLayouts {
     /**
      * The action row shared by both symbol pages.
      *
-     * One deliberate deviation from the reference: it draws no emoji key here, and this keeps
-     * one. Following the reference would mean a user on the symbols page has to return to the
-     * letters before they can reach emoji at all, which works against the direct-emoji-access
-     * goal the backlog is built around. Confirmed as a deviation rather than an oversight.
+     * The second key opens the number pad, where the emoji key used to be. The emoji key stays
+     * on the letters page, one tap from here; the pad had no way in at all from a text field.
      */
     private val symbolActionRow =
         listOf(
             key("ABC", weight = 1.5f),
-            key("EMOJI"),
+            key("NUMPAD"),
             key(","),
             key("SPACE", weight = 4f),
             key("."),
@@ -263,7 +288,8 @@ object KeyboardLayouts {
      *   the other currencies as its long-press strip (B4). The comment used to say `$` was not
      *   on this page at all, which stopped being true in the same change that added the key
      *   twelve lines below it.
-     * - the emoji key is absent from this page, where the letters page keeps it.
+     * - the emoji key is absent from this page, where the letters page keeps it. Its slot in the
+     *   action row opens the number pad instead.
      *
      * No corner hints: the reference draws none on this page.
      */

@@ -15,10 +15,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,16 +50,11 @@ internal val QUICK_ROW_HEIGHT = 44.dp
 
 /**
  * One entry in the quick-access row.
- *
- * [comingSoon] is carried on the action rather than checked at the call site, so an
- * unimplemented feature cannot be wired to a real handler by accident -- the stub is a
- * property of the action, not of the code path that happens to invoke it.
  */
 internal data class QuickAction(
     val id: String,
     @DrawableRes val icon: Int,
     val label: String,
-    val comingSoon: Boolean = false,
 )
 
 /**
@@ -155,6 +148,7 @@ internal fun QuickAccessRow(
     expanded: Boolean,
     palette: StickyKeysColors,
     privateMode: Boolean,
+    fieldKind: FieldKind = FieldKind.NORMAL,
     onAction: (QuickAction) -> Unit,
     onMedia: (MediaTransport.Action) -> Unit,
     isMediaPlaying: () -> Boolean,
@@ -198,7 +192,18 @@ internal fun QuickAccessRow(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                quickActions.forEach { action ->
+                val visibleActions =
+                    remember(fieldKind) {
+                        quickActions.filter { action ->
+                            when {
+                                fieldKind.isSensitive && action.id == "clipboard" -> false
+                                fieldKind == FieldKind.PIN &&
+                                    (action.id == "grid" || action.id == "textedit") -> false
+                                else -> true
+                            }
+                        }
+                    }
+                visibleActions.forEach { action ->
                     val on = action.id == "private" && privateMode
                     Box(
                         modifier =
@@ -211,12 +216,7 @@ internal fun QuickAccessRow(
                                 ).clickable { onAction(action) }
                                 .semantics {
                                     role = Role.Button
-                                    contentDescription =
-                                        if (action.comingSoon) {
-                                            "${action.label}, coming soon"
-                                        } else {
-                                            action.label
-                                        }
+                                    contentDescription = action.label
                                     if (action.id == "private") {
                                         // Announced, not merely coloured. A toggle whose only
                                         // state cue is a fill is invisible to a screen reader,
@@ -327,40 +327,3 @@ private val mediaButtons =
         MediaTransport.Action.PLAY_PAUSE to "Play",
         MediaTransport.Action.NEXT to "Next track",
     )
-
-/**
- * The "coming soon" notice, drawn inside the keyboard.
- *
- * Not an `AlertDialog`: a dialog is a separate window, and a separate window raised from an
- * IME either steals focus from the field being typed into or is placed behind the keyboard,
- * depending on the OEM. An in-panel card cannot do either.
- */
-@Composable
-internal fun ComingSoonNotice(
-    label: String,
-    palette: StickyKeysColors,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .background(palette.surfaceVariant, StickyKeysTheme.shapes.medium)
-                    .clickable(onClick = onDismiss)
-                    .padding(horizontal = 18.dp, vertical = 14.dp),
-        ) {
-            Text(
-                text = "$label: this feature is coming soon!",
-                color = palette.onSurfaceVariant,
-                style = StickyKeysTheme.typography.labelLarge,
-            )
-        }
-    }
-}

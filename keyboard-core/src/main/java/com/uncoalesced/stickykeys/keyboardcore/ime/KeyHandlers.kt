@@ -36,13 +36,7 @@ internal fun rememberKeyPressHandler(
 ): (String) -> Unit =
     remember(keyboardController, typingViewModel, coroutineScope, modeState) {
         { key: String ->
-            handleKeyPress(
-                key,
-                keyboardController,
-                modeState.value,
-                typingViewModel,
-                coroutineScope,
-            ) { newMode -> modeState.value = newMode }
+            pressKey(key, null, keyboardController, typingViewModel, coroutineScope, modeState)
         }
     }
 
@@ -58,16 +52,26 @@ internal fun rememberTouchKeyPressHandler(
 ): (String, TouchPoint) -> Unit =
     remember(keyboardController, typingViewModel, coroutineScope, modeState) {
         { key: String, touch: TouchPoint ->
-            handleKeyPress(
-                key,
-                keyboardController,
-                modeState.value,
-                typingViewModel,
-                coroutineScope,
-                touchPoint = touch,
-            ) { newMode -> modeState.value = newMode }
+            pressKey(key, touch, keyboardController, typingViewModel, coroutineScope, modeState)
         }
     }
+
+/** The one body both press handlers share; they differ only in whether a touch is known. */
+private fun pressKey(
+    key: String,
+    touch: TouchPoint?,
+    keyboardController: KeyboardController,
+    typingViewModel: TypingViewModel,
+    coroutineScope: CoroutineScope,
+    modeState: MutableState<KeyboardMode>,
+) = handleKeyPress(
+    key,
+    keyboardController,
+    modeState.value,
+    typingViewModel,
+    coroutineScope,
+    touchPoint = touch,
+) { newMode -> modeState.value = newMode }
 
 /**
  * The counterpart to [rememberKeyPressHandler], for a press that turned out not to be a
@@ -134,7 +138,8 @@ internal fun rememberDeleteWordHandler(
     }
 
 /**
- * Space-bar scrub: one caret step per call, in the direction given.
+ * Space-bar scrub: one caret step per call, in the direction given, and a resync on direction 0,
+ * which [runScrub] sends once when the scrub ends.
  *
  * Remembered for the same reason as the key-press handler: an unmemoized lambda here is
  * a fresh instance every recomposition, which hands the space bar a changed parameter and
@@ -146,7 +151,16 @@ internal fun rememberScrubHandler(
     typingViewModel: TypingViewModel,
 ): (Int, Boolean) -> Unit =
     remember(keyboardController, typingViewModel) {
-        { direction: Int, withHaptic: Boolean ->
+        scrub@{ direction: Int, withHaptic: Boolean ->
+            if (direction == 0) {
+                // The scrub ended. Its steps are predicted moves, so nothing resynced the typing
+                // model on the way: one read here puts the word and the capitalization back in
+                // step with where the caret stopped. Learns nothing.
+                typingViewModel.onEditorContextChanged(
+                    keyboardController.textBeforeCursor(WORD_CONTEXT_CHARS),
+                )
+                return@scrub
+            }
             if (withHaptic) typingViewModel.performKeyPressHaptic()
             // moveCursor, never a DPAD key event. An arrow the editor cannot consume --
             // which is exactly what a scrub run to either end of the text produces -- is
@@ -181,9 +195,12 @@ internal fun rememberGlideHandler(
 ): (GlideStroke) -> Unit =
     remember(keyboardController, typingViewModel, coroutineScope, modeState) {
         { stroke: GlideStroke ->
+            // The decode suspends; a glide finished in one field must not land in the next.
+            val session = typingViewModel.inputSession.value
             coroutineScope.launch {
                 val candidates = typingViewModel.decodeGlide(stroke)
                 val decoded = candidates.firstOrNull() ?: return@launch
+                if (typingViewModel.inputSession.value != session) return@launch
                 // The decoder only ever returns lower case -- the dictionary is lower case
                 // and the tracker lowercases every key it records -- so the case the user
                 // actually asked for is applied here. Read from the flow rather than the
@@ -198,7 +215,11 @@ internal fun rememberGlideHandler(
                 // word the finger crossed on the way is dropped rather than deleted. The
                 // keys were never committed; only the tracker saw them.
                 typingViewModel.onWordAbandoned()
-                keyboardController.commitText("$word ")
+                // One bounded read per glide, never per key: without it a glide after a tapped
+                // word is glued on ("Iam ").
+                val lead =
+                    if (glideNeedsLeadingSpace(keyboardController.textBeforeCursor(1))) " " else ""
+                keyboardController.commitText("$lead$word ")
                 typingViewModel.onGlideCommitted(word, alternatives, stroke)
                 modeAfterPrintableKey(currentMode, typingViewModel.shouldAutoCapitalize.value)
                     ?.let { modeState.value = it }
@@ -243,3 +264,9 @@ internal fun rememberSuggestionTapHandler(
             typingViewModel.onSuggestionSelected(suggestion)
         }
     }
+
+/** Whether a glide must start with a space: the caret sits right after a word or a terminator. */
+internal fun glideNeedsLeadingSpace(before: String): Boolean {
+    val last = before.lastOrNull() ?: return false
+    return last.isLetterOrDigit() || last in ".,!?;:"
+}

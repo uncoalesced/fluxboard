@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Process
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -40,6 +41,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -167,7 +169,7 @@ fun TransferSection(
     val serverState by viewModel.migrationServer.state.collectAsState()
     val clientState by viewModel.migrationClient.state.collectAsState()
 
-    var includeClipboard by remember { mutableStateOf(false) }
+    var includeClipboard by rememberSaveable { mutableStateOf(false) }
 
     val scanQrLauncher =
         rememberLauncherForActivityResult(ScanContract()) { result ->
@@ -260,10 +262,8 @@ fun TransferSection(
     // React to server state changing to WaitingForConnection
     LaunchedEffect(serverState) {
         if (serverState is MigrationServerState.WaitingForConnection) {
-            val token =
-                (serverState as MigrationServerState.WaitingForConnection)
-                    .pairingToken
-            viewModel.showQrCode(token, includeClipboard)
+            val waiting = serverState as MigrationServerState.WaitingForConnection
+            viewModel.showQrCode(waiting.pairingToken, waiting.includeClipboard)
         }
     }
 
@@ -440,7 +440,7 @@ fun ClientProgressView(
             is MigrationClientState.Extracting -> {
                 CircularProgressIndicator()
                 Spacer(modifier = Modifier.height(16.dp))
-                Text(stringResource(R.string.text_verifying_checksum_extracting))
+                Text(stringResource(R.string.text_saving_received_data))
             }
             is MigrationClientState.Success -> {
                 Text(
@@ -448,13 +448,15 @@ fun ClientProgressView(
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.primary,
                 )
-                Text(
-                    stringResource(
-                        R.string.text_please_restart_the_app_to_see_all_transferred_data,
-                    ),
-                )
+                Text(stringResource(R.string.text_close_to_finish_transfer))
                 Spacer(modifier = Modifier.height(16.dp))
-                Button(onClick = onReset) { Text(stringResource(R.string.text_done)) }
+                // The restore runs at the next cold start. The keyboard shares this process, so
+                // closing the screen alone never gets there; ending the process does, and the
+                // system rebinds the keyboard on its next use.
+                Button(onClick = { Process.killProcess(Process.myPid()) }) {
+                    Text(stringResource(R.string.text_close_fluxboard))
+                }
+                TextButton(onClick = onReset) { Text(stringResource(R.string.text_later)) }
             }
             is MigrationClientState.Error -> {
                 Text(

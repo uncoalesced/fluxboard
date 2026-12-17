@@ -101,6 +101,29 @@ class BloomTrajectoryAlignerTest {
     }
 
     @Test
+    fun `a letter the path skipped gets no sample, not the lift-off point`() {
+        // Two samples for three letters forces the corner-cutting skip past 'e'. A skipped
+        // letter used to be handed the last sample, so learnGlideWord taught 'e' that its key
+        // sits where the stroke ended, next to 'a'.
+        val rawX = floatArrayOf(4.5f, 0.8f)
+        val rawY = floatArrayOf(0.5f, 1.5f)
+        val trajectory = buildBloomTrajectory(rawX, rawY, rawX.size, 2)
+
+        val sampleIndices = IntArray(3)
+        aligner.alignAndScore(
+            trajectory = trajectory,
+            word = "tea",
+            keyCentroids = ::centroidLookup,
+            profile = profile,
+            outSampleIndices = sampleIndices,
+        )
+
+        assertEquals(0, sampleIndices[0])
+        assertEquals(-1, sampleIndices[1])
+        assertEquals(1, sampleIndices[2])
+    }
+
+    @Test
     fun `alignAndScore extracts strictly monotonic sample indices for multi-letter word`() {
         // Swipe T -> E -> A
         val rawX = floatArrayOf(4.5f, 3.5f, 2.5f, 1.6f, 0.8f)

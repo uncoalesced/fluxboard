@@ -33,35 +33,29 @@ internal object KeyProximity {
     /** Centre-to-centre distance, in key widths, at which two keys count as neighbours. */
     private const val NEIGHBOUR_RADIUS = 1.3f
 
-    private val neighbours: Map<Char, Set<Char>> = buildNeighbours()
-
-    private fun buildNeighbours(): Map<Char, Set<Char>> {
-        data class Pos(
-            val c: Char,
-            val x: Float,
-            val y: Float,
-        )
-
-        val positions =
-            ROWS.flatMapIndexed { rowIndex, row ->
-                row.mapIndexed { column, c ->
-                    Pos(c, column + ROW_OFFSET[rowIndex], rowIndex.toFloat())
+    /**
+     * Key centres in key widths (x) and rows (y). The one copy of the geometry: the touch
+     * model in [SmartKeyHitbox] reads it too, so "adjacent" and "close to the touch" cannot
+     * drift apart.
+     */
+    val positions: Map<Char, Pair<Float, Float>> =
+        buildMap {
+            ROWS.forEachIndexed { rowIndex, row ->
+                row.forEachIndexed { column, c ->
+                    put(c, (column + ROW_OFFSET[rowIndex]) to rowIndex.toFloat())
                 }
             }
-        return positions.associate { key ->
-            key.c to
-                positions
-                    .filter { other ->
-                        other.c != key.c &&
-                            run {
-                                val dx = other.x - key.x
-                                val dy = other.y - key.y
-                                dx * dx + dy * dy <= NEIGHBOUR_RADIUS * NEIGHBOUR_RADIUS
-                            }
-                    }.map { it.c }
-                    .toSet()
         }
-    }
+
+    private val neighbours: Map<Char, Set<Char>> =
+        positions.mapValues { (c, pos) ->
+            positions
+                .filter { (other, o) ->
+                    val dx = o.first - pos.first
+                    val dy = o.second - pos.second
+                    other != c && dx * dx + dy * dy <= NEIGHBOUR_RADIUS * NEIGHBOUR_RADIUS
+                }.keys
+        }
 
     /** True when [typed] and [intended] are close enough that a mispress explains the swap. */
     fun areAdjacent(

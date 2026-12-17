@@ -4,6 +4,7 @@ package com.uncoalesced.stickykeys.ui.screens.video
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.uncoalesced.stickykeys.data.local.AppPreferences
@@ -168,14 +169,27 @@ class VideoConvertViewModel
             val firstFrame =
                 try {
                     retriever.setDataSource(appContext, videoUri)
-                    retriever.getFrameAtTime(
-                        startMs * 1000L,
-                        MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                    )
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                        retriever.getScaledFrameAtTime(
+                            startMs * 1000L,
+                            MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                            256,
+                            256,
+                        )
+                    } else {
+                        retriever.getFrameAtTime(
+                            startMs * 1000L,
+                            MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                        )
+                    }
                 } finally {
                     retriever.release()
                 } ?: return null
 
-            return encodeStickerThumbnail(firstFrame)
+            return try {
+                encodeStickerThumbnail(firstFrame)
+            } finally {
+                firstFrame.recycle()
+            }
         }
     }

@@ -71,7 +71,6 @@ object BloomTriggerPredictor {
         typedWord: String,
         topCandidate: ScoredCandidate,
         runnerUpCandidate: ScoredCandidate? = null,
-        previousWord: String? = null,
         touches: List<TouchPoint>? = null,
         revertHistory: BloomRevertHistory? = null,
         adaptiveThresholdOffset: Float = 0f,

@@ -151,16 +151,19 @@ class BigramLanguageModel
          */
         private fun followerRecords(previousWord: String?): List<Pair<String, Int>>? {
             if (previousWord == null) return null
-            return table[previousWord] ?: table[previousWord.replace("'", "")]
+            // The table is lowercase; "Ok" after an undo missed the "ok" entry.
+            val key = previousWord.lowercase()
+            return table[key] ?: table[key.replace("'", "")]
         }
 
         override fun boostFor(
             previousWord: String?,
             candidate: String,
         ): Float {
+            val normalizedCandidate = candidate.lowercase()
             val followers = followerRecords(previousWord)
             val staticBoost =
-                followers?.firstOrNull { it.first == candidate }?.second?.let {
+                followers?.firstOrNull { it.first == normalizedCandidate }?.second?.let {
                     it * BIGRAM_WEIGHT_SCALE
                 } ?: 0f
             val personalBoost =

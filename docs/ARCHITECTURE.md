@@ -2,13 +2,14 @@
 
 # Architecture
 
-What the code actually does, as of `v1.0.0-testing`. Where a decision looks odd, the
+What the code actually does, as of `v1.0.0-beta-02`. Where a decision looks odd, the
 reason is usually that the obvious version was tried and broke something.
 
 ## Principles
 
 Everything works offline. The only network code in the app is device-to-device
-transfer, and nothing about typing touches it.
+transfer and optional user-initiated speech-model downloads from pinned `models-v1`
+GitHub release URLs; nothing about typing or speech decoding touches the network.
 
 No telemetry, no analytics, no crash reporter, no Play Services. This is checked
 against the built APK in CI rather than trusted.
@@ -24,13 +25,16 @@ Room indexes them.
 ```
 app  ──────────► sticker-core
  │  ────────────► keyboard-core ──► sticker-core
+ │  │                              └──► sherpa-onnx
  └  ────────────► transfer
 ```
 
 `app` is the settings and sticker-management UI, and the only module with an
-Activity. `keyboard-core` is the IME: prediction, autocorrect, glide, theming,
-layouts, clipboard, haptics. `sticker-core` is the data layer and image pipeline.
-`transfer` is pairing and migration.
+Activity (aside from `RecordAudioPermissionActivity` for mic requests).
+`keyboard-core` is the IME: prediction, autocorrect, glide, offline voice
+session control, theming, layouts, clipboard, haptics. `sherpa-onnx` wraps the
+static native AAR for offline speech recognition and Silero VAD v5. `sticker-core`
+is the data layer and image pipeline. `transfer` is pairing and migration.
 
 `keyboard-core` depends on `sticker-core` because the keyboard renders the sticker
 library inside its emoji picker.
@@ -116,7 +120,8 @@ via `duplicate()`, because navigating the shared instance's position corrupts
 concurrent lookups.
 
 `PredictionEngine` maps the compiled dictionaries (`base_dict.bin`,
-`names_dict.bin`) and bigram model (`bigram_lm.bin`), coordinates
+variant tries for US/GB/AU/CA/IN resolved through `EnglishVariant` and `VarConVariantTable`,
+and `names_dict.bin`) and bigram model (`bigram_lm.bin`), coordinates
 `PersonalLearningEngine` across in-memory L1 caches (`BloomPersonalLexicon`,
 `BloomPersonalBigramCache`) and Room L2 storage (`PersonalWordEntity`,
 `PersonalBigramEntity` in `keyboard_database`), and ranks completions.

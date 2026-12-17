@@ -112,20 +112,24 @@ class StickersViewModel
                                 checkNotNull(context.decodeBitmap(uriStr)) {
                                     "Cannot decode $uriStr"
                                 }
-                            repository.saveSticker(
-                                Sticker(
-                                    id = UUID.randomUUID().toString(),
-                                    packId = null,
-                                    categoryId = null,
-                                    isFavourite = false,
-                                    createdAt = System.currentTimeMillis(),
-                                    mimeType = "image/webp",
-                                    file = File(""),
-                                    thumbnailFile = File(""),
-                                ),
-                                encodeStickerImage(bitmap),
-                                encodeStickerThumbnail(bitmap),
-                            )
+                            try {
+                                repository.saveSticker(
+                                    Sticker(
+                                        id = UUID.randomUUID().toString(),
+                                        packId = null,
+                                        categoryId = null,
+                                        isFavourite = false,
+                                        createdAt = System.currentTimeMillis(),
+                                        mimeType = "image/webp",
+                                        file = File(""),
+                                        thumbnailFile = File(""),
+                                    ),
+                                    encodeStickerImage(bitmap),
+                                    encodeStickerThumbnail(bitmap),
+                                )
+                            } finally {
+                                bitmap.recycle()
+                            }
                         }.isFailure
                     }
                 _isBatchImporting.value = false
@@ -145,11 +149,17 @@ class StickersViewModel
         fun addCategory(name: String) {
             if (name.isBlank()) return
             launchWrite {
+                val nextSortOrder =
+                    (
+                        (uiState.value as? StickersUiState.Success)
+                            ?.categories
+                            ?.maxOfOrNull { it.sortOrder } ?: -1
+                    ) + 1
                 val newCategory =
                     Category(
                         id = UUID.randomUUID().toString(),
                         name = name.trim(),
-                        sortOrder = System.currentTimeMillis().toInt(),
+                        sortOrder = nextSortOrder,
                     )
                 repository.saveCategory(newCategory)
             }

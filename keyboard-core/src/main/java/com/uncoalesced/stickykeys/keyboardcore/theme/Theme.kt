@@ -162,6 +162,17 @@ fun StickyKeysTheme(
                 outlineVariant = colors.outline,
             )
         }
+    val materialTypography = androidx.compose.runtime.remember { fluxMaterialTypography() }
+    val materialShapes =
+        androidx.compose.runtime.remember {
+            androidx.compose.material3.Shapes(
+                extraSmall = RoundedCornerShape(4.dp),
+                small = RoundedCornerShape(4.dp),
+                medium = RoundedCornerShape(10.dp),
+                large = RoundedCornerShape(10.dp),
+                extraLarge = RoundedCornerShape(10.dp),
+            )
+        }
     CompositionLocalProvider(
         LocalStickyKeysColors provides colors,
         LocalStickyKeysTypography provides typography,
@@ -171,17 +182,10 @@ fun StickyKeysTheme(
     ) {
         MaterialTheme(
             colorScheme = materialColors,
-            typography = fluxMaterialTypography(),
+            typography = materialTypography,
             // Dialogs, menus, sheets and text fields take the brand's two radii instead of
             // Material's 28dp dialog and 16dp sheet corners.
-            shapes =
-                androidx.compose.material3.Shapes(
-                    extraSmall = RoundedCornerShape(4.dp),
-                    small = RoundedCornerShape(4.dp),
-                    medium = RoundedCornerShape(10.dp),
-                    large = RoundedCornerShape(10.dp),
-                    extraLarge = RoundedCornerShape(10.dp),
-                ),
+            shapes = materialShapes,
             content = content,
         )
     }

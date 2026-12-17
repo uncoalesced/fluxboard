@@ -4,6 +4,7 @@ package com.uncoalesced.stickykeys.keyboardcore.data.local
 import android.content.Context
 import android.content.SharedPreferences
 import com.uncoalesced.stickykeys.keyboardcore.haptics.DEFAULT_HAPTICS_PERCENT
+import com.uncoalesced.stickykeys.keyboardcore.ime.EnglishVariant
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -176,11 +177,53 @@ class KeyboardPreferences
             MutableStateFlow(prefs.getBoolean("glide_typing", true))
         val glideTypingEnabled: StateFlow<Boolean> = _glideTypingEnabled.asStateFlow()
 
+        /** Manual English variant tag (`"auto"` follows system locales). */
+        private val _englishVariantOverride =
+            MutableStateFlow(
+                prefs.getString("english_variant_override", "auto") ?: "auto",
+            )
+        val englishVariantOverride: StateFlow<String> = _englishVariantOverride.asStateFlow()
+
         // The "media_metadata" key is deliberately not read or written any more. It backed a
         // v0.1.6-BETA opt-in for showing the playing track, which needed a
         // NotificationListenerService -- and Play Protect blocks the install of any sideloaded
         // app that declares one. The service is gone (see keyboard-core's manifest), so the
         // preference has nothing left to enable. Any stored value is simply ignored.
+
+        /** Sets the manual English variant override (`"auto"` or an [EnglishVariant.tag]). */
+        fun setEnglishVariantOverride(tag: String) {
+            val normalized = EnglishVariant.fromTag(tag)?.tag ?: EnglishVariant.OVERRIDE_AUTO
+            prefs.edit().putString("english_variant_override", normalized).apply()
+            _englishVariantOverride.value = normalized
+        }
+
+        private val _voiceQualityPreference =
+            MutableStateFlow(prefs.getString("voice_quality_pref", "auto") ?: "auto")
+        val voiceQualityPreference: StateFlow<String> = _voiceQualityPreference.asStateFlow()
+
+        private val _voiceModelOverride =
+            MutableStateFlow(prefs.getString("voice_model_override", null))
+        val voiceModelOverride: StateFlow<String?> = _voiceModelOverride.asStateFlow()
+
+        private val _voiceBenchmarkLatencyMs =
+            MutableStateFlow(prefs.getLong("voice_benchmark_latency_ms", -1L))
+        val voiceBenchmarkLatencyMs: StateFlow<Long> = _voiceBenchmarkLatencyMs.asStateFlow()
+
+        private val _voiceBenchmarkModelId =
+            MutableStateFlow(prefs.getString("voice_benchmark_model_id", null))
+        val voiceBenchmarkModelId: StateFlow<String?> = _voiceBenchmarkModelId.asStateFlow()
+
+        private val _voiceDemotedTier =
+            MutableStateFlow(prefs.getString("voice_demoted_tier", null))
+        val voiceDemotedTier: StateFlow<String?> = _voiceDemotedTier.asStateFlow()
+
+        private val _voiceOnboardingDone =
+            MutableStateFlow(prefs.getBoolean("voice_onboarding_done", false))
+        val voiceOnboardingDone: StateFlow<Boolean> = _voiceOnboardingDone.asStateFlow()
+
+        private val _voiceWifiOnlyDownloads =
+            MutableStateFlow(prefs.getBoolean("voice_wifi_only_downloads", true))
+        val voiceWifiOnlyDownloads: StateFlow<Boolean> = _voiceWifiOnlyDownloads.asStateFlow()
 
         /** Turns glide typing on or off. */
         fun setGlideTyping(enabled: Boolean) {
@@ -401,6 +444,53 @@ class KeyboardPreferences
             val clamped = dp.coerceIn(0, MAX_BOTTOM_PADDING_DP)
             prefs.edit().putInt("keyboard_bottom_padding_dp", clamped).apply()
             _keyboardBottomPaddingDp.value = clamped
+        }
+
+        fun setVoiceQualityPreference(prefValue: String) {
+            prefs.edit().putString("voice_quality_pref", prefValue).apply()
+            _voiceQualityPreference.value = prefValue
+        }
+
+        fun setVoiceModelOverride(modelId: String?) {
+            val cleaned = modelId?.takeIf { it.isNotBlank() }
+            if (cleaned == null) {
+                prefs.edit().remove("voice_model_override").apply()
+            } else {
+                prefs.edit().putString("voice_model_override", cleaned).apply()
+            }
+            _voiceModelOverride.value = cleaned
+        }
+
+        fun recordVoiceBenchmark(
+            modelId: String,
+            latencyMs: Long,
+        ) {
+            prefs
+                .edit()
+                .putString("voice_benchmark_model_id", modelId)
+                .putLong("voice_benchmark_latency_ms", latencyMs)
+                .apply()
+            _voiceBenchmarkModelId.value = modelId
+            _voiceBenchmarkLatencyMs.value = latencyMs
+        }
+
+        fun setVoiceDemotedTier(modelId: String?) {
+            if (modelId == null) {
+                prefs.edit().remove("voice_demoted_tier").apply()
+            } else {
+                prefs.edit().putString("voice_demoted_tier", modelId).apply()
+            }
+            _voiceDemotedTier.value = modelId
+        }
+
+        fun setVoiceOnboardingDone(done: Boolean) {
+            prefs.edit().putBoolean("voice_onboarding_done", done).apply()
+            _voiceOnboardingDone.value = done
+        }
+
+        fun setVoiceWifiOnlyDownloads(wifiOnly: Boolean) {
+            prefs.edit().putBoolean("voice_wifi_only_downloads", wifiOnly).apply()
+            _voiceWifiOnlyDownloads.value = wifiOnly
         }
 
         companion object {

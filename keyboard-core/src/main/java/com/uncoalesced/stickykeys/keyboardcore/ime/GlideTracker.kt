@@ -7,7 +7,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import com.uncoalesced.stickykeys.keyboardcore.domain.engine.BloomTrajectory
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.GlidePoint
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.GlideStroke
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.buildBloomTrajectory
@@ -35,7 +34,6 @@ internal class GlideTracker {
 
     /** Points collected so far, in root coordinates. */
     private val points = mutableListOf<Offset>()
-    private val pointTimes = mutableListOf<Long>()
 
     /**
      * Live so the view can dim the suggestion strip or show a trail while a glide is running.
@@ -82,11 +80,8 @@ internal class GlideTracker {
     }
 
     fun begin(at: Offset) {
-        val now = System.currentTimeMillis()
         points.clear()
-        pointTimes.clear()
         points.add(at)
-        pointTimes.add(now)
         trailPoints.clear()
         trailPoints.add(at)
         isGliding.value = true
@@ -97,9 +92,7 @@ internal class GlideTracker {
         // drown the direction changes that identify which letters were aimed at.
         val last = points.lastOrNull()
         if (last != null && (last - to).getDistance() < MIN_SAMPLE_DISTANCE_PX) return
-        val now = System.currentTimeMillis()
         points.add(to)
-        pointTimes.add(now)
         trailPoints.add(to)
     }
 
@@ -109,18 +102,16 @@ internal class GlideTracker {
         trailPoints.clear()
         if (points.size < 2) {
             points.clear()
-            pointTimes.clear()
             return null
         }
         val width = keyWidthPx.coerceAtLeast(1f)
         val rawX = FloatArray(points.size)
         val rawY = FloatArray(points.size)
-        val rawTimes = pointTimes.toLongArray()
         for (i in points.indices) {
             rawX[i] = points[i].x / width
             rawY[i] = points[i].y / width
         }
-        val bloomTrajectory = buildBloomTrajectory(rawX, rawY, points.size, 48, rawTimes)
+        val bloomTrajectory = buildBloomTrajectory(rawX, rawY, points.size, 48)
 
         val centroids = mutableMapOf<Char, Pair<Float, Float>>()
         for ((k, rect) in keyRects) {
@@ -138,7 +129,6 @@ internal class GlideTracker {
                 )
             }
         points.clear()
-        pointTimes.clear()
         val legacyStroke = buildGlideStroke(samples)
         val stroke =
             legacyStroke.copy(
@@ -148,33 +138,8 @@ internal class GlideTracker {
         return if (stroke.isUsable) stroke else null
     }
 
-    /** Returns the center of [key] in normalized key-width units. */
-    fun keyCentroid(key: Char): Pair<Float, Float>? {
-        val rect = keyRects[key.lowercaseChar()] ?: return null
-        val width = keyWidthPx.coerceAtLeast(1f)
-        return Pair(rect.center.x / width, rect.center.y / width)
-    }
-
-    /** Exposes BloomTrajectory directly if needed. */
-    fun finishBloom(): BloomTrajectory? {
-        if (points.size < 2) return null
-        val width = keyWidthPx.coerceAtLeast(1f)
-        val rawX = FloatArray(points.size)
-        val rawY = FloatArray(points.size)
-        val rawTimes = pointTimes.toLongArray()
-        for (i in points.indices) {
-            rawX[i] = points[i].x / width
-            rawY[i] = points[i].y / width
-        }
-        points.clear()
-        pointTimes.clear()
-        val traj = buildBloomTrajectory(rawX, rawY, rawX.size, 48, rawTimes)
-        return if (traj.isUsable) traj else null
-    }
-
     fun cancel() {
         points.clear()
-        pointTimes.clear()
         trailPoints.clear()
         isGliding.value = false
     }

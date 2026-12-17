@@ -33,7 +33,7 @@ class MigrationPackagerTest {
     @Before
     fun setup() {
         context = ApplicationProvider.getApplicationContext()
-        packager = MigrationPackager(context)
+        packager = MigrationPackager(context) { true }
 
         // Setup a dummy keyboard_database
         dbPath = context.getDatabasePath("keyboard_database")
@@ -50,6 +50,8 @@ class MigrationPackagerTest {
         context.deleteDatabase("keyboard_database")
         File(context.cacheDir, "migration_payload.zip").delete()
         File(context.filesDir, "stickers").deleteRecursively()
+        File(context.filesDir, StagedRestore.STAGING_DIR).deleteRecursively()
+        File(context.filesDir, StagedRestore.MARKER).delete()
         File(context.getDatabasePath("dummy").parentFile, "evil.db").delete()
     }
 
@@ -134,26 +136,65 @@ class MigrationPackagerTest {
     }
 
     @Test
-    fun `extractDataFromStream ignores zip-slip entries`() {
+    fun `extractDataFromStream stages allowed entries and drops everything else`() {
         val baos = ByteArrayOutputStream()
         ZipOutputStream(baos).use { zos ->
-            zos.putNextEntry(ZipEntry("stickers/good.webp"))
-            zos.write(byteArrayOf(1, 2, 3))
-            zos.closeEntry()
-            // Crafted entry that tries to escape into the databases directory.
-            zos.putNextEntry(ZipEntry("stickers/../../databases/evil.db"))
-            zos.write(byteArrayOf(9, 9, 9))
-            zos.closeEntry()
+            fun put(
+                name: String,
+                bytes: ByteArray,
+            ) {
+                zos.putNextEntry(ZipEntry(name))
+                zos.write(bytes)
+                zos.closeEntry()
+            }
+            put("files/stickers/good.webp", byteArrayOf(1, 2, 3))
+            // Crafted entries: a traversal, and a prefs file the transfer never sends.
+            put("files/stickers/../../databases/evil.db", byteArrayOf(9))
+            put("shared_prefs/other_app.xml", byteArrayOf(9))
         }
 
         runBlocking {
             packager.extractDataFromStream(ByteArrayInputStream(baos.toByteArray()))
         }
 
-        // The legitimate entry lands inside the stickers directory.
-        assertTrue(File(File(context.filesDir, "stickers"), "good.webp").exists())
-        // The escaping entry must NOT have been written to the databases dir.
+        val staging = File(context.filesDir, StagedRestore.STAGING_DIR)
+        assertTrue(File(staging, "files/stickers/good.webp").exists())
+        // Nothing live is touched before the next start.
+        assertFalse(File(File(context.filesDir, "stickers"), "good.webp").exists())
         val escaped = File(context.getDatabasePath("dummy").parentFile, "evil.db")
-        assertFalse("zip-slip entry must not escape the target directory", escaped.exists())
+        assertFalse("zip-slip entry must not escape", escaped.exists())
+        assertEquals(listOf("files"), staging.list()!!.toList())
+        // Staging alone never schedules a restore; the client marks it once complete.
+        assertFalse(File(context.filesDir, StagedRestore.MARKER).exists())
+    }
+
+    @Test
+    fun `a database that cannot be checkpointed fails the package`() {
+        val busy = MigrationPackager(context) { false }
+
+        val result = runCatching { runBlocking { busy.packageDataToTempFile(true) } }
+
+        assertTrue(result.isFailure)
+    }
+
+    @Test
+    fun `extractDataFromStream rejects archives exceeding max entry cap and deletes staging`() {
+        val baos = ByteArrayOutputStream()
+        ZipOutputStream(baos).use { zos ->
+            for (i in 0..MigrationPackager.MAX_ZIP_ENTRIES) {
+                zos.putNextEntry(ZipEntry("files/stickers/s$i.webp"))
+                zos.write(byteArrayOf(1))
+                zos.closeEntry()
+            }
+        }
+        val result =
+            runCatching {
+                runBlocking {
+                    packager.extractDataFromStream(ByteArrayInputStream(baos.toByteArray()))
+                }
+            }
+        assertTrue(result.isFailure)
+        val staging = File(context.filesDir, StagedRestore.STAGING_DIR)
+        assertFalse("Staging must be deleted when zip cap is exceeded", staging.exists())
     }
 }

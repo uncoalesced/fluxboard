@@ -35,11 +35,17 @@ import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysTheme
 import com.uncoalesced.stickykeys.keyboardcore.theme.TypeScale
 import com.uncoalesced.stickykeys.keyboardcore.theme.motionMs
 import com.uncoalesced.stickykeys.keyboardcore.theme.rememberSystemAnimatorScale
+import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceSessionState
 import com.uncoalesced.stickykeys.stickercore.data.file.StickerFileManager
 import com.uncoalesced.stickykeys.stickercore.domain.model.Sticker
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /** Short enough not to sit between the user and their keyboard. */
 internal const val MODE_TRANSITION_MS = 150
+
+private val IdleVoiceStateFlow: StateFlow<VoiceSessionState> =
+    MutableStateFlow(VoiceSessionState.Idle)
 
 /**
  * The mode-intercepting wrapper around the real [KeyboardController], allocated once.
@@ -59,6 +65,10 @@ internal fun rememberInterceptingController(
         object : KeyboardController {
             override fun commitText(text: String) = delegate.commitText(text)
 
+            override fun setComposingText(text: String) = delegate.setComposingText(text)
+
+            override fun finishComposingText() = delegate.finishComposingText()
+
             override fun textBeforeCursor(maxChars: Int): String =
                 delegate.textBeforeCursor(maxChars)
 
@@ -72,8 +82,6 @@ internal fun rememberInterceptingController(
             override fun deleteBefore(charCount: Int) = delegate.deleteBefore(charCount)
 
             override fun sendEnter() = delegate.sendEnter()
-
-            override fun handleEditorAction() = delegate.handleEditorAction()
 
             override fun switchMode(mode: AppMode) {
                 appModeState.value = mode
@@ -99,6 +107,10 @@ fun MainIMEView(
     emojiPickerViewModel: EmojiPickerViewModel,
     fileManager: StickerFileManager,
     onStickerClick: (Sticker) -> Unit,
+    voiceState: StateFlow<VoiceSessionState> = IdleVoiceStateFlow,
+    onMicClick: () -> Unit = {},
+    onVoiceStopClick: () -> Unit = {},
+    onVoiceCancelClick: () -> Unit = {},
 ) {
     val appModeState = remember { mutableStateOf(AppMode.TYPING) }
     val currentAppMode = appModeState.value
@@ -117,6 +129,22 @@ fun MainIMEView(
     val inputSession by typingViewModel.inputSession.collectAsState()
     LaunchedEffect(inputSession) {
         appModeState.value = AppMode.TYPING
+    }
+
+    // Panels edit through this keyboard's own controller, so their edits look predicted and
+    // onUpdateSelection never resyncs. Without one read on the way back, a glide offer still in
+    // the strip sizes its replace to the glide and deletes the emoji just sent. One bounded read
+    // per panel visit, never per key.
+    val leftTyping = remember { mutableStateOf(false) }
+    LaunchedEffect(currentAppMode) {
+        if (currentAppMode != AppMode.TYPING) {
+            leftTyping.value = true
+        } else if (leftTyping.value) {
+            leftTyping.value = false
+            typingViewModel.onEditorContextChanged(
+                interceptingController.textBeforeCursor(WORD_CONTEXT_CHARS),
+            )
+        }
     }
 
     // Sizing is read once, here, and published to every mode. rememberImePanelHeight() is
@@ -227,6 +255,10 @@ fun MainIMEView(
                                 TypingKeyboardView(
                                     keyboardController = interceptingController,
                                     typingViewModel = typingViewModel,
+                                    voiceState = voiceState,
+                                    onMicClick = onMicClick,
+                                    onVoiceStopClick = onVoiceStopClick,
+                                    onVoiceCancelClick = onVoiceCancelClick,
                                 )
                             }
                             AppMode.EMOJI_PICKER, AppMode.STICKER_PICKER -> {
@@ -293,6 +325,7 @@ fun MainIMEView(
                                     viewModel = clipboardIMEViewModel,
                                     onPasteText = { text ->
                                         interceptingController.commitText(text)
+                                        typingViewModel.onClipPasted()
                                         interceptingController.switchMode(AppMode.TYPING)
                                     },
                                     onBackToKeyboard = {

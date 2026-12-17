@@ -60,12 +60,11 @@ class StickerFileProvider : FileProvider() {
     ): Cursor {
         val source = super.query(uri, projection, selection, selectionArgs, sortOrder)
         val extension = extensionFor(getType(uri)) ?: return source
+        val columns = source.columnNames
+        val nameIndex = columns.indexOf(OpenableColumns.DISPLAY_NAME)
+        if (nameIndex < 0 || !source.moveToFirst()) return source
 
         return try {
-            val columns = source.columnNames
-            val nameIndex = columns.indexOf(OpenableColumns.DISPLAY_NAME)
-            if (nameIndex < 0 || !source.moveToFirst()) return source
-
             val rewritten = MatrixCursor(columns, source.count)
             do {
                 val row =

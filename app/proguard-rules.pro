@@ -48,3 +48,17 @@
 -keepclassmembers class * extends androidx.room.RoomDatabase {
     <init>();
 }
+
+# --- WorkManager InputMerger implementations ---------------------------------
+#
+# WorkManager instantiates InputMerger subclasses reflectively by class name
+# via Class.forName(className).getDeclaredConstructor().newInstance() when
+# executing workers (OverwritingInputMerger is the default). Under R8 full mode
+# the no-arg constructor has no direct call site and gets stripped, causing
+# NoSuchMethodException: OverwritingInputMerger.<init> [] at download start.
+-keepclassmembers class * extends androidx.work.InputMerger {
+    <init>();
+}
+
+# sherpa-onnx JNI classes are called back by native C++ code.
+-keep class com.k2fsa.sherpa.onnx.** { *; }

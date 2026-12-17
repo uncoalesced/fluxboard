@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
 import com.aureusapps.android.webpandroid.encoder.WebPAnimEncoder
 import com.shakster.gifkt.GifEncoder
 import kotlinx.coroutines.Dispatchers
@@ -46,16 +47,30 @@ class AndroidAnimatedStickerConverter
 
                     val buffer = Buffer()
                     val gifEncoder = if (targetFormat == "image/gif") GifEncoder(buffer) else null
+                    var extractedFrames = 0
 
                     for (i in 0 until frameCount) {
                         val timeUs = (startMs + i * intervalMs) * 1000L
+                        // CLOSEST, not CLOSEST_SYNC: the sync frame is the nearest keyframe,
+                        // one every 1-2 s on most phones, so a clip played as a slideshow.
+                        // Decoding at the output size also avoids a full 4K bitmap per frame.
                         val rawBmp =
-                            retriever.getFrameAtTime(
-                                timeUs,
-                                MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                            )
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                                retriever.getScaledFrameAtTime(
+                                    timeUs,
+                                    MediaMetadataRetriever.OPTION_CLOSEST,
+                                    quality.maxDimensionPx,
+                                    quality.maxDimensionPx,
+                                )
+                            } else {
+                                retriever.getFrameAtTime(
+                                    timeUs,
+                                    MediaMetadataRetriever.OPTION_CLOSEST,
+                                )
+                            }
 
                         if (rawBmp != null) {
+                            extractedFrames++
                             val scaledBmp = scaleToMaxDimension(rawBmp, quality.maxDimensionPx)
 
                             val width = scaledBmp.width
@@ -90,7 +105,15 @@ class AndroidAnimatedStickerConverter
 
                     if (targetFormat == "image/gif") {
                         gifEncoder?.close()
-                        Result.success(buffer.readByteArray())
+                        if (extractedFrames == 0) {
+                            Result.failure(
+                                IllegalStateException(
+                                    "No frames could be extracted from the video",
+                                ),
+                            )
+                        } else {
+                            Result.success(buffer.readByteArray())
+                        }
                     } else {
                         val encoder =
                             webpEncoder
@@ -162,23 +185,24 @@ class AndroidAnimatedStickerConverter
                 if (fourCC(bytes, 0) != "RIFF") return false
                 if (fourCC(bytes, 8) != "WEBP") return false
 
-                var offset = 12
+                var offset = 12L
                 var hasAnimFlag = false
                 var anmfCount = 0
-                while (offset + 8 <= bytes.size) {
-                    val chunkId = fourCC(bytes, offset)
-                    val chunkSize = readUInt32Le(bytes, offset + 4)
-                    if (chunkSize < 0 || offset + 8 + chunkSize > bytes.size) break
+                while (offset + 8L <= bytes.size.toLong()) {
+                    val off = offset.toInt()
+                    val chunkId = fourCC(bytes, off)
+                    val chunkSize = readUInt32Le(bytes, off + 4).toLong() and 0xFFFF_FFFFL
+                    if (chunkSize > bytes.size.toLong() - offset - 8L) break
 
                     when (chunkId) {
                         "VP8X" -> {
-                            val flags = bytes[offset + 8].toInt() and 0xFF
+                            val flags = bytes[off + 8].toInt() and 0xFF
                             if (flags and 0x02 != 0) hasAnimFlag = true
                         }
                         "ANMF" -> anmfCount++
                     }
                     // Chunks are padded to even sizes per the RIFF spec.
-                    offset += 8 + chunkSize + (chunkSize and 1)
+                    offset += 8L + chunkSize + (chunkSize and 1L)
                 }
                 return hasAnimFlag && anmfCount >= 2
             }

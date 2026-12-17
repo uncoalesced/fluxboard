@@ -167,11 +167,9 @@ class SymbolPageLayoutTest {
             listOf("SYMBOLS_SHIFT", "\"", "*", "'", ":", "/", "!", "?", "+", "DEL"),
             rows[2],
         )
-        // EMOJI is a deliberate deviation from the reference, which draws no emoji key here.
-        // Keeping it preserves one-tap emoji access from the symbols page. The token was
-        // "STICKERS" until the two picker doors were separated; the key and its behaviour are
-        // unchanged, only the name now says which tab it lands on.
-        assertEquals(listOf("ABC", "EMOJI", ",", "SPACE", ".", "ENTER"), rows[3])
+        // The second key opens the number pad. It held the emoji key until the pad existed;
+        // emoji stays on the letters page, one tap from here.
+        assertEquals(listOf("ABC", "NUMPAD", ",", "SPACE", ".", "ENTER"), rows[3])
     }
 
     @Test

@@ -2,7 +2,7 @@
 
 # Privacy policy
 
-Last updated 21 November 2026. Applies to FluxBoard `v1.0.0-testing` and later.
+Last updated 17 December 2026. Applies to FluxBoard `v1.0.0-beta-02` and later.
 
 A keyboard sees everything you type. Passwords, one-time codes, messages you
 would not repeat to anyone. That is the whole reason this app is built the way it
@@ -31,7 +31,8 @@ read it, and it is deleted when you uninstall.
 | Stickers | `files/stickers/` | The image bytes. |
 | Sticker index, categories, favourites | `stickykeys_db` | Metadata only; the bytes stay on disk. |
 | Themes, layouts, background images | `files/themes/`, `files/layouts/`, `files/theme_backgrounds/` | Including any you make. |
-| Settings | `shared_prefs/` | Sizes, toggles, which theme and layout are active. |
+| Offline speech models | `files/voice_models/` | Optional user-downloaded or sideloaded ONNX voice models checked by SHA-256; excluded from cloud backup. |
+| Settings | `shared_prefs/` | Sizes, toggles, voice tier, which theme and layout are active. |
 | Recently used emoji | `shared_prefs/` | A short ordered list, rewritten as you use it. |
 
 None of this is transmitted anywhere.
@@ -111,9 +112,7 @@ keyboard is in one of the privacy states above.
 The app declares `INTERNET` and `ACCESS_NETWORK_STATE`. Nothing about typing uses
 them.
 
-They exist for device-to-device transfer: moving your library to another phone of
-yours over the same Wi-Fi network, paired with a QR code, with no server in the
-middle.
+They exist for two user-initiated flows: device-to-device transfer (moving your library to another phone of yours over the same Wi-Fi network, paired with a QR code, with no server in the middle) and downloading an optional offline speech-to-text model (Moonshine Tiny EN, Moonshine Base EN, or Parakeet TDT 0.6B v2 INT8) from pinned `https://github.com/uncoalesced/fluxboard/releases/download/models-v1/` URLs with SHA-256 verification and Wi-Fi-only defaults in the app module. Voice audio captured from your microphone stays in RAM inside `VoiceSessionController` (never written to disk as audio files and never sent over the network).
 
 There is also code for an off-network relay for sharing a single sticker by link.
 It is not deployed anywhere and the feature does not work in this build. When it
@@ -121,14 +120,16 @@ does, it will get its own section here describing exactly what the relay can and
 cannot see, and it will stay opt-in per share.
 
 Nothing else in the app opens a socket. Not the keyboard, not prediction, not
-theming, not sticker creation, not GIF conversion.
+offline voice decoding, not theming, not sticker creation, not GIF conversion.
 
 ## Permissions, and why each one exists
 
 | Permission | Why | When it is asked for |
 |---|---|---|
-| `INTERNET`, `ACCESS_NETWORK_STATE` | Device-to-device transfer on your own network | Not a prompted permission |
+| `INTERNET`, `ACCESS_NETWORK_STATE` | Local Wi-Fi device transfer and optional user-initiated `models-v1` speech model downloads | Not a prompted permission |
 | `VIBRATE` | Keyboard haptics | Not a prompted permission |
+| `RECORD_AUDIO` | On-device offline speech-to-text dictation in the keyboard | Only when you tap the mic button without permission already granted |
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED` | Keeping user-initiated voice model downloads alive across background execution and reboots via WorkManager | Not a prompted permission |
 | `READ_MEDIA_IMAGES` (Android 13+) | Reading a screenshot or photo you chose to import | When you tap Extract Screenshot or import |
 | `READ_MEDIA_VISUAL_USER_SELECTED` (Android 14+) | Lets you grant access to specific photos instead of all of them | Same prompt |
 | `READ_EXTERNAL_STORAGE` (Android 12 and below only, capped at API 32) | The older equivalent of the above | When you tap Extract Screenshot or import |
@@ -148,9 +149,9 @@ Android's automatic backup is enabled, but scoped. The scoping is the mechanism,
 so it is worth being precise: both rule files are include-only, and once a scope
 contains any include, everything not listed is already excluded.
 
-Neither `keyboard_database` nor the three `.bin` learning stores appear in
+Neither `keyboard_database`, `files/voice_models/`, nor the three `.bin` learning stores appear in
 either list. That is what keeps your personal dictionary, bigrams, spatial and
-threshold calibration, and clipboard history off Google's servers.
+threshold calibration, voice models, and clipboard history off Google's servers.
 
 Sticker bytes and the sticker index are left out of cloud backup together. The
 25 MB cloud quota does not degrade gracefully, and an index restored without its

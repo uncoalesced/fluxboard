@@ -178,7 +178,10 @@ class BloomTrajectoryAligner {
             if (outSampleIndices != null) {
                 var currS = tCount - 1
                 var currV = lastV
-                val vertexBestSample = IntArray(vertexCount) { tCount - 1 }
+                // -1 means "no sample": a letter the path skipped by cutting the corner. It used
+                // to start at the lift-off sample, so a skipped letter learned that its key sits
+                // where the stroke ended. learnGlideWord ignores indices outside the trajectory.
+                val vertexBestSample = IntArray(vertexCount) { -1 }
 
                 while (currS > 0 && currV >= 0) {
                     vertexBestSample[currV] = currS
@@ -231,12 +234,8 @@ class BloomTrajectoryAligner {
                 }
             }
 
-            // 7. Doubled-letter dwell credit: doubled letter collapses onto same vertex with neutral cost
-            val doubledCredit = 0f
-
-            val totalScore =
-                startCost + endCost + (normalizedDtwCost * 2.2f) + pivotDelta - doubledCredit
-            return totalScore
+            // A doubled letter collapses onto the same vertex at no cost; see COST_DOUBLE_LETTER.
+            return startCost + endCost + (normalizedDtwCost * 2.2f) + pivotDelta
         }
     }
 

@@ -1,0 +1,60 @@
+// Engineered by uncoalesced
+package com.uncoalesced.stickykeys.voice
+
+import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceModelManifest
+import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceModelSpec
+
+sealed interface DownloadPreconditionResult {
+    data object Allowed : DownloadPreconditionResult
+
+    data class DisallowedUrl(
+        val url: String,
+    ) : DownloadPreconditionResult
+
+    data class InsufficientSpace(
+        val requiredBytes: Long,
+        val availableBytes: Long,
+    ) : DownloadPreconditionResult
+
+    data class MeteredBlocked(
+        val sizeBytes: Long,
+    ) : DownloadPreconditionResult
+
+    data class RetryLimitExceeded(
+        val attemptCount: Int,
+    ) : DownloadPreconditionResult
+}
+
+object VoiceDownloadPolicy {
+    const val MAX_RETRY_ATTEMPTS = 3
+    const val METERED_GUARD_THRESHOLD_BYTES = 100L * 1024L * 1024L
+    const val SPACE_HEADROOM_MULTIPLIER = 2L
+
+    fun checkPreconditions(
+        spec: VoiceModelSpec,
+        downloadUrl: String,
+        availableDiskBytes: Long,
+        isMeteredNetwork: Boolean,
+        allowMetered: Boolean,
+        runAttemptCount: Int,
+    ): DownloadPreconditionResult {
+        if (!downloadUrl.startsWith(VoiceModelManifest.ALLOWED_MODELS_BASE_URL) ||
+            downloadUrl.contains("..") ||
+            downloadUrl.contains('?') ||
+            downloadUrl.contains('#')
+        ) {
+            return DownloadPreconditionResult.DisallowedUrl(downloadUrl)
+        }
+        if (runAttemptCount >= MAX_RETRY_ATTEMPTS) {
+            return DownloadPreconditionResult.RetryLimitExceeded(runAttemptCount)
+        }
+        val requiredBytes = spec.diskBytes * SPACE_HEADROOM_MULTIPLIER
+        if (availableDiskBytes < requiredBytes) {
+            return DownloadPreconditionResult.InsufficientSpace(requiredBytes, availableDiskBytes)
+        }
+        if (spec.diskBytes > METERED_GUARD_THRESHOLD_BYTES && isMeteredNetwork && !allowMetered) {
+            return DownloadPreconditionResult.MeteredBlocked(spec.diskBytes)
+        }
+        return DownloadPreconditionResult.Allowed
+    }
+}

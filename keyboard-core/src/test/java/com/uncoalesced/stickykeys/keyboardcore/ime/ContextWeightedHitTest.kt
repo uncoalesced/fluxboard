@@ -233,6 +233,12 @@ class ContextWeightedHitTest {
             buffer.append(text)
         }
 
+        override fun setComposingText(text: String) {
+            buffer.append(text)
+        }
+
+        override fun finishComposingText() = Unit
+
         override fun textBeforeCursor(maxChars: Int): String = buffer.toString().takeLast(maxChars)
 
         override fun replaceTextBeforeCursor(
@@ -258,8 +264,6 @@ class ContextWeightedHitTest {
         override fun sendEnter() {
             buffer.append('\n')
         }
-
-        override fun handleEditorAction() = Unit
 
         override fun switchMode(mode: AppMode) = Unit
 
