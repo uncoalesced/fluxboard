@@ -94,12 +94,16 @@ class PersonalLearningEngine(
                 synchronized(dbLock) {
                     if (generation != clearGeneration.get()) return@launch
                     block()
+                    if (generation == clearGeneration.get()) {
+                        onMemoryMutated?.invoke()
+                    }
                 }
-                onMemoryMutated?.invoke()
             } catch (e: Exception) {
             }
         }
     }
+
+    internal fun currentClearGeneration(): Int = clearGeneration.get()
 
     /**
      * One rule for what may be learned, shared by every write path. Four copies of it had
@@ -155,10 +159,11 @@ class PersonalLearningEngine(
             recentBigrams?.forEach { bigram ->
                 val current = bigramCache.countFor(bigram.previousWord, bigram.nextWord)
                 if (bigram.count > current) {
-                    bigramCache.recordTransition(
+                    bigramCache.recordTransitionAt(
                         bigram.previousWord,
                         bigram.nextWord,
                         bigram.count - current,
+                        bigram.lastUsedTimestamp,
                     )
                 }
             }
