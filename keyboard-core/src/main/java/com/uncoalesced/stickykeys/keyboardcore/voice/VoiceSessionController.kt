@@ -15,6 +15,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -114,7 +115,6 @@ class VoiceSessionController(
         AndroidPcmAudioSourceFactory.create()
     },
     private val commitDispatcher: (() -> Unit) -> Unit = { block ->
-        val mainHandler = Handler(Looper.getMainLooper())
         if (Looper.myLooper() == Looper.getMainLooper()) {
             block()
         } else {
@@ -123,6 +123,12 @@ class VoiceSessionController(
     },
     private val onLatencyDemotion: (String) -> Unit = {},
 ) {
+    private val releaseHook: () -> Unit = { releaseLoadedModelsBlocking() }
+
+    init {
+        store.registerSessionReleaseHook(releaseHook)
+    }
+
     private val readerDispatcher =
         Executors
             .newSingleThreadExecutor { r ->
@@ -279,19 +285,41 @@ class VoiceSessionController(
     }
 
     fun releaseLoadedModelsNow() {
+        idleUnloadJob?.cancel()
+        idleUnloadJob = null
         invalidateAndStopNow()
-        if (cachedRecognizer != null || cachedVad != null) {
-            decodeScope.launch {
-                unloadBackendsInternal()
-            }
+        decodeScope.launch {
+            unloadBackendsInternal()
         }
     }
 
-    fun shutdown() {
+    internal fun releaseLoadedModelsBlocking(timeoutMs: Long = 2_000L) {
+        idleUnloadJob?.cancel()
+        idleUnloadJob = null
         invalidateAndStopNow()
-        if (cachedRecognizer != null || cachedVad != null) {
-            decodeScope.launch {
+        val done = java.util.concurrent.CountDownLatch(1)
+        decodeScope.launch {
+            try {
                 unloadBackendsInternal()
+            } finally {
+                done.countDown()
+            }
+        }
+        runCatching { done.await(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS) }
+    }
+
+    fun shutdown() {
+        store.clearSessionReleaseHook(releaseHook)
+        idleUnloadJob?.cancel()
+        idleUnloadJob = null
+        invalidateAndStopNow()
+        readerScope.cancel()
+        decodeScope.launch {
+            try {
+                unloadBackendsInternal()
+            } finally {
+                runCatching { readerDispatcher.close() }
+                runCatching { decodeDispatcher.close() }
             }
         }
     }
@@ -384,6 +412,7 @@ class VoiceSessionController(
             vad.reset()
             val utteranceBuffer = FloatArray(MAX_UTTERANCE_SAMPLES)
             var bufferedSamples = 0
+            var silenceSamples = 0
             var lastPartialDecodeMs = System.currentTimeMillis()
             var lastPartialText = ""
 
@@ -391,7 +420,14 @@ class VoiceSessionController(
                 if (!isCurrentToken(token)) break
                 vad.acceptWaveform(frame.samples)
 
-                if (vad.isSpeechDetected() || bufferedSamples > 0) {
+                val speechActive = vad.isSpeechDetected()
+                if (speechActive) {
+                    silenceSamples = 0
+                } else if (bufferedSamples > 0) {
+                    silenceSamples += frame.samples.size
+                }
+
+                if (speechActive || bufferedSamples > 0) {
                     val copyCount =
                         frame.samples.size.coerceAtMost(MAX_UTTERANCE_SAMPLES - bufferedSamples)
                     if (copyCount > 0) {
@@ -407,6 +443,7 @@ class VoiceSessionController(
                 }
 
                 if (vad.hasSegment()) {
+                    silenceSamples = 0
                     while (vad.hasSegment() && isCurrentToken(token)) {
                         val segment = vad.popSegment()
                         bufferedSamples = 0
@@ -422,6 +459,24 @@ class VoiceSessionController(
                             )
                             lastPartialText = ""
                         }
+                    }
+                } else if (
+                    !speechActive &&
+                    bufferedSamples > 0 &&
+                    silenceSamples >= SILENCE_RESET_SAMPLES
+                ) {
+                    // Drop single-frame noise triggers that never produced a speech segment so we do
+                    // not keep appending and re-decoding 30 seconds of silence.
+                    bufferedSamples = 0
+                    silenceSamples = 0
+                    if (lastPartialText.isNotEmpty() && isCurrentToken(token)) {
+                        lastPartialText = ""
+                        dispatchGuarded(token) {
+                            commitTarget.setComposingText("")
+                            commitTarget.finishComposingText()
+                        }
+                    } else {
+                        lastPartialText = ""
                     }
                 } else if (audioChannel.isEmpty && isCurrentToken(token)) {
                     val now = System.currentTimeMillis()
@@ -594,16 +649,21 @@ class VoiceSessionController(
         cachedRecognizer?.close()
         cachedRecognizer = null
         cachedModelId = null
-        store.activeModelId = null
+        store.activeModelId = spec.id
         val created =
-            backendFactory.createRecognizer(
-                spec = spec,
-                modelDir = modelDir,
-                threads = DEFAULT_THREADS,
-            )
+            try {
+                backendFactory.createRecognizer(
+                    spec = spec,
+                    modelDir = modelDir,
+                    threads = DEFAULT_THREADS,
+                )
+            } catch (t: Throwable) {
+                store.activeModelId = null
+                isModelLoaded = false
+                throw t
+            }
         cachedRecognizer = created
         cachedModelId = spec.id
-        store.activeModelId = spec.id
         isModelLoaded = true
         return created
     }
@@ -646,11 +706,15 @@ class VoiceSessionController(
     )
 
     companion object {
+        private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
         private const val DEFAULT_THREADS = 2
         private const val AUDIO_CHANNEL_CAPACITY = 32
         private const val PARTIAL_INTERVAL_MS = 300L
         private const val MIN_PARTIAL_SAMPLES = 4800 // 300 ms @ 16 kHz
         private const val MIN_FINAL_SAMPLES = 2400 // 150 ms @ 16 kHz
+
+        // 1.0 s > Silero minSilenceDuration (0.35 s)
+        private const val SILENCE_RESET_SAMPLES = 16_000
         private const val MAX_UTTERANCE_SAMPLES = 16_000 * 30 // 30 s cap
         private const val SLOW_DECODE_DEMOTE_STREAK = 2
         private const val IDLE_UNLOAD_DELAY_MS = 60_000L
