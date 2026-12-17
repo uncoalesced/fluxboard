@@ -146,11 +146,14 @@ internal fun KeyboardRowsView(
     onKeyRevoke: (String) -> Unit = {},
     enterAction: Int = EditorInfo.IME_ACTION_UNSPECIFIED,
     edgeInset: Dp = 0.dp,
+    startEdgeInset: Dp = edgeInset,
     onTouchPress: ((String, TouchPoint) -> Unit)? = null,
 ) {
     val rows =
-        remember(keyRows, edgeInset) {
-            keyRows.rows.map { RowCells(rowCells(it, edgeInset)) }
+        remember(keyRows, startEdgeInset, edgeInset) {
+            keyRows.rows.map {
+                RowCells(rowCells(it, edgeInset = edgeInset, startEdgeInset = startEdgeInset))
+            }
         }
 
     // One strip for the whole grid, not one per key. A popup owned by the key that opened it
@@ -206,7 +209,8 @@ internal fun KeyboardRowsView(
             for (cells in rows) {
                 KeyRowLayout(
                     cells = cells,
-                    edgeInset = edgeInset,
+                    startEdgeInset = startEdgeInset,
+                    endEdgeInset = edgeInset,
                     // Rows share whatever height is left after the suggestion strip rather than
                     // each claiming a fixed key height. That is what lets the same layout work in
                     // a short landscape window without overflowing it.
@@ -241,6 +245,7 @@ internal fun KeyboardRowsView(
                                     displayLabel = keyDef.displayLabel,
                                     shift = shiftRenderingFor(mode),
                                     enterAction = enterAction,
+                                    compactSpaceIcon = mode == KeyboardMode.NUMPAD,
                                 ),
                             hint = keyDef.hint,
                             keyAlternates = keyDef.alternates,
@@ -347,6 +352,7 @@ internal data class RowCells(
 internal fun rowCells(
     row: List<KeyDefinition>,
     edgeInset: Dp = 0.dp,
+    startEdgeInset: Dp = edgeInset,
 ): List<RowCell> {
     val keys = row.toMutableList()
     val isSpacer = { k: KeyDefinition -> k.output == KeyboardLayouts.SPACER }
@@ -367,7 +373,7 @@ internal fun rowCells(
             KeyDrawInset(
                 startFraction = lead / weight,
                 endFraction = trail / weight,
-                startDp = if (i == 0) edgeInset else 0.dp,
+                startDp = if (i == 0) startEdgeInset else 0.dp,
                 endDp = if (i == keys.lastIndex) edgeInset else 0.dp,
             )
         RowCell(key, weight, inset)
@@ -377,7 +383,7 @@ internal fun rowCells(
 /**
  * Lays out one row of [cells] across the full width.
  *
- * Weights share the width left after [edgeInset] at each end, and that inset is then added to
+ * Weights share the width left after edge insets, and those insets are then added to
  * the first and last cell, so every key lands on exactly the pixel it did when the margin was
  * padding around the grid. Cell edges are cumulative rather than per-cell rounded, so the row
  * tiles with no gap between neighbours for a tap to fall into.
@@ -385,7 +391,8 @@ internal fun rowCells(
 @Composable
 private fun KeyRowLayout(
     cells: RowCells,
-    edgeInset: Dp,
+    startEdgeInset: Dp,
+    endEdgeInset: Dp,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
@@ -393,8 +400,9 @@ private fun KeyRowLayout(
         val width = constraints.maxWidth
         val height =
             if (constraints.hasBoundedHeight) constraints.maxHeight else constraints.minHeight
-        val edge = edgeInset.roundToPx()
-        val inner = (width - 2 * edge).coerceAtLeast(0)
+        val startEdge = startEdgeInset.roundToPx()
+        val endEdge = endEdgeInset.roundToPx()
+        val inner = (width - startEdge - endEdge).coerceAtLeast(0)
         val total = cells.cells.sumOf { it.weight.toDouble() }.takeIf { it > 0.0 } ?: 1.0
         var cumulative = 0.0
         var left = 0
@@ -405,7 +413,7 @@ private fun KeyRowLayout(
                     if (i == measurables.lastIndex) {
                         width
                     } else {
-                        edge + (inner * cumulative / total).roundToInt()
+                        startEdge + (inner * cumulative / total).roundToInt()
                     }
                 val cellLeft = left
                 left = right
