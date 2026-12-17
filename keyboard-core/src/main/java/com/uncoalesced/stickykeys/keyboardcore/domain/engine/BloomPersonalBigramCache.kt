@@ -55,13 +55,27 @@ class BloomPersonalBigramCache(
 
         val tsMap = lastUsedTimestamps.computeIfAbsent(p) { ConcurrentHashMap() }
         tsMap[n] = timestampMs
-        val nextMap = transitions.computeIfAbsent(p) { ConcurrentHashMap() }
+        var nextMap = transitions.computeIfAbsent(p) { ConcurrentHashMap() }
         var added = false
-        val result =
+        var result = increment
+        var inserted = false
+        while (!inserted) {
+            added = false
             nextMap.compute(n) { _, count ->
                 if (count == null) added = true
-                minOf(255, (count ?: 0) + increment)
-            } ?: increment
+                val nextCount = minOf(255, (count ?: 0) + increment)
+                result = nextCount
+                nextCount
+            }
+            if (transitions[p] === nextMap) {
+                inserted = true
+            } else {
+                // Concurrent empty-map cleanup won between computeIfAbsent and compute; retry on the active map.
+                if (added) nextMap.remove(n)
+                nextMap = transitions.computeIfAbsent(p) { ConcurrentHashMap() }
+                lastUsedTimestamps.computeIfAbsent(p) { ConcurrentHashMap() }[n] = timestampMs
+            }
+        }
         if (added) pairCount.incrementAndGet()
         return result
     }
@@ -92,10 +106,8 @@ class BloomPersonalBigramCache(
                 updated
             }
         }
-        if (nextMap.isEmpty()) {
-            transitions.remove(p)
-            lastUsedTimestamps.remove(p)
-        }
+        transitions.computeIfPresent(p) { _, map -> if (map.isEmpty()) null else map }
+        lastUsedTimestamps.computeIfPresent(p) { _, map -> if (map.isEmpty()) null else map }
         return remaining
     }
 
@@ -184,9 +196,9 @@ class BloomPersonalBigramCache(
             if (nextMap != null) {
                 if (nextMap.remove(next) != null) pairCount.decrementAndGet()
                 lastUsedTimestamps[prev]?.remove(next)
-                if (nextMap.isEmpty()) {
-                    transitions.remove(prev)
-                    lastUsedTimestamps.remove(prev)
+                transitions.computeIfPresent(prev) { _, map -> if (map.isEmpty()) null else map }
+                lastUsedTimestamps.computeIfPresent(prev) { _, map ->
+                    if (map.isEmpty()) null else map
                 }
             }
         }
