@@ -109,24 +109,46 @@ class LinkReceiverActivity : ComponentActivity() {
         id: String,
         tempFile: File,
     ) = withContext(Dispatchers.IO) {
-        val bytes = tempFile.readBytes()
-        // The received payload is a single image; reuse it as its own thumbnail
-        // until a dedicated thumbnail is generated for received stickers.
-        val sticker =
-            Sticker(
-                id = id,
-                packId = null,
-                // Uncategorized on arrival; the user can file it from the library.
-                categoryId = null,
-                isFavourite = false,
-                createdAt = System.currentTimeMillis(),
-                mimeType = "image/webp",
-                file = File(""),
-                thumbnailFile = File(""),
-            )
-        // The repository owns both the on-disk write and the DB row -- nothing
-        // above it touches StickerFileManager or the DAOs directly.
-        repository.saveSticker(sticker, bytes, bytes)
-        tempFile.delete()
+        try {
+            val bytes = tempFile.readBytes()
+            val detectedMime = sniffImageMimeType(bytes)
+            // The received payload is a single image; reuse it as its own thumbnail
+            // until a dedicated thumbnail is generated for received stickers.
+            val sticker =
+                Sticker(
+                    id = id,
+                    packId = null,
+                    // Uncategorized on arrival; the user can file it from the library.
+                    categoryId = null,
+                    isFavourite = false,
+                    createdAt = System.currentTimeMillis(),
+                    mimeType = detectedMime,
+                    file = File(""),
+                    thumbnailFile = File(""),
+                )
+            // The repository owns both the on-disk write and the DB row -- nothing
+            // above it touches StickerFileManager or the DAOs directly.
+            repository.saveSticker(sticker, bytes, bytes)
+        } finally {
+            tempFile.delete()
+        }
     }
+
+    private fun sniffImageMimeType(bytes: ByteArray): String =
+        when {
+            bytes.size >= 6 &&
+                bytes[0] == 'G'.code.toByte() &&
+                bytes[1] == 'I'.code.toByte() &&
+                bytes[2] == 'F'.code.toByte() -> "image/gif"
+            bytes.size >= 8 &&
+                bytes[0] == 0x89.toByte() &&
+                bytes[1] == 'P'.code.toByte() &&
+                bytes[2] == 'N'.code.toByte() &&
+                bytes[3] == 'G'.code.toByte() -> "image/png"
+            bytes.size >= 3 &&
+                bytes[0] == 0xFF.toByte() &&
+                bytes[1] == 0xD8.toByte() &&
+                bytes[2] == 0xFF.toByte() -> "image/jpeg"
+            else -> "image/webp"
+        }
 }
