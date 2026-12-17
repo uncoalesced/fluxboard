@@ -22,13 +22,19 @@ import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceModelSpec
 import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceModelStore
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.coroutineContext
 
 @HiltWorker
 class VoiceModelDownloadWorker
@@ -115,42 +121,52 @@ class VoiceModelDownloadWorker
                 val stagingDir = store.stagingDir(spec.id).apply { mkdirs() }
                 var completedBytes = 0L
                 val totalModelBytes = spec.diskBytes.coerceAtLeast(1L)
+                val modelMutex = modelLocks.computeIfAbsent(spec.id) { Mutex() }
 
-                return@withContext try {
-                    for (fileSpec in spec.files) {
-                        val url = manifest.assetUrlFor(fileSpec)
-                        downloadAndVerifyFile(
-                            spec = spec,
-                            fileSpec = fileSpec,
-                            url = url,
-                            stagingDir = stagingDir,
-                            baseCompletedBytes = completedBytes,
-                            totalModelBytes = totalModelBytes,
-                        )
-                        completedBytes += fileSpec.sizeBytes
-                    }
-                    val promoted = store.promoteFromStaging(spec, stagingDir)
-                    if (promoted.isFailure) {
+                return@withContext modelMutex.withLock {
+                    try {
+                        for (fileSpec in spec.files) {
+                            if (isStopped) {
+                                return@withLock Result.failure(errorData("Download cancelled"))
+                            }
+                            val url = manifest.assetUrlFor(fileSpec)
+                            downloadAndVerifyFile(
+                                spec = spec,
+                                fileSpec = fileSpec,
+                                url = url,
+                                stagingDir = stagingDir,
+                                baseCompletedBytes = completedBytes,
+                                totalModelBytes = totalModelBytes,
+                            )
+                            completedBytes += fileSpec.sizeBytes
+                        }
+                        val promoted = store.promoteFromStaging(spec, stagingDir)
+                        if (promoted.isFailure) {
+                            stagingDir.deleteRecursively()
+                            return@withLock Result.failure(
+                                errorData(
+                                    promoted.exceptionOrNull()?.message ?: "Integrity check failed",
+                                ),
+                            )
+                        }
+                        setProgress(workDataOf(KEY_MODEL_ID to spec.id, KEY_PROGRESS to 100))
+                        Result.success(workDataOf(KEY_MODEL_ID to spec.id, KEY_PROGRESS to 100))
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (bad: CorruptDownloadException) {
                         stagingDir.deleteRecursively()
-                        return@withContext Result.failure(
-                            errorData(
-                                promoted.exceptionOrNull()?.message ?: "Integrity check failed",
-                            ),
-                        )
+                        Result.failure(errorData(bad.message ?: "Integrity verification failed"))
+                    } catch (io: IOException) {
+                        if (isStopped) {
+                            Result.failure(errorData("Download cancelled"))
+                        } else if (runAttemptCount + 1 >= VoiceDownloadPolicy.MAX_RETRY_ATTEMPTS) {
+                            Result.failure(errorData(io.message ?: "Network error"))
+                        } else {
+                            Result.retry()
+                        }
+                    } catch (t: Throwable) {
+                        Result.failure(errorData(t.message ?: "Download failed"))
                     }
-                    setProgress(workDataOf(KEY_MODEL_ID to spec.id, KEY_PROGRESS to 100))
-                    Result.success(workDataOf(KEY_MODEL_ID to spec.id, KEY_PROGRESS to 100))
-                } catch (bad: CorruptDownloadException) {
-                    stagingDir.deleteRecursively()
-                    Result.failure(errorData(bad.message ?: "Integrity verification failed"))
-                } catch (io: IOException) {
-                    if (runAttemptCount + 1 >= VoiceDownloadPolicy.MAX_RETRY_ATTEMPTS) {
-                        Result.failure(errorData(io.message ?: "Network error"))
-                    } else {
-                        Result.retry()
-                    }
-                } catch (t: Throwable) {
-                    Result.failure(errorData(t.message ?: "Download failed"))
                 }
             }
 
@@ -187,6 +203,10 @@ class VoiceModelDownloadWorker
                         if (existing > 0L) {
                             setRequestProperty("Range", "bytes=$existing-")
                         }
+                    }
+                val cancelHook =
+                    coroutineContext[Job]?.invokeOnCompletion {
+                        conn.disconnect()
                     }
                 try {
                     val code = conn.responseCode
@@ -241,6 +261,7 @@ class VoiceModelDownloadWorker
                         }
                     }
                 } finally {
+                    cancelHook?.dispose()
                     conn.disconnect()
                 }
             }
@@ -325,5 +346,6 @@ class VoiceModelDownloadWorker
             private const val CONNECT_TIMEOUT_MS = 15_000
             private const val READ_TIMEOUT_MS = 30_000
             private const val BUFFER_BYTES = 32 * 1024
+            private val modelLocks = ConcurrentHashMap<String, Mutex>()
         }
     }
