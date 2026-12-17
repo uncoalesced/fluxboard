@@ -202,8 +202,8 @@ object DeviceVoiceProfile {
 
         // Safe fallback chain: Base -> Tiny -> Parakeet
         return when {
-            VoiceModelManifest.MODEL_ID_BASE in installedModelIds &&
-                desired != VoiceModelManifest.MODEL_ID_TINY -> VoiceModelManifest.MODEL_ID_BASE
+            VoiceModelManifest.MODEL_ID_BASE in installedModelIds ->
+                VoiceModelManifest.MODEL_ID_BASE
             VoiceModelManifest.MODEL_ID_TINY in installedModelIds ->
                 VoiceModelManifest.MODEL_ID_TINY
             installedModelIds.isNotEmpty() -> installedModelIds.first()
