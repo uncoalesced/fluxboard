@@ -1,6 +1,10 @@
 // Engineered by uncoalesced
 package com.uncoalesced.stickykeys.keyboardcore.ime
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
@@ -8,12 +12,14 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.ComposeView
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.SavedStateRegistry
@@ -23,9 +29,25 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.uncoalesced.stickykeys.keyboardcore.data.local.KeyboardPreferences
 import com.uncoalesced.stickykeys.keyboardcore.diagnostics.LatencyTracker
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.PredictionEngine
+import com.uncoalesced.stickykeys.keyboardcore.voice.DeviceVoiceProfile
+import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceCommitTarget
+import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceDownloadBridge
+import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceManifestLoader
+import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceModelStore
+import com.uncoalesced.stickykeys.keyboardcore.voice.VoicePersonalizer
+import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceQualityPreference
+import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceSessionController
+import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceSessionState
 import com.uncoalesced.stickykeys.stickercore.data.file.StickerFileManager
 import com.uncoalesced.stickykeys.stickercore.domain.repository.StickerRepository
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Optional
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -58,6 +80,9 @@ class StickyKeysIME :
         com.uncoalesced.stickykeys.keyboardcore.clipboard.ClipboardHistoryManager
 
     @Inject
+    lateinit var clipChipTracker: com.uncoalesced.stickykeys.keyboardcore.clipboard.ClipChipTracker
+
+    @Inject
     lateinit var clipboardDao: com.uncoalesced.stickykeys.keyboardcore.data.local.dao.ClipboardDao
 
     @Inject
@@ -76,6 +101,12 @@ class StickyKeysIME :
     @Inject
     lateinit var typingStats:
         com.uncoalesced.stickykeys.keyboardcore.diagnostics.TypingStatsStore
+
+    @Inject
+    lateinit var voiceDownloadBridge: Optional<VoiceDownloadBridge>
+
+    @Inject
+    lateinit var voiceModelStore: VoiceModelStore
 
     /**
      * Where the caret is, mirrored from [onUpdateSelection].
@@ -121,15 +152,58 @@ class StickyKeysIME :
             clipboardDao = clipboardDao,
             repository = repository,
             emojiRepository = emojiRepository,
+            clipChip = clipChipTracker,
         )
     }
+
+    private var activeVariant: EnglishVariant = EnglishVariant.US
+
+    private val voiceManifest by lazy { VoiceManifestLoader.loadFromAssets(assets) }
+    private val voiceUiState = MutableStateFlow<VoiceSessionState>(VoiceSessionState.Idle)
+    private var voiceControllerInstance: VoiceSessionController? = null
+    private var voiceStateMirrorJob: Job? = null
+    private var voiceDownloadJob: Job? = null
+    private var voiceInitJob: Job? = null
 
     override fun onCreate() {
         super.onCreate()
         savedStateRegistryController.performRestore(null)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
         clipboardHistoryManager.startListening()
-        requestHighRefreshRate()
+        refreshEnglishVariant()
+        lifecycleScope.launch {
+            keyboardPreferences.englishVariantOverride.collect {
+                refreshEnglishVariant()
+            }
+        }
+        lifecycleScope.launch {
+            incognitoState.active.collect { active ->
+                if (active) {
+                    voiceDownloadJob?.cancel()
+                    voiceInitJob?.cancel()
+                    finishComposingText()
+                    voiceControllerInstance?.invalidateAndStopNow()
+                }
+            }
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        refreshEnglishVariant(newConfig)
+    }
+
+    private fun refreshEnglishVariant(config: Configuration = resources.configuration) {
+        val variant =
+            EnglishVariant.resolve(
+                config.locales,
+                keyboardPreferences.englishVariantOverride.value,
+            )
+        activeVariant = variant
+        lifecycleScope.launch {
+            predictionEngine.setEnglishVariant(variant)
+        }
+        typingViewModel().setEnglishVariant(variant)
     }
 
     /**
@@ -213,6 +287,10 @@ class StickyKeysIME :
                             emojiPickerViewModel = emojiPickerViewModel,
                             fileManager = fileManager,
                             onStickerClick = { stickerCommit.commit(this@StickyKeysIME, it) },
+                            voiceState = voiceUiState.asStateFlow(),
+                            onMicClick = ::onMicClick,
+                            onVoiceStopClick = ::onVoiceStopClick,
+                            onVoiceCancelClick = ::onVoiceCancelClick,
                         )
                     }
                 }
@@ -236,11 +314,13 @@ class StickyKeysIME :
         restarting: Boolean,
     ) {
         super.onStartInputView(editorInfo, restarting)
-        // Seed capitalization from the field's declared initial state. Deliberately
-        // NOT InputConnection.getCursorCapsMode(): that is a synchronous IPC into the
-        // host app's UI thread, and calling it per keystroke freezes this keyboard
-        // whenever the host is busy. LatinIME and FlorisBoard seed-and-track for the
-        // same reason. From here on the state is tracked locally in TypingViewModel.
+        stopVoiceIfActive(commitComposing = false)
+        // Capitalization follows the field's own CAP_* flags and is tracked locally from here
+        // on, with the platform's rules (capsModeAt) applied to text this keyboard already
+        // has. Deliberately NOT InputConnection.getCursorCapsMode(): that is a synchronous
+        // IPC into the host app's UI thread, and calling it per keystroke freezes this
+        // keyboard whenever the host is busy. LatinIME and FlorisBoard seed-and-track for
+        // the same reason.
         val info = editorInfo ?: currentInputEditorInfo
         // A fresh field reports its caret here and nowhere else -- onUpdateSelection only
         // fires on subsequent moves -- so without this the first cursor move of every session
@@ -248,20 +328,33 @@ class StickyKeysIME :
         pendingCarets.clear()
         selStart = (info?.initialSelStart ?: 0).coerceAtLeast(0)
         selEnd = (info?.initialSelEnd ?: 0).coerceAtLeast(selStart)
+        if (voiceUiState.value is VoiceSessionState.PermissionRequired) {
+            voiceControllerInstance?.resetStateToIdle()
+            voiceUiState.value = VoiceSessionState.Idle
+        }
+        refreshEnglishVariant()
         typingViewModel().onInputStarted(
             initialCapsMode = info?.initialCapsMode ?: 0,
+            capsFlags = capsFlagsFor(info?.inputType ?: 0),
             fieldKind = fieldKindFor(info?.inputType ?: 0),
             noPersonalizedLearning = noPersonalizedLearning(info),
             enterIsNewline =
                 info != null && enterInsertsNewline(info.inputType, info.imeOptions),
             enterAction =
                 (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION,
+            literalField = isLiteralField(info?.inputType ?: 0),
+            numpadColumn =
+                numpadColumnFor(
+                    info?.inputType ?: 0,
+                    activeVariant.decimalSeparator,
+                ),
         )
         // A field can be focused with the caret already inside a word -- editing an existing
         // draft, or a search box being corrected. onInputStarted clears the word tracker, so
         // without this the first suggestion tap in such a field would size its replacement
-        // against an empty word. One read per session, not per keystroke.
-        typingViewModel().onEditorContextChanged(textBeforeCursor(WORD_CONTEXT_CHARS))
+        // against an empty word. One read per session, not per keystroke. A read the host does
+        // not answer leaves the initialCapsMode seed in place.
+        typingViewModel().onEditorContextChanged(readTextBeforeCursor(WORD_CONTEXT_CHARS))
     }
 
     private fun typingViewModel(): TypingViewModel =
@@ -283,6 +376,7 @@ class StickyKeysIME :
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        stopVoiceIfActive(commitComposing = false)
         // Scope the host's flag and the field's type to the field actually being edited: once
         // this input session ends they must not linger over unrelated clipboard copies. The
         // user's manual switch deliberately survives -- see TypingViewModel.onInputFinished.
@@ -291,6 +385,7 @@ class StickyKeysIME :
 
     override fun onFinishInput() {
         super.onFinishInput()
+        stopVoiceIfActive(commitComposing = false)
         typingViewModel().onInputFinished()
     }
 
@@ -341,20 +436,28 @@ class StickyKeysIME :
             selEnd = newSelEnd
         }
         if (external) {
-            typingViewModel().onEditorContextChanged(textBeforeCursor(WORD_CONTEXT_CHARS))
+            typingViewModel().onEditorContextChanged(readTextBeforeCursor(WORD_CONTEXT_CHARS))
         }
         // No getCursorCapsMode() call here on purpose -- see onStartInputView.
     }
 
     override fun onWindowShown() {
         super.onWindowShown()
+        if (voiceUiState.value is VoiceSessionState.PermissionRequired) {
+            voiceControllerInstance?.resetStateToIdle()
+            voiceUiState.value = VoiceSessionState.Idle
+        }
         usageLog.onSessionStart()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        // Here, not in onCreate: the decor view has no display until the window is attached,
+        // so the request made from onCreate returned early and never reached the compositor.
+        requestHighRefreshRate()
     }
 
     override fun onWindowHidden() {
         super.onWindowHidden()
+        stopVoiceIfActive(commitComposing = true)
         // Flushed when the keyboard goes away rather than on a timer: an IME process can be
         // killed at any moment, and a session that only existed in memory would be lost.
         usageLog.onSessionEnd()
@@ -369,11 +472,182 @@ class StickyKeysIME :
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        voiceControllerInstance?.onTrimMemory(level)
+    }
+
     override fun onDestroy() {
         super.onDestroy()
+        voiceDownloadJob?.cancel()
+        voiceInitJob?.cancel()
+        voiceStateMirrorJob?.cancel()
+        voiceControllerInstance?.shutdown()
         clipboardHistoryManager.stopListening()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         store.clear()
+    }
+
+    private fun stopVoiceIfActive(commitComposing: Boolean) {
+        voiceInitJob?.cancel()
+        if (voiceControllerInstance == null && voiceUiState.value is VoiceSessionState.Idle) return
+        if (commitComposing) {
+            finishComposingText()
+        }
+        voiceControllerInstance?.invalidateAndStopNow()
+        voiceUiState.value = VoiceSessionState.Idle
+    }
+
+    private suspend fun ensureVoiceController(): VoiceSessionController {
+        voiceControllerInstance?.let { return it }
+        val lexicon = predictionEngine.personalLearningEngine.lexicon
+        val personalizer =
+            withContext(Dispatchers.IO) {
+                VoicePersonalizer.fromAssets(assets, lexicon)
+            }
+        val created =
+            VoiceSessionController(
+                context = applicationContext,
+                store = voiceModelStore,
+                personalizer = personalizer,
+                onLatencyDemotion = { lower -> keyboardPreferences.setVoiceDemotedTier(lower) },
+            )
+        voiceControllerInstance = created
+        voiceStateMirrorJob?.cancel()
+        voiceStateMirrorJob =
+            lifecycleScope.launch {
+                created.state.collect { voiceUiState.value = it }
+            }
+        return created
+    }
+
+    private fun onMicClick() {
+        if (incognitoState.active.value ||
+            typingViewModel().fieldKind.value == FieldKind.PIN
+        ) {
+            return
+        }
+        when (voiceUiState.value) {
+            is VoiceSessionState.Listening -> {
+                onVoiceStopClick()
+                return
+            }
+            is VoiceSessionState.Processing,
+            is VoiceSessionState.DownloadingRequired,
+            -> return
+            else -> Unit
+        }
+        voiceInitJob?.cancel()
+        voiceInitJob =
+            lifecycleScope.launch {
+                val controller = ensureVoiceController()
+                if (incognitoState.active.value ||
+                    typingViewModel().fieldKind.value == FieldKind.PIN
+                ) {
+                    return@launch
+                }
+                if (ContextCompat.checkSelfPermission(
+                        this@StickyKeysIME,
+                        Manifest.permission.RECORD_AUDIO,
+                    ) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    controller.reportPermissionRequired()
+                    runCatching {
+                        startActivity(
+                            Intent(ACTION_REQUEST_RECORD_AUDIO)
+                                .setPackage(packageName)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    }
+                    return@launch
+                }
+                val (assessment, installed) =
+                    withContext(Dispatchers.IO) {
+                        DeviceVoiceProfile.probe(applicationContext) to
+                            voiceModelStore.installedModelIds(voiceManifest)
+                    }
+                val pref =
+                    VoiceQualityPreference.fromPref(
+                        keyboardPreferences.voiceQualityPreference.value,
+                    )
+                val chosenId =
+                    DeviceVoiceProfile.chooseActiveModelId(
+                        assessment = assessment,
+                        preference = pref,
+                        manualOverrideModelId = keyboardPreferences.voiceModelOverride.value,
+                        demotedTierModelId = keyboardPreferences.voiceDemotedTier.value,
+                        benchmarkLatency5sMs = keyboardPreferences.voiceBenchmarkLatencyMs.value,
+                        thermalStatus = DeviceVoiceProfile.currentThermalStatus(applicationContext),
+                        installedModelIds = installed,
+                        benchmarkModelId = keyboardPreferences.voiceBenchmarkModelId.value,
+                    )
+                val spec = voiceManifest.findModel(chosenId)
+                if (spec == null || chosenId !in installed) {
+                    val bridge = voiceDownloadBridge.orElse(null)
+                    if (bridge != null) {
+                        val targetId = spec?.id ?: assessment.recommendedModelId
+                        val wifiOnly = keyboardPreferences.voiceWifiOnlyDownloads.value
+                        bridge.enqueueDownload(targetId, allowMetered = !wifiOnly)
+                        voiceDownloadJob?.cancel()
+                        voiceDownloadJob =
+                            lifecycleScope.launch {
+                                bridge.observeDownload(targetId).collect { progress ->
+                                    val err = progress.errorMessage
+                                    if (progress.isRunning) {
+                                        controller.updateDownloadProgress(
+                                            progress.modelId,
+                                            progress.progressPercent,
+                                        )
+                                    } else if (err != null) {
+                                        controller.reportError(err)
+                                    } else {
+                                        val nowInstalled =
+                                            withContext(Dispatchers.IO) {
+                                                voiceModelStore.isModelInstalled(
+                                                    voiceManifest,
+                                                    targetId,
+                                                )
+                                            }
+                                        if (nowInstalled) {
+                                            controller.resetStateToIdle()
+                                        }
+                                    }
+                                }
+                            }
+                    } else {
+                        controller.reportModelMissing(assessment.recommendedModelId)
+                    }
+                    return@launch
+                }
+                controller.startSession(
+                    manifest = voiceManifest,
+                    spec = spec,
+                    englishVariant = activeVariant,
+                    isIncognitoOrSensitive = incognitoState.active.value,
+                    commitTarget = VoiceCommitTarget(::setComposingText, ::finishComposingText),
+                )
+            }
+    }
+
+    private fun onVoiceStopClick() {
+        voiceControllerInstance?.stopListening(
+            commitPending = true,
+            commitTarget = VoiceCommitTarget(::setComposingText, ::finishComposingText),
+        )
+    }
+
+    private fun onVoiceCancelClick() {
+        voiceInitJob?.cancel()
+        voiceDownloadJob?.cancel()
+        val bridge = voiceDownloadBridge.orElse(null)
+        val state = voiceUiState.value
+        if (state is VoiceSessionState.DownloadingRequired) {
+            bridge?.cancelDownload(state.modelId)
+        }
+        finishComposingText()
+        voiceControllerInstance?.stopListening(commitPending = false, commitTarget = null)
+        voiceControllerInstance?.resetStateToIdle()
+        voiceUiState.value = VoiceSessionState.Idle
     }
 
     override fun commitText(text: String) {
@@ -383,6 +657,14 @@ class StickyKeysIME :
         // what was inserted. Predicting it here is what lets onUpdateSelection tell this
         // keyboard's own edits apart from the user's -- see there for why that matters.
         predictCaret(minOf(selStart, selEnd) + text.length)
+    }
+
+    override fun setComposingText(text: String) {
+        currentInputConnection?.setComposingText(text, 1)
+    }
+
+    override fun finishComposingText() {
+        currentInputConnection?.finishComposingText()
     }
 
     override fun replaceTextBeforeCursor(
@@ -423,9 +705,9 @@ class StickyKeysIME :
             // A selection deletes as a unit, same as a physical Delete key over a highlighted
             // range. commitText("", 1) replaces the selection with nothing --
             // deleteSurroundingText explicitly ignores any active selection, so it is the
-            // wrong call here.
+            // wrong call here. No caret prediction: the typing model only knows the text up to
+            // the selection end, so the host's report must read as external and resync it.
             ic.commitText("", 1)
-            predictCaret(minOf(selStart, selEnd))
             return
         }
         val before = ic.getTextBeforeCursor(2, 0)?.toString() ?: ""
@@ -439,17 +721,20 @@ class StickyKeysIME :
         if (charCount <= 0) return
         val ic = currentInputConnection ?: return
         if (selStart != selEnd) {
-            // A selection deletes as a unit and its size is its own, not the caller's.
+            // A selection deletes as a unit and its size is its own, not the caller's. Left
+            // unpredicted for the same reason as in sendDelete.
             ic.commitText("", 1)
-            predictCaret(minOf(selStart, selEnd))
             return
         }
         ic.deleteSurroundingText(charCount, 0)
         predictCaret((selEnd - charCount).coerceAtLeast(0))
     }
 
-    override fun textBeforeCursor(maxChars: Int): String =
-        currentInputConnection?.getTextBeforeCursor(maxChars, 0)?.toString() ?: ""
+    override fun textBeforeCursor(maxChars: Int): String = readTextBeforeCursor(maxChars) ?: ""
+
+    /** Null when there is no connection or the host did not answer, which is not an empty field. */
+    private fun readTextBeforeCursor(maxChars: Int): String? =
+        currentInputConnection?.getTextBeforeCursor(maxChars, 0)?.toString()
 
     /**
      * Records where this keyboard's own edit should have left the caret.
@@ -529,30 +814,6 @@ class StickyKeysIME :
             predictCaret(minOf(selStart, selEnd) + 1)
             return
         }
-        performActionOrEnter(ic, info)
-    }
-
-    /**
-     * Runs the field's declared action, ignoring multi-line and the no-action flag.
-     *
-     * Separate from [sendEnter] because the two callers want different things: the return key
-     * has to respect a field that wants a literal newline, while a Send/Search affordance is
-     * an explicit request for the action itself.
-     */
-    override fun handleEditorAction() {
-        val ic = currentInputConnection ?: return
-        val info = currentInputEditorInfo
-        if (info == null) {
-            sendRawEnter(ic)
-            return
-        }
-        performActionOrEnter(ic, info)
-    }
-
-    private fun performActionOrEnter(
-        ic: android.view.inputmethod.InputConnection,
-        info: EditorInfo,
-    ) {
         val action = info.imeOptions and EditorInfo.IME_MASK_ACTION
         val actionable =
             action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED
@@ -608,6 +869,15 @@ class StickyKeysIME :
     }
 
     /**
+     * The field's full length, for End. [moveCursor]'s read is capped at [MAX_SCAN], so End in a
+     * long note stopped 2000 characters down. One larger read, on a button press only.
+     */
+    private fun docEnd(ic: android.view.inputmethod.InputConnection): Int? =
+        ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)?.let {
+            it.startOffset + (it.text?.length ?: 0)
+        }
+
+    /**
      * Moves the caret entirely inside the InputConnection.
      *
      * This replaces `sendKeyEvent(KEYCODE_DPAD_*)`, which was the focus-escape bug. Android
@@ -636,11 +906,21 @@ class StickyKeysIME :
         // One character either side is enough for the two moves that make up a scrub, which is
         // the only path that runs at speed. The wider read is taken only for moves that
         // genuinely depend on where the line boundaries are.
-        val scan = if (move == CursorMove.LEFT || move == CursorMove.RIGHT) 1 else MAX_SCAN
-        val before = ic.getTextBeforeCursor(scan, 0)?.toString() ?: return
-        val after = ic.getTextAfterCursor(scan, 0)?.toString() ?: return
+        // Two, not one: an emoji is two UTF-16 units, and a one-unit step stops between them.
+        val scan = if (move == CursorMove.LEFT || move == CursorMove.RIGHT) 2 else MAX_SCAN
+        var before = ic.getTextBeforeCursor(scan, 0)?.toString() ?: return
+        var after = ic.getTextAfterCursor(scan, 0)?.toString() ?: return
+        // Selection mode only: the reads sit on the outer edges, but the end that moves is selEnd.
+        if (extend && selStart != selEnd) {
+            val selected = ic.getSelectedText(0)?.toString().orEmpty()
+            val around = textAroundSelectionEnd(before, after, selected, selStart, selEnd, scan)
+            before = around.first
+            after = around.second
+        }
 
-        val target = cursorTargetFor(before, after, caret, move)?.coerceAtLeast(0)
+        val target =
+            (if (move == CursorMove.DOC_END) docEnd(ic)?.takeIf { it > caret } else null)
+                ?: cursorTargetFor(before, after, caret, move)?.coerceAtLeast(0)
         if (target == null) {
             // Fired on the transition into "stuck", not on every refused step. A held scrub at
             // the end of the text asks for a move every few milliseconds, and an unthrottled
@@ -670,6 +950,9 @@ class StickyKeysIME :
     }
 
     override fun performEditAction(actionId: Int) {
+        if (actionId == android.R.id.paste) {
+            clipChipTracker.onPasted()
+        }
         currentInputConnection?.performContextMenuAction(actionId)
     }
 
@@ -681,6 +964,9 @@ class StickyKeysIME :
     }
 
     private companion object {
+        const val ACTION_REQUEST_RECORD_AUDIO =
+            "com.uncoalesced.stickykeys.action.REQUEST_RECORD_AUDIO"
+
         /**
          * Upper bound on how much surrounding text a single cursor move will pull across IPC.
          *

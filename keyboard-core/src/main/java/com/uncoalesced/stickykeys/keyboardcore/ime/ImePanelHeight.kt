@@ -2,8 +2,11 @@
 package com.uncoalesced.stickykeys.keyboardcore.ime
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.dimensionResource
@@ -11,6 +14,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.uncoalesced.stickykeys.keyboardcore.R
 import com.uncoalesced.stickykeys.keyboardcore.data.local.KeyboardPreferences
+import com.uncoalesced.stickykeys.keyboardcore.theme.LocalAnimatorScale
+import com.uncoalesced.stickykeys.keyboardcore.theme.rememberSystemAnimatorScale
 
 /**
  * The panel must never eat more than this share of the window, or in a short window the
@@ -168,4 +173,39 @@ internal fun rememberResizeHeadroom(currentPanel: Dp): Dp {
         val tallest = panelHeightFor(base * maxScale, screenHeight, maxScale)
         (tallest - currentPanel).coerceAtLeast(0.dp)
     }
+}
+
+/** Provides user panel sizing and system animator scale for standalone in-app keyboard previews. */
+@Composable
+fun ProvideKeyboardPreviewMetrics(
+    typingViewModel: TypingViewModel,
+    content: @Composable () -> Unit,
+) {
+    val heightPercent by typingViewModel.keyboardHeightPercent.collectAsState()
+    val bottomPaddingDp by typingViewModel.keyboardBottomPaddingDp.collectAsState()
+    val numberRowShown by typingViewModel.showNumberRow.collectAsState()
+    val keySizePercent by typingViewModel.keySizePercent.collectAsState()
+    val showKeyHints by typingViewModel.showKeyHints.collectAsState()
+    val panelMetrics =
+        remember(
+            heightPercent,
+            bottomPaddingDp,
+            numberRowShown,
+            keySizePercent,
+            showKeyHints,
+        ) {
+            ImePanelMetrics(
+                heightScale = heightPercent / 100f,
+                keyScale = keySizePercent / 100f,
+                bottomPadding = bottomPaddingDp.dp,
+                showNumberRow = numberRowShown,
+                showKeyHints = showKeyHints,
+            )
+        }
+    val animatorScale = rememberSystemAnimatorScale()
+    CompositionLocalProvider(
+        LocalImePanelMetrics provides panelMetrics,
+        LocalAnimatorScale provides animatorScale,
+        content = content,
+    )
 }

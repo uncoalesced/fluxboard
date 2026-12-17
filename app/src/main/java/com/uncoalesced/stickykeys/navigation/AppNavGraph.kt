@@ -1,6 +1,7 @@
 // Engineered by uncoalesced
 package com.uncoalesced.stickykeys.navigation
 
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -29,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -72,13 +74,31 @@ fun AppNavGraph(
     initialImageUri: String? = null,
     initialRoute: String? = null,
     onInitialRouteHandled: () -> Unit = {},
+    onInitialImageHandled: () -> Unit = {},
 ) {
     val navController = rememberNavController()
 
+    // Every create and edit flow ends here. A share or a screenshot can open the flow from any
+    // tab, so "stickers" may not be on the back stack at all; popping to it then did nothing and
+    // left Cancel and Save looking dead.
+    val backToStickers: () -> Unit =
+        remember(navController) {
+            {
+                if (!navController.popBackStack(TopLevelDestinations.STICKERS, false)) {
+                    navController.navigate(TopLevelDestinations.STICKERS) {
+                        popUpTo(navController.graph.findStartDestination().id)
+                        launchSingleTop = true
+                    }
+                }
+            }
+        }
+
+    // Navigation already Uri.decodes path arguments, so routes are built with Uri.encode and
+    // read back as they arrive. A second, manual decode broke URIs that carry %3A or %2F.
     LaunchedEffect(initialImageUri) {
         if (!initialImageUri.isNullOrEmpty()) {
-            val encodedUri = java.net.URLEncoder.encode(initialImageUri, "UTF-8")
-            navController.navigate("crop/$encodedUri")
+            navController.navigate("crop/${Uri.encode(initialImageUri)}")
+            onInitialImageHandled()
         }
     }
 
@@ -206,11 +226,11 @@ fun AppNavGraph(
             composable(TopLevelDestinations.STICKERS) {
                 StickersLibraryScreen(
                     onImagePicked = { uri ->
-                        val encodedUri = java.net.URLEncoder.encode(uri, "UTF-8")
+                        val encodedUri = Uri.encode(uri)
                         navController.navigate("crop/$encodedUri")
                     },
                     onVideoPicked = { uri ->
-                        val encodedUri = java.net.URLEncoder.encode(uri, "UTF-8")
+                        val encodedUri = Uri.encode(uri)
                         navController.navigate("trim_video/$encodedUri")
                     },
                     onStickerClick = { stickerId ->
@@ -222,6 +242,13 @@ fun AppNavGraph(
                 KeyboardSettingsScreen(
                     onNavigateToThemeEditor = { navController.navigate("theme_editor") },
                     onNavigateToLayoutEditor = { navController.navigate("layout_editor") },
+                    onNavigateToVoiceSettings = { navController.navigate("voice_settings") },
+                )
+            }
+
+            composable("voice_settings") {
+                com.uncoalesced.stickykeys.ui.screens.VoiceSettingsScreen(
+                    onBack = { navController.popBackStack() },
                 )
             }
 
@@ -262,12 +289,12 @@ fun AppNavGraph(
             composable("trim_video/{uri}") { backStackEntry ->
                 val uri = backStackEntry.arguments?.getString("uri") ?: ""
                 com.uncoalesced.stickykeys.ui.screens.video.VideoTrimScreen(
-                    videoUriString = java.net.URLDecoder.decode(uri, "UTF-8"),
+                    videoUriString = uri,
                     onTrimComplete = { videoUri, startMs, endMs ->
-                        val encodedUri = java.net.URLEncoder.encode(videoUri, "UTF-8")
+                        val encodedUri = Uri.encode(videoUri)
                         navController.navigate("convert_video/$encodedUri/$startMs/$endMs")
                     },
-                    onCancel = { navController.popBackStack("stickers", false) },
+                    onCancel = backToStickers,
                 )
             }
 
@@ -277,11 +304,11 @@ fun AppNavGraph(
                 val endMs = backStackEntry.arguments?.getString("endMs")?.toLongOrNull() ?: 5000L
 
                 com.uncoalesced.stickykeys.ui.screens.video.VideoConvertScreen(
-                    videoUriString = java.net.URLDecoder.decode(uri, "UTF-8"),
+                    videoUriString = uri,
                     startMs = startMs,
                     endMs = endMs,
-                    onConversionComplete = { navController.popBackStack("stickers", false) },
-                    onCancel = { navController.popBackStack("stickers", false) },
+                    onConversionComplete = backToStickers,
+                    onCancel = backToStickers,
                 )
             }
 
@@ -290,8 +317,8 @@ fun AppNavGraph(
                 val stickerId = backStackEntry.arguments?.getString("stickerId") ?: ""
                 com.uncoalesced.stickykeys.ui.screens.edit.EditStickerScreen(
                     stickerId = stickerId,
-                    onComplete = { navController.popBackStack("stickers", false) },
-                    onCancel = { navController.popBackStack("stickers", false) },
+                    onComplete = backToStickers,
+                    onCancel = backToStickers,
                 )
             }
 
@@ -299,48 +326,34 @@ fun AppNavGraph(
             composable("crop/{uri}") { backStackEntry ->
                 val uri = backStackEntry.arguments?.getString("uri") ?: ""
                 com.uncoalesced.stickykeys.ui.screens.creation.CropScreen(
-                    uriString = java.net.URLDecoder.decode(uri, "UTF-8"),
+                    uriString = uri,
                     // No auto-segmentation in v1: crop hands straight to the eraser.
                     onCropComplete = { croppedUri ->
-                        val encodedUri = java.net.URLEncoder.encode(croppedUri, "UTF-8")
+                        val encodedUri = Uri.encode(croppedUri)
                         navController.navigate("erase/$encodedUri")
                     },
-                    onCancel = { navController.popBackStack("stickers", false) },
-                )
-            }
-
-            composable("touchup/{origUri}/{segUri}") { backStackEntry ->
-                val origUri = backStackEntry.arguments?.getString("origUri") ?: ""
-                val segUri = backStackEntry.arguments?.getString("segUri") ?: ""
-                com.uncoalesced.stickykeys.ui.screens.creation.TouchUpScreen(
-                    originalUriString = java.net.URLDecoder.decode(origUri, "UTF-8"),
-                    segmentedUriString = java.net.URLDecoder.decode(segUri, "UTF-8"),
-                    onTouchUpComplete = { finalUri ->
-                        val encodedUri = java.net.URLEncoder.encode(finalUri, "UTF-8")
-                        navController.navigate("save/$encodedUri")
-                    },
-                    onCancel = { navController.popBackStack("stickers", false) },
+                    onCancel = backToStickers,
                 )
             }
 
             composable("erase/{uri}") { backStackEntry ->
                 val uri = backStackEntry.arguments?.getString("uri") ?: ""
                 com.uncoalesced.stickykeys.ui.screens.creation.EraseScreen(
-                    uriString = java.net.URLDecoder.decode(uri, "UTF-8"),
+                    uriString = uri,
                     onEraseComplete = { erasedUri ->
-                        val encodedUri = java.net.URLEncoder.encode(erasedUri, "UTF-8")
+                        val encodedUri = Uri.encode(erasedUri)
                         navController.navigate("save/$encodedUri")
                     },
-                    onCancel = { navController.popBackStack("stickers", false) },
+                    onCancel = backToStickers,
                 )
             }
 
             composable("save/{uri}") { backStackEntry ->
                 val uri = backStackEntry.arguments?.getString("uri") ?: ""
                 com.uncoalesced.stickykeys.ui.screens.creation.SaveStickerScreen(
-                    uriString = java.net.URLDecoder.decode(uri, "UTF-8"),
-                    onSaveComplete = { navController.popBackStack("stickers", false) },
-                    onCancel = { navController.popBackStack("stickers", false) },
+                    uriString = uri,
+                    onSaveComplete = backToStickers,
+                    onCancel = backToStickers,
                 )
             }
         }

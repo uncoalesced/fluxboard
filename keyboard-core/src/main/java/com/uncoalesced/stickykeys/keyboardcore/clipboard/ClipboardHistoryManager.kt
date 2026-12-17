@@ -1,10 +1,8 @@
 // Engineered by uncoalesced
 package com.uncoalesced.stickykeys.keyboardcore.clipboard
 
-import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
-import android.os.Build
 import com.uncoalesced.stickykeys.keyboardcore.data.local.dao.ClipboardDao
 import com.uncoalesced.stickykeys.keyboardcore.data.local.entity.ClipboardEntryEntity
 import com.uncoalesced.stickykeys.keyboardcore.ime.IncognitoState
@@ -23,6 +21,7 @@ class ClipboardHistoryManager
         @ApplicationContext private val context: Context,
         private val clipboardDao: ClipboardDao,
         private val incognitoState: IncognitoState,
+        private val clipChip: ClipChipTracker = ClipChipTracker(),
     ) {
         private val clipboardManager: ClipboardManager =
             context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -82,6 +81,8 @@ class ClipboardHistoryManager
              * infinite.
              */
             const val REDELIVERY_WINDOW_MS = 1_000L
+            const val MAX_CLIP_CHARS = 100_000
+            const val MAX_HISTORY_ENTRIES = 100
         }
 
         private fun handleClipboardChange() {
@@ -96,45 +97,51 @@ class ClipboardHistoryManager
             // the on-keyboard indicator, so there is no second flag to keep in sync.
             if (incognitoState.active.value) return
 
-            // Privacy rule: Respect EXTRA_IS_SENSITIVE flag
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                val isSensitive =
-                    description.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) ?: false
-                if (isSensitive) {
-                    return // Do not persist sensitive content
-                }
-            } else {
-                // Check fallback for older versions if developers manually added the extra
-                val isSensitive =
-                    description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") ?: false
-                if (isSensitive) {
-                    return
-                }
+            // Never persist a copy the source marked sensitive (password managers set this).
+            // The literal is ClipDescription.EXTRA_IS_SENSITIVE: the constant is API 33, but
+            // apps set the same key on older versions too, so one check covers both.
+            if (description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true) {
+                return
             }
 
             if (clipData.itemCount > 0) {
                 val item = clipData.getItemAt(0)
-                val text = item.text?.toString()
-                if (!text.isNullOrBlank()) {
-                    // Checked and claimed synchronously, before the write is dispatched: the
-                    // duplicate callback arrives long before an IO coroutine could finish.
-                    val now = System.currentTimeMillis()
-                    if (text == lastCapturedText &&
-                        now - lastCapturedAt < REDELIVERY_WINDOW_MS
-                    ) {
-                        return
-                    }
-                    lastCapturedText = text
-                    lastCapturedAt = now
-                    scope.launch {
-                        val entry =
-                            ClipboardEntryEntity(
-                                text = text,
-                                timestamp = System.currentTimeMillis(),
-                            )
-                        clipboardDao.insert(entry)
-                    }
+                val rawText = item.text?.toString()
+                if (!rawText.isNullOrBlank()) {
+                    captureClipText(rawText)
                 }
+            }
+        }
+
+        internal fun captureClipText(
+            rawText: String,
+            now: Long = System.currentTimeMillis(),
+        ) {
+            val bounded =
+                if (rawText.length > MAX_CLIP_CHARS) {
+                    rawText.substring(0, MAX_CLIP_CHARS)
+                } else {
+                    rawText
+                }
+            // Checked and claimed synchronously, before the write is dispatched: the
+            // duplicate callback arrives long before an IO coroutine could finish.
+            if (bounded == lastCapturedText &&
+                now - lastCapturedAt < REDELIVERY_WINDOW_MS
+            ) {
+                return
+            }
+            lastCapturedText = bounded
+            lastCapturedAt = now
+            // After every gate above: a clip that is not stored is never offered.
+            clipChip.onCaptured(bounded, now)
+            scope.launch {
+                val entry =
+                    ClipboardEntryEntity(
+                        text = bounded,
+                        timestamp = now,
+                    )
+                clipboardDao.insert(entry)
+                clipboardDao.pruneOldest(MAX_HISTORY_ENTRIES)
             }
         }
     }

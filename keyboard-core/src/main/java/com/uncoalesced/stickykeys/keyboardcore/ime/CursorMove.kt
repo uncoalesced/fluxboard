@@ -57,8 +57,15 @@ internal fun cursorTargetFor(
     val toLineEnd = after.indexOf('\n').let { if (it < 0) after.length else it }
 
     return when (move) {
-        CursorMove.LEFT -> if (before.isEmpty()) null else caret - 1
-        CursorMove.RIGHT -> if (after.isEmpty()) null else caret + 1
+        // Whole surrogate pairs, or the caret parks inside an emoji and splits it.
+        CursorMove.LEFT -> if (before.isEmpty()) null else caret - backspaceLengthFor(before)
+        CursorMove.RIGHT ->
+            when {
+                after.isEmpty() -> null
+                after.length >= 2 && after[0].isHighSurrogate() && after[1].isLowSurrogate() ->
+                    caret + 2
+                else -> caret + 1
+            }
         CursorMove.DOC_START -> if (caret == 0) null else 0
         CursorMove.DOC_END -> if (after.isEmpty()) null else caret + after.length
         CursorMove.UP -> {
@@ -84,3 +91,24 @@ internal fun cursorTargetFor(
         }
     }
 }
+
+/**
+ * The text either side of a selection's moving end, [selEnd].
+ *
+ * The editor reports text around the selection's outer edges, so the selected text belongs
+ * back on whichever side of [selEnd] it lies on. Without it, shrinking a selection read the
+ * text past the far edge and the move was refused. [scan] bounds both sides as the reads did.
+ */
+internal fun textAroundSelectionEnd(
+    before: String,
+    after: String,
+    selected: String,
+    selStart: Int,
+    selEnd: Int,
+    scan: Int,
+): Pair<String, String> =
+    when {
+        selEnd > selStart -> (before + selected).takeLast(scan) to after
+        selEnd < selStart -> before to (selected + after).take(scan)
+        else -> before to after
+    }

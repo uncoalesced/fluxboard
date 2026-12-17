@@ -5,6 +5,8 @@ import com.uncoalesced.stickykeys.keyboardcore.data.local.dao.PersonalBigramDao
 import com.uncoalesced.stickykeys.keyboardcore.data.local.dao.PersonalDictionaryDao
 import com.uncoalesced.stickykeys.keyboardcore.data.local.entity.PersonalBigramEntity
 import com.uncoalesced.stickykeys.keyboardcore.data.local.entity.PersonalWordEntity
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -17,6 +19,7 @@ import org.junit.Before
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
+import kotlin.coroutines.CoroutineContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PersonalLearningEngineTest {
@@ -247,6 +250,41 @@ class PersonalLearningEngineTest {
         }
 
     @Test
+    fun aWriteQueuedBeforeClearAllNeverLandsAfterIt() {
+        // Runs queued tasks newest first, so the clear executes before the earlier write --
+        // the interleaving a real IO pool produces now and then.
+        val lifo = LifoDispatcher()
+        val raced =
+            PersonalLearningEngine(
+                personalDao = fakePersonalDao,
+                personalBigramDao = fakeBigramDao,
+                scope = CoroutineScope(lifo),
+            )
+
+        raced.onWordCommitted("hello", "zixor")
+        raced.clearAll()
+        lifo.drain()
+
+        assertEquals(null, fakePersonalDao.getWord("zixor"))
+        assertEquals(0, fakeBigramDao.getAllRecent(10).size)
+        assertEquals(0, raced.lexicon.countOf("zixor"))
+    }
+
+    @Test
+    fun idleWordsAreHalvedNotDeleted_andOneOffsGo() =
+        testScope.runTest {
+            val old = System.currentTimeMillis() - 31L * 24 * 60 * 60 * 1000
+            fakePersonalDao.insertOrUpdate(PersonalWordEntity("surname", 10, old))
+            fakePersonalDao.insertOrUpdate(PersonalWordEntity("oneoff", 1, old))
+
+            engine.prewarmSync()
+
+            assertEquals(5, fakePersonalDao.getWord("surname")?.frequency)
+            assertEquals(null, fakePersonalDao.getWord("oneoff"))
+            assertEquals(5, engine.lexicon.countOf("surname"))
+        }
+
+    @Test
     fun bloomMemoryVault_carriesOverAllMemoryAcrossVersionUpdate() =
         testScope.runTest {
             val tempDir = Files.createTempDirectory("bloom_vault_test").toFile()
@@ -406,8 +444,19 @@ private class FakePersonalDictionaryDao : PersonalDictionaryDao {
 
     override fun pruneOldEntries(cutoffTimestamp: Long): Int {
         val before = storage.size
-        storage.values.removeAll { it.lastUsedTimestamp < cutoffTimestamp }
+        storage.values.removeAll { it.lastUsedTimestamp < cutoffTimestamp && it.frequency < 2 }
         return before - storage.size
+    }
+
+    override fun halveIdleEntries(
+        cutoffTimestamp: Long,
+        now: Long,
+    ): Int {
+        val idle = storage.values.filter { it.lastUsedTimestamp < cutoffTimestamp }
+        idle.forEach {
+            storage[it.word] = it.copy(frequency = it.frequency / 2, lastUsedTimestamp = now)
+        }
+        return idle.size
     }
 
     override fun clear(): Int {
@@ -467,5 +516,21 @@ private class FakePersonalBigramDao : PersonalBigramDao {
         val count = storage.size
         storage.clear()
         return count
+    }
+}
+
+/** Executes queued work newest first, on demand. */
+private class LifoDispatcher : CoroutineDispatcher() {
+    private val queue = ArrayDeque<Runnable>()
+
+    override fun dispatch(
+        context: CoroutineContext,
+        block: Runnable,
+    ) {
+        queue.addLast(block)
+    }
+
+    fun drain() {
+        while (queue.isNotEmpty()) queue.removeLast().run()
     }
 }

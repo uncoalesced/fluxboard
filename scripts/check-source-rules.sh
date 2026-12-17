@@ -15,7 +15,7 @@ set -uo pipefail
 
 # Scan real source only; never build output, generated code, or vendored trees.
 SRC_GLOBS=(
-  "app/src" "keyboard-core/src" "sticker-core/src" "transfer/src"
+  "app/src" "keyboard-core/src" "sticker-core/src" "transfer/src" "baselineprofile/src"
 )
 # File types that must obey the watermark rule.
 WATERMARK_EXT_RE='\.(kt|kts|java)$'

@@ -146,7 +146,6 @@ class BloomTriggerPredictorTest {
             BloomTriggerPredictor.evaluate(
                 typedWord = "thw",
                 topCandidate = top,
-                previousWord = "saw",
             )
         assertTrue(
             "Strong bigram boost should lower threshold",

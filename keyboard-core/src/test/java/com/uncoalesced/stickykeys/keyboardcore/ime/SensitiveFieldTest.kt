@@ -179,6 +179,57 @@ class SensitiveFieldTest {
         }
 
     @Test
+    fun `URL, email and no-suggestion fields are literal, and not sensitive`() {
+        val text = InputType.TYPE_CLASS_TEXT
+        listOf(
+            text or InputType.TYPE_TEXT_VARIATION_URI,
+            text or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            text or InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
+            text or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
+        ).forEach { type ->
+            assertTrue("$type should be literal", isLiteralField(type))
+            assertEquals(FieldKind.NORMAL, fieldKindFor(type))
+        }
+        listOf(
+            text,
+            text or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES,
+            InputType.TYPE_CLASS_NUMBER,
+        ).forEach { type -> assertTrue("$type is not literal", !isLiteralField(type)) }
+    }
+
+    @Test
+    fun `a literal field gets no autocorrect, no suggestions and learns nothing`() =
+        runTest(dispatcher) {
+            io.mockk.coEvery { engine.getSuggestions(any()) } returns listOf("acne")
+            viewModel.onInputStarted(initialCapsMode = 0, literalField = true)
+
+            "acme".forEach { viewModel.onKeyPressed(it.toString()) }
+            assertNull(viewModel.getAutoCorrectionFor("acme"))
+            viewModel.onWordAccepted("acme")
+            advanceUntilIdle()
+
+            assertTrue(viewModel.suggestions.value.isEmpty())
+            coVerify(exactly = 0) { engine.getAutoCorrection(any(), any(), any(), any()) }
+            coVerify(exactly = 0) { engine.learnWord(any()) }
+            assertEquals(FieldKind.NORMAL, viewModel.fieldKind.value)
+        }
+
+    @Test
+    fun `backspacing a password away never offers it back in the strip`() =
+        runTest(dispatcher) {
+            // Backspace-restore saves the whole word on the first delete and shows it once
+            // the word is gone. In a password field that would draw the password in clear.
+            listOf(FieldKind.PASSWORD, FieldKind.PIN, FieldKind.PRIVATE).forEach { kind ->
+                viewModel.onInputStarted(initialCapsMode = 0, fieldKind = kind)
+                "abc".forEach { viewModel.onKeyPressed(it.toString()) }
+                repeat(3) { viewModel.onDelete() }
+                advanceUntilIdle()
+
+                assertTrue("$kind leaked into the strip", viewModel.suggestions.value.isEmpty())
+            }
+        }
+
+    @Test
     fun `the field kind is republished on every input session`() =
         runTest(dispatcher) {
             // Session-scoped, like incognito. A password field followed by a chat box must not

@@ -17,7 +17,6 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.security.SecureRandom
 import javax.crypto.Cipher
-import javax.crypto.CipherInputStream
 import javax.crypto.CipherOutputStream
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
@@ -124,7 +123,10 @@ class StickerTransferService
                 launch {
                     try {
                         val socket = context.lanServerSocket.accept()
-                        deferred.complete(Pair(socket.getInputStream(), socket.getOutputStream()))
+                        val streams = Pair(socket.getInputStream(), socket.getOutputStream())
+                        if (!deferred.complete(streams)) {
+                            runCatching { socket.close() }
+                        }
                     } catch (e: Exception) {
                         // Ignore socket closed
                     }
@@ -134,7 +136,10 @@ class StickerTransferService
                 launch {
                     try {
                         val streams = relayClient.connectAndJoin(context.sessionId)
-                        deferred.complete(streams)
+                        if (!deferred.complete(streams)) {
+                            runCatching { streams.first.close() }
+                            runCatching { streams.second.close() }
+                        }
                     } catch (e: Exception) {
                         // Ignore relay failures
                     }
@@ -153,32 +158,38 @@ class StickerTransferService
             outputFile: File,
         ) = withContext(Dispatchers.IO) {
             val context = linkSharingManager.connectToLink(linkUrl)
-
-            val iv = ByteArray(12)
-            var readCount = 0
-            while (readCount < 12) {
-                val count = context.inputStream.read(iv, readCount, 12 - readCount)
-                if (count == -1) throw Exception("EOF reading IV")
-                readCount += count
-            }
-            val version = context.inputStream.read() // Skip version byte
-
-            val secretKey = SecretKeySpec(context.aesKey, "AES")
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(128, iv))
-
-            val cipherIn = CipherInputStream(context.inputStream, cipher)
-
-            outputFile.outputStream().use { fileOut ->
-                val buffer = ByteArray(8192)
-                var bytesRead: Int
-                while (cipherIn.read(buffer).also { bytesRead = it } != -1) {
-                    fileOut.write(buffer, 0, bytesRead)
+            try {
+                val iv = ByteArray(12)
+                var readCount = 0
+                while (readCount < 12) {
+                    val count = context.inputStream.read(iv, readCount, 12 - readCount)
+                    if (count == -1) throw Exception("EOF reading IV")
+                    readCount += count
                 }
+                val version = context.inputStream.read()
+                if (version == -1) throw Exception("EOF reading version")
+
+                val secretKey = SecretKeySpec(context.aesKey, "AES")
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(128, iv))
+
+                try {
+                    outputFile.outputStream().use { fileOut ->
+                        val buffer = ByteArray(8192)
+                        var bytesRead: Int
+                        while (context.inputStream.read(buffer).also { bytesRead = it } != -1) {
+                            cipher.update(buffer, 0, bytesRead)?.let { fileOut.write(it) }
+                        }
+                        fileOut.write(cipher.doFinal())
+                    }
+                } catch (t: Throwable) {
+                    outputFile.delete()
+                    throw t
+                }
+            } finally {
+                runCatching { context.outputStream.close() }
+                runCatching { context.inputStream.close() }
             }
-            cipherIn.close()
-            context.outputStream.close()
-            context.inputStream.close()
         }
 
         fun reset() {

@@ -132,6 +132,12 @@ internal class GlideDecoder(
      * last, or every glide returns the commonest short word whose letters happen to lie
      * along the path.
      */
+    private data class GlideResult(
+        val word: String,
+        val cost: Int,
+        val frequency: Int,
+    )
+
     fun decode(
         stroke: GlideStroke,
         previousWord: String? = null,
@@ -139,7 +145,7 @@ internal class GlideDecoder(
         run {
             if (!stroke.isUsable) return@run emptyList()
             val buf = dictionary() ?: return@run emptyList()
-            val results = mutableListOf<Pair<String, Int>>()
+            val results = mutableListOf<GlideResult>()
             try {
                 // 4 bytes in: the header is the ASCII magic "FLCT", and the root follows it.
                 var frontier = listOf(GlideBeam(TRIE_ROOT_OFFSET, "", 0, 0, 0f))
@@ -160,10 +166,10 @@ internal class GlideDecoder(
             results
                 .asSequence()
                 .sortedWith(
-                    compareBy<Pair<String, Int>> {
-                        it.second - glideContextCredit(previousWord, it.first)
-                    }.thenByDescending { frequencyOf(it.first) ?: 0 },
-                ).map { it.first }
+                    compareBy<GlideResult> {
+                        it.cost - glideContextCredit(previousWord, it.word)
+                    }.thenByDescending { it.frequency },
+                ).map { it.word }
                 .distinct()
                 .take(MAX_GLIDE_CANDIDATES)
                 .toList()
@@ -179,30 +185,28 @@ internal class GlideDecoder(
         buf: ByteBuffer,
         beam: GlideBeam,
         stroke: GlideStroke,
-        results: MutableList<Pair<String, Int>>,
+        results: MutableList<GlideResult>,
         next: MutableList<GlideBeam>,
     ) {
         buf.position(beam.offset)
-        buf.get() // frequency, read through the ranking pass instead
+        val freq = buf.get().toInt() and 0xFF
         val isTerminal = buf.get().toInt() and 0xFF
         val childCount = buf.get().toInt() and 0xFF
 
-        val children = ArrayList<Pair<Char, Int>>(childCount)
+        if (isTerminal == 1) {
+            scoreGlideCandidate(beam.word, stroke)?.let {
+                results.add(GlideResult(beam.word, it, freq))
+            }
+        }
+
+        // Child records sit contiguously in buf, so walk directly instead of allocating a Pair list.
+        val childrenStart = buf.position()
         for (i in 0 until childCount) {
+            buf.position(childrenStart + i * 6)
             val c1 = buf.get().toInt() and 0xFF
             val c2 = buf.get().toInt() and 0xFF
             val childChar = ((c1 shl 8) or c2).toChar()
-            children.add(Pair(childChar, buf.getInt()))
-        }
-
-        // A complete word only counts if the finger actually lifted here. scoreGlideCandidate
-        // re-scores from scratch rather than trusting the running cost, so the anchors and
-        // the unexplained-corner penalty are applied by one function with one definition.
-        if (isTerminal == 1) {
-            scoreGlideCandidate(beam.word, stroke)?.let { results.add(beam.word to it) }
-        }
-
-        for ((childChar, childOffset) in children) {
+            val childOffset = buf.getInt()
             // A doubled letter does not advance along the path: a finger cannot visit the
             // same key twice in succession, so the second 'l' of "hello" has no position
             // of its own to occupy.
@@ -280,11 +284,5 @@ internal class GlideDecoder(
             }
         }
         return near
-    }
-
-    /** Frequency of an exact dictionary word, or null when it is not a terminal node. */
-    private fun frequencyOf(word: String): Int? {
-        val buf = dictionary() ?: return null
-        return trieFrequencyOf(buf, word)
     }
 }

@@ -12,6 +12,7 @@ blocklist: only corpus words that also appear in a real spelling dictionary
 """
 
 import argparse
+from collections import deque
 import math
 import struct
 import sys
@@ -82,8 +83,8 @@ CONTRACTIONS = (
 BARE_TO_CONTRACTION = {c.replace("'", ""): c for c in CONTRACTIONS}
 
 
-def parse_corpus(words_file, allowed, capture=()):
-    """Yield (word, freq) for corpus lines that survive the reference filter.
+def parse_corpus(words_file, allowed, capture=(), secondary=None):
+    """Yield (word, freq, is_secondary) for corpus lines that survive the reference filter.
 
     `capture` names lowercase forms whose frequency is wanted *whether or not* the
     filter accepts them. That is how contractions get a real weight rather than an
@@ -106,18 +107,20 @@ def parse_corpus(words_file, allowed, capture=()):
             lowered = word.lower()
             if lowered in capture and freq > captured.get(lowered, 0):
                 captured[lowered] = freq
-            if allowed is not None and lowered not in allowed:
+            in_primary = allowed is None or lowered in allowed
+            in_secondary = not in_primary and secondary is not None and lowered in secondary
+            if not in_primary and not in_secondary:
                 dropped += 1
                 continue
             kept += 1
-            rows.append((word, freq))
+            rows.append((word, freq, in_secondary))
     return rows, kept, dropped, captured
 
 
 def contraction_rows(captured):
     """Rows for every contraction whose stripped form the corpus actually counted."""
     return [
-        (contraction, captured[bare])
+        (contraction, captured[bare], False)
         for bare, contraction in sorted(BARE_TO_CONTRACTION.items())
         if captured.get(bare)
     ]
@@ -134,7 +137,7 @@ def normalize_freq(freq, max_freq):
     return max(1, min(255, int((math.log(freq + 1) / math.log(max_freq + 1)) * 255)))
 
 
-def build_trie(rows):
+def build_trie(rows, secondary_floor=1):
     class Node:
         def __init__(self):
             self.children = {}
@@ -144,12 +147,17 @@ def build_trie(rows):
             self.char = ""
 
     root = Node()
-    max_freq = max((freq for _, freq in rows), default=0)
+    max_freq = max((freq for _, freq, *_ in rows), default=0)
     print(f"Max frequency found: {max_freq}")
 
-    for word, freq in rows:
-        # Normalize frequency 1-255 logarithmically
+    for row in rows:
+        word, freq = row[0], row[1]
+        is_secondary = row[2] if len(row) > 2 else False
+        # Normalize frequency 1-255 logarithmically; secondary variant forms keep terminal
+        # status at a low floor so they are never autocorrected while ranking below primary.
         norm_freq = normalize_freq(freq, max_freq)
+        if is_secondary:
+            norm_freq = min(norm_freq, secondary_floor)
 
         current = root
         for char in word:
@@ -165,19 +173,26 @@ def build_trie(rows):
     print("Trie built. Calculating offsets...")
 
     # Flatten the tree using BFS to optimize locality
+    # The format stores a child count in one byte and each edge char in one UTF-16 unit.
+    # Anything that does not fit used to be truncated silently, shipping a dictionary with
+    # words missing; refuse it instead. deque: list.pop(0) made the walk quadratic.
     nodes = []
-    queue = [root]
+    queue = deque([root])
     while queue:
-        node = queue.pop(0)
+        node = queue.popleft()
         nodes.append(node)
+        if len(node.children) > 255:
+            sys.exit(f"Node has {len(node.children)} children; the format allows 255.")
         for char, child in sorted(node.children.items()):
+            if ord(char) > 0xFFFF:
+                sys.exit(f"Character U+{ord(char):X} is outside the BMP; the format stores one UTF-16 unit.")
             queue.append(child)
 
     # Calculate offsets
     current_offset = 4  # 4 bytes for magic header 'FLCT'
     for node in nodes:
         node.offset = current_offset
-        child_count = min(255, len(node.children))  # clamp to 255
+        child_count = len(node.children)
         node_size = 3 + (child_count * 6)
         current_offset += node_size
 
@@ -197,7 +212,7 @@ def write_flictionary(nodes, output_file):
         f.write(b"FLCT")
 
         for node in nodes:
-            children_items = sorted(node.children.items())[:255]  # max 255 children
+            children_items = sorted(node.children.items())
             child_count = len(children_items)
 
             # Node header: freq (1B), is_terminal (1B), child_count (1B)
@@ -209,12 +224,8 @@ def write_flictionary(nodes, output_file):
 
             # Children: char (2B utf-16be), child_offset (4B int)
             for char, child in children_items:
-                # Get UTF-16 encoded char, take first 2 bytes
+                # One UTF-16 unit; build_trie has already rejected anything wider.
                 char_bytes = char.encode("utf-16-be")
-                if len(char_bytes) > 2:
-                    char_bytes = char_bytes[:2]
-                elif len(char_bytes) < 2:
-                    char_bytes = char_bytes.ljust(2, b"\x00")
 
                 f.write(char_bytes)
                 f.write(struct.pack(">I", child.offset))
@@ -237,6 +248,22 @@ def main():
         ),
     )
     parser.add_argument(
+        "--secondary-wordlist",
+        action="append",
+        default=[],
+        metavar="PATH",
+        help=(
+            "alternate spelling wordlist kept at --secondary-floor so cross-variant "
+            "spellings stay valid without outranking the primary variant"
+        ),
+    )
+    parser.add_argument(
+        "--secondary-floor",
+        type=int,
+        default=1,
+        help="maximum normalized frequency (1-255) for secondary-only words (default: 1)",
+    )
+    parser.add_argument(
         "--allow-unfiltered",
         action="store_true",
         help="build with no reference wordlist (produces a typo-polluted dictionary)",
@@ -255,8 +282,17 @@ def main():
     if allowed is not None:
         print(f"Reference wordlist: {len(allowed)} distinct words")
 
+    secondary = (
+        load_reference_words(args.secondary_wordlist)
+        if args.secondary_wordlist
+        else None
+    )
+    if secondary is not None and allowed is not None:
+        secondary = secondary - allowed
+        print(f"Secondary wordlist: {len(secondary)} distinct alternate words")
+
     rows, kept, dropped, captured = parse_corpus(
-        args.corpus, allowed, BARE_TO_CONTRACTION.keys()
+        args.corpus, allowed, BARE_TO_CONTRACTION.keys(), secondary=secondary
     )
     print(f"Corpus words kept: {kept}, dropped as not-a-word: {dropped}")
     if not rows:
@@ -269,7 +305,7 @@ def main():
         f"(the rest have no corpus frequency to weight them)"
     )
 
-    nodes = build_trie(rows)
+    nodes = build_trie(rows, secondary_floor=max(1, min(255, args.secondary_floor)))
     write_flictionary(nodes, args.output)
 
 

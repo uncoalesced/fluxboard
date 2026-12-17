@@ -19,6 +19,7 @@ class MigrationPackager
     @Inject
     constructor(
         @ApplicationContext private val context: Context,
+        private val checkpoint: DatabaseCheckpoint,
     ) {
         /**
          * Creates a migration scratch file in cacheDir, private to this app. Every file this
@@ -49,132 +50,98 @@ class MigrationPackager
         }
 
         /**
-         * Packages all relevant application data into a temporary ZIP file.
-         * @param includeClipboard Whether to include clipboard history. If false, the DB is sanitized.
-         * @return The temporary ZIP file.
+         * Packages everything in [TransferPaths] into a temporary ZIP file, as paths relative to
+         * the data directory, which is exactly where the receiver puts them back.
+         * @param includeClipboard Whether to send clipboard history; if false it is deleted from
+         *   the copy that is sent.
          */
         suspend fun packageDataToTempFile(includeClipboard: Boolean): File =
             withContext(Dispatchers.IO) {
                 val tempZip = createScratchFile("payload.zip")
-
-                val zos = ZipOutputStream(tempZip.outputStream())
-
                 try {
-                    // 1. Pack StickyKeys DB
-                    packDatabase(zos, "stickykeys_db")
-
-                    // 2. Pack Keyboard DB
-                    if (includeClipboard) {
-                        packDatabase(zos, "keyboard_database")
-                    } else {
-                        packSanitizedKeyboardDatabase(zos)
+                    ZipOutputStream(tempZip.outputStream()).use { zos ->
+                        packDatabase(zos, "stickykeys_db")
+                        if (includeClipboard) {
+                            packDatabase(zos, "keyboard_database")
+                        } else {
+                            packSanitizedKeyboardDatabase(zos)
+                        }
+                        val prefsDir = File(context.dataDir, "shared_prefs")
+                        TransferPaths.PREFS.forEach { name ->
+                            packIfPresent(zos, File(prefsDir, name), "shared_prefs/$name")
+                        }
+                        TransferPaths.FILES.forEach { name ->
+                            packIfPresent(zos, File(context.filesDir, name), "files/$name")
+                        }
+                        TransferPaths.FILE_DIRS.forEach { dir ->
+                            File(context.filesDir, dir).listFiles()?.forEach { file ->
+                                if (file.isFile && TransferPaths.isPlainName(file.name)) {
+                                    writeFileToZip(zos, file, "files/$dir/${file.name}")
+                                }
+                            }
+                        }
                     }
-
-                    // 3. Pack DataStore preferences
-                    val datastoreDir = File(context.filesDir, "datastore")
-                    if (datastoreDir.exists()) {
-                        packDirectory(zos, datastoreDir, "datastore")
-                    }
-
-                    // 4. Pack Stickers
-                    val stickersDir = File(context.filesDir, "stickers")
-                    if (stickersDir.exists()) {
-                        packDirectory(zos, stickersDir, "stickers")
-                    }
-
-                    // 5. Pack Sticker Thumbnails
-                    val thumbnailsDir = File(context.filesDir, "stickers_thumbnails")
-                    if (thumbnailsDir.exists()) {
-                        packDirectory(zos, thumbnailsDir, "stickers_thumbnails")
-                    }
-                } finally {
-                    zos.finish()
-                    zos.flush()
-                    zos.close()
+                } catch (e: Exception) {
+                    tempZip.delete()
+                    throw e
                 }
-
-                return@withContext tempZip
+                tempZip
             }
 
+        /**
+         * The main database file only. After a full checkpoint it holds everything; sending the
+         * -wal and -shm as well gave the receiver a log that described a different file.
+         */
         private fun packDatabase(
             zos: ZipOutputStream,
             dbName: String,
         ) {
             val dbFile = context.getDatabasePath(dbName)
-            if (dbFile.exists()) {
-                writeFileToZip(zos, dbFile, "databases/$dbName")
-            }
-            val shmFile = File(dbFile.parentFile, "$dbName-shm")
-            if (shmFile.exists()) {
-                writeFileToZip(zos, shmFile, "databases/$dbName-shm")
-            }
-            val walFile = File(dbFile.parentFile, "$dbName-wal")
-            if (walFile.exists()) {
-                writeFileToZip(zos, walFile, "databases/$dbName-wal")
+            if (!dbFile.exists()) return
+            checkpointOrFail(dbName)
+            writeFileToZip(zos, dbFile, "databases/$dbName")
+        }
+
+        private fun checkpointOrFail(dbName: String) {
+            if (!checkpoint.checkpoint(dbName)) {
+                throw IllegalStateException("$dbName is busy. Close the keyboard and try again.")
             }
         }
 
         private fun packSanitizedKeyboardDatabase(zos: ZipOutputStream) {
             val originalDb = context.getDatabasePath("keyboard_database")
             if (!originalDb.exists()) return
+            checkpointOrFail("keyboard_database")
 
-            // Create a temporary copy to sanitize
             val tempDb = createScratchFile("keyboard_db")
-
-            // We must ensure the original DB is fully checkpointed, but since we are just reading it,
-            // copying the main file might miss WAL data.
-            // For a robust migration, the Room DB should be checkpointed.
-            // However, assuming standard SQLite, we can just open it.
-
-            // Actually, safest way to copy a SQLite DB that might have WAL:
-            // Open the original directly, ATTACH a new temp DB, and backup. But SQLite Android API has no backup.
-            // Let's just force a checkpoint by opening and executing PRAGMA wal_checkpoint(TRUNCATE).
             try {
-                val db =
+                originalDb.copyTo(tempDb, overwrite = true)
+                val sanitizedDb =
                     SQLiteDatabase.openDatabase(
-                        originalDb.absolutePath,
+                        tempDb.absolutePath,
                         null,
                         SQLiteDatabase.OPEN_READWRITE,
                     )
-                db.execSQL("PRAGMA wal_checkpoint(TRUNCATE)")
-                db.close()
-            } catch (e: Exception) {
-                // Ignore if locked or unable to checkpoint
-            }
-
-            originalDb.copyTo(tempDb, overwrite = true)
-
-            // Sanitize
-            val sanitizedDb =
-                SQLiteDatabase.openDatabase(
-                    tempDb.absolutePath,
-                    null,
-                    SQLiteDatabase.OPEN_READWRITE,
-                )
-            try {
-                sanitizedDb.execSQL("DELETE FROM clipboard_entries")
-                sanitizedDb.execSQL("VACUUM")
-            } finally {
-                sanitizedDb.close()
-            }
-
-            try {
+                try {
+                    sanitizedDb.execSQL("DELETE FROM clipboard_entries")
+                    sanitizedDb.execSQL("VACUUM")
+                } finally {
+                    sanitizedDb.close()
+                }
                 writeFileToZip(zos, tempDb, "databases/keyboard_database")
             } finally {
                 tempDb.delete()
+                File(tempDb.path + "-wal").delete()
+                File(tempDb.path + "-shm").delete()
             }
         }
 
-        private fun packDirectory(
+        private fun packIfPresent(
             zos: ZipOutputStream,
-            dir: File,
-            zipPrefix: String,
+            file: File,
+            entry: String,
         ) {
-            dir.listFiles()?.forEach { file ->
-                if (file.isFile) {
-                    writeFileToZip(zos, file, "$zipPrefix/${file.name}")
-                }
-            }
+            if (file.isFile) writeFileToZip(zos, file, entry)
         }
 
         private fun writeFileToZip(
@@ -190,57 +157,65 @@ class MigrationPackager
         }
 
         /**
-         * Extracts a ZIP stream into the application's data directories.
+         * Unpacks a received payload into the staging folder; [markRestorePending] then hands it
+         * to [StagedRestore] for the next start. Nothing live is touched here.
          *
-         * Each entry is resolved against a fixed base directory and rejected unless
-         * its canonical path stays inside that base -- this defends against zip-slip,
-         * where a crafted entry name such as "stickers/../../databases/x" would
-         * otherwise escape the intended directory and overwrite arbitrary files.
+         * Only [TransferPaths] entries are kept, and each is resolved under the staging folder and
+         * rejected unless its canonical path stays inside it (the zip-slip guard).
          */
         suspend fun extractDataFromStream(input: InputStream) =
             withContext(Dispatchers.IO) {
-                val zis = ZipInputStream(input)
-                var entry = zis.nextEntry
-
-                while (entry != null) {
-                    if (!entry.isDirectory) {
+                // A previous receive's marker must not apply this half-written staging folder.
+                File(context.filesDir, StagedRestore.MARKER).delete()
+                val staging = File(context.filesDir, StagedRestore.STAGING_DIR)
+                staging.deleteRecursively()
+                try {
+                    val zis = ZipInputStream(input)
+                    var entryCount = 0
+                    var totalBytes = 0L
+                    val buffer = ByteArray(COPY_BUFFER_BYTES)
+                    var entry = zis.nextEntry
+                    while (entry != null) {
+                        entryCount++
+                        if (entryCount > MAX_ZIP_ENTRIES) {
+                            throw IllegalStateException("Archive exceeds max entry limit")
+                        }
                         val name = entry.name
-                        val targetFile =
-                            when {
-                                name.startsWith("databases/") ->
-                                    resolveWithinBase(
-                                        context.getDatabasePath("dummy").parentFile,
-                                        name.removePrefix("databases/"),
-                                    )
-                                name.startsWith("datastore/") ->
-                                    resolveWithinBase(
-                                        File(context.filesDir, "datastore"),
-                                        name.removePrefix("datastore/"),
-                                    )
-                                name.startsWith("stickers/") ->
-                                    resolveWithinBase(
-                                        File(context.filesDir, "stickers"),
-                                        name.removePrefix("stickers/"),
-                                    )
-                                name.startsWith("stickers_thumbnails/") ->
-                                    resolveWithinBase(
-                                        File(context.filesDir, "stickers_thumbnails"),
-                                        name.removePrefix("stickers_thumbnails/"),
-                                    )
-                                else -> null
+                        val target =
+                            if (!entry.isDirectory && TransferPaths.isAllowed(name)) {
+                                resolveWithinBase(staging, name)
+                            } else {
+                                null
                             }
-
-                        targetFile?.let { file ->
+                        target?.let { file ->
                             file.parentFile?.mkdirs()
                             file.outputStream().use { out ->
-                                zis.copyTo(out)
+                                while (true) {
+                                    val read = zis.read(buffer)
+                                    if (read <= 0) break
+                                    totalBytes += read
+                                    if (totalBytes > MAX_UNCOMPRESSED_BYTES) {
+                                        throw IllegalStateException(
+                                            "Archive exceeds maximum uncompressed size limit",
+                                        )
+                                    }
+                                    out.write(buffer, 0, read)
+                                }
                             }
                         }
+                        zis.closeEntry()
+                        entry = zis.nextEntry
                     }
-                    zis.closeEntry()
-                    entry = zis.nextEntry
+                } catch (t: Throwable) {
+                    staging.deleteRecursively()
+                    throw t
                 }
             }
+
+        /** Written last, once the staging folder is complete: from here the restore will run. */
+        fun markRestorePending() {
+            File(context.filesDir, StagedRestore.MARKER).createNewFile()
+        }
 
         /**
          * Resolves [relativePath] under [baseDir], returning the target file only if
@@ -262,5 +237,8 @@ class MigrationPackager
         companion object {
             /** Marks every cacheDir file a migration creates, so a sweep can find them all. */
             const val SCRATCH_PREFIX = "migration_"
+            internal const val MAX_UNCOMPRESSED_BYTES = 512L * 1024 * 1024
+            internal const val MAX_ZIP_ENTRIES = 5_000
+            private const val COPY_BUFFER_BYTES = 8 * 1024
         }
     }

@@ -15,8 +15,11 @@ class GlideTrackerTest {
         tracker.register('h', Rect(100f, 100f, 200f, 200f))
         tracker.register('e', Rect(200f, 100f, 300f, 200f))
 
-        val centroidH = tracker.keyCentroid('h')
-        val centroidE = tracker.keyCentroid('e')
+        tracker.begin(Offset(150f, 150f))
+        tracker.move(Offset(250f, 150f))
+        val centroids = tracker.finish()!!.keyCentroids
+        val centroidH = centroids['h']
+        val centroidE = centroids['e']
 
         assertNotNull(centroidH)
         assertNotNull(centroidE)
@@ -69,19 +72,5 @@ class GlideTrackerTest {
         assertNotNull(stroke)
         assertTrue("Stroke with usable Bloom trajectory must be usable", stroke!!.isUsable)
         assertNotNull(stroke.bloomTrajectory)
-    }
-
-    @Test
-    fun `finishBloom provides direct trajectory extraction`() {
-        val tracker = GlideTracker()
-        tracker.register('a', Rect(0f, 0f, 100f, 100f))
-        tracker.begin(Offset(10f, 10f))
-        tracker.move(Offset(50f, 50f))
-        tracker.move(Offset(90f, 90f))
-
-        val bloom = tracker.finishBloom()
-        assertNotNull(bloom)
-        assertTrue(bloom!!.isUsable)
-        assertEquals(48, bloom.count)
     }
 }

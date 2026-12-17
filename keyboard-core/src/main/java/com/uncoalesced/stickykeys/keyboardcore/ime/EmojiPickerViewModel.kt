@@ -104,6 +104,7 @@ class EmojiPickerViewModel
                             .asSequence()
                             .flatMap { it.emoji.asSequence() }
                             .filter { it.name.lowercase().contains(trimmed) }
+                            .distinctBy { it.glyph }
                             .toList()
                     listOf(EmojiGroup(SEARCH_RESULTS_GROUP, matches))
                 }

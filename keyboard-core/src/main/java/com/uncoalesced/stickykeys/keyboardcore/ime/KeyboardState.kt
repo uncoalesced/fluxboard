@@ -17,6 +17,13 @@ enum class KeyboardMode {
      * refuse. The way out is the host's own focus change.
      */
     PIN,
+
+    /**
+     * The number pad: digits, delete, space and enter, with a column of the symbols the field
+     * accepts beside it. Opened by a number, phone or date field and by the symbols page's
+     * `1234` key; its `ABC` key returns to the letters.
+     */
+    NUMPAD,
 }
 
 enum class AppMode {

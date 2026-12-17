@@ -98,18 +98,6 @@ class BloomPersonalBigramCacheTest {
     }
 
     @Test
-    fun decayAll_decrementsAndPurges() {
-        cache.recordTransition("hello", "there")
-        cache.recordTransition("hello", "there")
-        cache.recordTransition("good", "morning")
-
-        cache.decayAll(1)
-
-        assertEquals(1, cache.countFor("hello", "there"))
-        assertEquals(0, cache.countFor("good", "morning"))
-    }
-
-    @Test
     fun clear_dropsAllTransitions() {
         cache.recordTransition("a", "b")
         cache.recordTransition("c", "d")
@@ -155,5 +143,33 @@ class BloomPersonalBigramCacheTest {
         assertEquals(1, confirmed.size)
         assertEquals("shawarma", confirmed[0].first)
         assertEquals(2, confirmed[0].second)
+    }
+
+    @Test
+    fun concurrentRecordRollbackAndPrune_keepsCountsConsistent() {
+        val concurrent = BloomPersonalBigramCache(maxCapacity = 32)
+        val errors = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
+        val threads =
+            (0 until 4).map { tid ->
+                Thread {
+                    runCatching {
+                        for (i in 0 until 200) {
+                            val prev = "w${(tid + i) % 6}"
+                            val next = "n${i % 8}"
+                            concurrent.recordTransitionAt(prev, next, timestampMs = 1_000L + i)
+                            if (i % 3 == 0) {
+                                concurrent.rollbackTransition(prev, next)
+                            }
+                            if (i % 25 == 0) {
+                                concurrent.prune(24)
+                            }
+                        }
+                    }.onFailure { errors.add(it) }
+                }.apply { start() }
+            }
+        threads.forEach { it.join() }
+        assertTrue("Unexpected worker errors: $errors", errors.isEmpty())
+        val mapSum = concurrent.snapshot().values.sumOf { it.size }
+        assertEquals(mapSum, concurrent.totalTransitionsCount())
     }
 }

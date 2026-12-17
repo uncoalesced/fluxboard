@@ -42,9 +42,6 @@ private const val MODEST_THRESHOLD = 0.185f
 /** Maximum dictionary frequency scale ceiling (8-bit log-odds scale). */
 private const val MAX_FREQ_SCALE = 255.0f
 
-/** Multiplier for verbatim dictionary word match (+10%). */
-private const val EXACT_MATCH_PROMOTION = 1.10f
-
 /** Short word protection threshold: words <= 4 letters are strictly shielded. */
 private const val SHORT_WORD_MAX_LENGTH = 4
 
@@ -107,7 +104,6 @@ internal class SpellingCorrector(
         if (personalLexicon?.isShielded(norm) == true) return true
         if (primaryFrequencyOf(norm) != null) return true
         val suppFreq = frequencyOf(norm) ?: return false
-        if (word.isNotEmpty() && word[0].isUpperCase()) return true
         if (norm.length <= SHORT_WORD_MAX_LENGTH &&
             suppFreq < 165 &&
             isLikelyTypoOfHighFreqCoreWord(norm)
@@ -142,6 +138,7 @@ internal class SpellingCorrector(
         // 2. Single adjacent QWERTY slip of a top-tier core English word (freq >= 215)
         for (i in lower.indices) {
             val ch = lower[i]
+            // English-only candidate enumeration; non-ASCII languages need alphabet expansion.
             for (c in 'a'..'z') {
                 if (c != ch && KeyProximity.areAdjacent(ch, c)) {
                     val substituted = lower.substring(0, i) + c + lower.substring(i + 1)
@@ -159,6 +156,7 @@ internal class SpellingCorrector(
             }
         }
         for (i in 0..lower.length) {
+            // English-only candidate enumeration; non-ASCII languages need alphabet expansion.
             for (c in 'a'..'z') {
                 val inserted = lower.substring(0, i) + c + lower.substring(i)
                 val freq = primaryFrequencyOf(inserted) ?: 0
@@ -169,34 +167,12 @@ internal class SpellingCorrector(
     }
 
     /**
-     * Finds the optimal single-word autocorrection using the FluxBloom Master Normalized Score
-     * formula. Returns null when the typed word is already valid, nothing beats the threshold,
-     * or the winner is not trustworthy enough to apply.
-     */
-    internal fun nearestWord(
-        normalized: String,
-        previousWord: String? = null,
-        personalWords: List<Pair<String, Float>> = emptyList(),
-        touches: List<TouchPoint>? = null,
-        revertHistory: BloomRevertHistory? = null,
-        adaptiveThresholdOffset: Float = 0f,
-    ): String? =
-        nearestWordWithCost(
-            normalized = normalized,
-            previousWord = previousWord,
-            personalWords = personalWords,
-            touches = touches,
-            revertHistory = revertHistory,
-            adaptiveThresholdOffset = adaptiveThresholdOffset,
-        )?.first
-
-    /**
      * Finds the optimal single-word autocorrection paired with its weighted edit cost.
      */
     internal fun nearestWordWithCost(
         normalized: String,
         previousWord: String? = null,
-        personalWords: List<Pair<String, Float>> = emptyList(),
+        personalWords: () -> List<Pair<String, Float>> = { emptyList() },
         touches: List<TouchPoint>? = null,
         revertHistory: BloomRevertHistory? = null,
         adaptiveThresholdOffset: Float = 0f,
@@ -207,29 +183,11 @@ internal class SpellingCorrector(
         // Inviolable Lexicon Veto: Never autocorrect a word that already exists in the dictionary
         // or user personal lexicon.
         if (hasWord(normalized)) return null
-        if (personalWords.any { it.first == normalized }) return null
-
-        if (normalized == "alot") {
-            if (revertHistory?.isReverted("alot") == true) return null
-            return "a lot" to COST_OMISSION_SAME_CHAR
-        }
+        val effectivePersonalWords = personalWords()
+        if (effectivePersonalWords.any { it.first == normalized }) return null
 
         // Article run-ons ("ilike") have divergent readings and are offered rather than replaced.
         if (isArticleRunOn(normalized)) return null
-
-        val effectivePersonalWords =
-            if (personalLexicon != null) {
-                val fromLex =
-                    personalLexicon
-                        .snapshot()
-                        .filter { it.value >= BloomPersonalLexicon.SHIELD_STRIKE_THRESHOLD }
-                        .map { (w, count) ->
-                            w to minOf(255f, 128f + count * 5f)
-                        }
-                (personalWords + fromLex).distinctBy { it.first }
-            } else {
-                personalWords
-            }
 
         // Spatial alignment boost for candidates matching physical touch points
         fun scoreCandidate(
@@ -346,7 +304,6 @@ internal class SpellingCorrector(
                                 typedWord = normalized,
                                 topCandidate = topScored,
                                 runnerUpCandidate = runnerUpScored,
-                                previousWord = previousWord,
                                 touches = touches,
                                 revertHistory = revertHistory,
                                 adaptiveThresholdOffset = adaptiveThresholdOffset,
@@ -399,7 +356,6 @@ internal class SpellingCorrector(
                         typedWord = normalized,
                         topCandidate = candidate,
                         runnerUpCandidate = null,
-                        previousWord = previousWord,
                         touches = touches,
                         revertHistory = revertHistory,
                         adaptiveThresholdOffset = adaptiveThresholdOffset,
@@ -420,7 +376,7 @@ internal class SpellingCorrector(
      */
     internal fun offersFor(
         normalized: String,
-        personalWords: List<Pair<String, Float>> = emptyList(),
+        personalWords: () -> List<Pair<String, Float>> = { emptyList() },
         limit: Int = 3,
     ): List<String> {
         if (hasWord(normalized)) return emptyList()
@@ -446,19 +402,7 @@ internal class SpellingCorrector(
                 normalized,
                 maxCostOverride = minOf(MAX_EDIT_COST, normalized.length * MAX_COST_PER_LETTER),
             ) ?: return (split + doubledOffers).distinct().take(limit)
-        val effectivePersonalWords =
-            if (personalLexicon != null) {
-                val fromLex =
-                    personalLexicon
-                        .snapshot()
-                        .filter { it.value >= BloomPersonalLexicon.SHIELD_STRIKE_THRESHOLD }
-                        .map { (w, count) ->
-                            w to minOf(255f, 128f + count * 5f)
-                        }
-                (personalWords + fromLex).distinctBy { it.first }
-            } else {
-                personalWords
-            }
+        val effectivePersonalWords = personalWords()
         val near =
             withPersonalWords(normalized, base, effectivePersonalWords)
                 .filter { it.first.word != normalized }
@@ -647,16 +591,11 @@ internal class SpellingCorrector(
         rawScore: Float,
         cost: Int,
         candidateLength: Int,
-        isExactMatch: Boolean = false,
     ): Float {
         if (candidateLength == 0) return 0.0f
         val maxCost = candidateLength * COST_GAP
         val accuracyRatio = (1.0f - (cost.toFloat() / maxCost.toFloat())).coerceIn(0.0f, 1.0f)
-        var score = (rawScore / MAX_FREQ_SCALE) * accuracyRatio
-        if (isExactMatch) {
-            score *= EXACT_MATCH_PROMOTION
-        }
-        return score
+        return (rawScore / MAX_FREQ_SCALE) * accuracyRatio
     }
 
     /**
@@ -699,6 +638,7 @@ internal class SpellingCorrector(
     internal fun splitOnMispressedSpace(normalized: String): String? {
         if (normalized.length < MIN_SPLIT_LENGTH) return null
         if (normalized.any { !it.isLetter() }) return null
+        if (frequencyOf(normalized) != null) return null
 
         var best: Pair<String, Float>? = null
         for (i in MIN_SPLIT_PART until normalized.length - MIN_SPLIT_PART) {
@@ -713,17 +653,13 @@ internal class SpellingCorrector(
                 best = "$left $right" to score
             }
         }
-        if (best != null && frequencyOf(normalized) != null) return null
         return best?.first
     }
 
     /**
      * Splits a run-on compound where the space between two common words was omitted.
      */
-    internal fun splitOnOmittedSpace(
-        normalized: String,
-        previousWord: String? = null,
-    ): String? {
+    internal fun splitOnOmittedSpace(normalized: String): String? {
         if (normalized == "alot") return "a lot"
         if (normalized.length < 6 || normalized.any { !it.isLetter() } || hasWord(normalized)) {
             return null
@@ -784,6 +720,7 @@ internal class SpellingCorrector(
         touches: List<TouchPoint>?,
     ): Array<IntArray?>? {
         if (touches == null || touches.isEmpty()) return null
+        // English-only 26-letter fast table; non-ASCII edges fall back below in dfsEditDistance.
         return Array(targetWord.length) { idx ->
             if (idx < touches.size && touches[idx].char.lowercaseChar() == targetWord[idx]) {
                 val tp = touches[idx]

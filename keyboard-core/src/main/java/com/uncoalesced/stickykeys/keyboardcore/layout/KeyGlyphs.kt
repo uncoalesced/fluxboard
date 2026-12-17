@@ -46,6 +46,7 @@ fun keyGlyph(
     displayLabel: String? = null,
     shift: ShiftRendering = ShiftRendering.OFF,
     enterAction: Int = EditorInfo.IME_ACTION_UNSPECIFIED,
+    compactSpaceIcon: Boolean = false,
 ): KeyGlyph {
     displayLabel?.let { return KeyGlyph.Label(it) }
     return when (keyOutput) {
@@ -93,7 +94,13 @@ fun keyGlyph(
         // Per the supplied symbols-page reference, which labels this key "{&=".
         "SYMBOLS_SHIFT" -> KeyGlyph.Label("{&=")
         "ABC" -> KeyGlyph.Label("ABC")
-        "SPACE" -> KeyGlyph.Label(" ")
+        "NUMPAD" -> KeyGlyph.Label("1234")
+        "SPACE" ->
+            if (compactSpaceIcon) {
+                KeyGlyph.Icon(R.drawable.ic_key_space, "Space")
+            } else {
+                KeyGlyph.Label(" ")
+            }
         else -> KeyGlyph.Label(keyOutput)
     }
 }

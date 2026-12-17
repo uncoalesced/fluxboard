@@ -38,6 +38,14 @@ class CursorMoveTest {
     }
 
     @Test
+    fun `left and right step over an emoji whole`() {
+        // Built from the codepoint: emoji literals are banned in source.
+        val emoji = String(Character.toChars(0x1F600))
+        assertEquals(3, move("ok $emoji|", CursorMove.LEFT))
+        assertEquals(5, move("ok |$emoji", CursorMove.RIGHT))
+    }
+
+    @Test
     fun `there is nowhere to go past either end`() {
         // The case that used to leak a key event into the host's focus tree. Returning null
         // means no setSelection is issued at all, which is also what keeps a scrub held
@@ -88,5 +96,21 @@ class CursorMoveTest {
     @Test
     fun `a caret at a line start moves up to the previous line start`() {
         assertEquals(0, move("abc\n|def", CursorMove.UP))
+    }
+
+    @Test
+    fun `shrinking a forward selection steps back over the selected text`() {
+        // "ab[cd]ef" selected forward: the editor reads "ab" before and "ef" after.
+        val (before, after) = textAroundSelectionEnd("ab", "ef", "cd", 2, 4, 2)
+        assertEquals("cd" to "ef", before to after)
+        assertEquals(3, cursorTargetFor(before, after, 4, CursorMove.LEFT))
+    }
+
+    @Test
+    fun `growing a backward selection reads past its far edge`() {
+        // "ab[cd]ef" selected backward (selEnd 2): the selected text lies after the moving end.
+        val (before, after) = textAroundSelectionEnd("ab", "ef", "cd", 4, 2, 2)
+        assertEquals("ab" to "cd", before to after)
+        assertEquals(3, cursorTargetFor(before, after, 2, CursorMove.RIGHT))
     }
 }

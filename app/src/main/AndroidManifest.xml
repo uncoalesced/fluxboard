@@ -1,11 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Engineered by uncoalesced -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Required for LAN device migration (Phase 27/28) and the ephemeral
-         link-sharing relay (Phase 29/30). All other features work offline. -->
+    <!-- Required for LAN device migration (Phase 27/28), the ephemeral
+         link-sharing relay (Phase 29/30), and explicit user-initiated
+         on-device speech-model downloads in :app (HTTPS models-v1 only).
+         All other features and :keyboard-core work 100% offline. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Foreground service for user-initiated speech-model downloads in :app. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <!-- Reading the gallery exists for one feature: "Extract Screenshot", which finds the
          newest screenshot on its own so turning one into a sticker costs a single tap rather
@@ -62,14 +68,39 @@
         </activity>
         <activity
             android:name="com.uncoalesced.stickykeys.app.LinkReceiverActivity"
-            android:exported="true"
-            android:theme="@style/Theme.StickyKeys">
-            <intent-filter android:autoVerify="true">
-                <action android:name="android.intent.action.VIEW" />
+            android:exported="false"
+            android:theme="@style/Theme.StickyKeys" />
+        <!-- No intent-filter until a sender exists: the link chose the host and the key, and
+             the activity downloaded and saved whatever arrived without asking. -->
+
+        <activity
+            android:name=".voice.RecordAudioPermissionActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="com.uncoalesced.stickykeys.action.REQUEST_RECORD_AUDIO" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="stickykeys.app" android:pathPrefix="/s" />
             </intent-filter>
         </activity>
+
+        <!-- Custom HiltWorkerFactory configuration in StickyKeysApplication; disable default startup. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
+
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
     </application>
 </manifest>

@@ -225,25 +225,4 @@ class KeyboardLayoutConfigTest {
             }
         }
     }
-
-    @Test
-    fun `fromLegacyLayout converts correctly`() {
-        val legacy =
-            listOf(
-                listOf("q", "w", "e"),
-                listOf("SHIFT", "a", "DEL"),
-                listOf("SYMBOLS", "SPACE", "ENTER"),
-            )
-
-        val config = KeyboardLayoutConfig.fromLegacyLayout("test", "Test", legacy)
-
-        assertEquals(3, config.rows.size)
-        assertEquals(3, config.rows[0].size)
-        assertEquals("q", config.rows[0][0].output)
-        assertEquals(1.0f, config.rows[0][0].weight, 0.001f)
-        assertEquals("SHIFT", config.rows[1][0].output)
-        assertEquals(1.5f, config.rows[1][0].weight, 0.001f)
-        assertEquals("SPACE", config.rows[2][1].output)
-        assertEquals(4.0f, config.rows[2][1].weight, 0.001f)
-    }
 }

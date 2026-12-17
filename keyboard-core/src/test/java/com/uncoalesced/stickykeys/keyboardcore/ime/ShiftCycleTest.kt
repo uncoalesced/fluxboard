@@ -127,10 +127,11 @@ class ShiftCycleTest {
 
     @Test
     fun `a key that re-arms auto-capitalize keeps the board in upper case`() {
-        // Roadmap 4F.10. Typing the full stop of "Hello." consumes one-shot shift and re-arms
-        // it in the same keystroke. Releasing unconditionally here is what left the board
-        // lowercase at a sentence start: shouldAutoCapitalize was already true, so the effect
-        // that would have re-armed it never re-ran.
+        // Roadmap 4F.10. A key can consume one-shot shift and re-arm it in the same keystroke:
+        // a glide in a name field (CAP_WORDS) ends with its own space, so the next word wants a
+        // capital too. (The original case, a full stop, no longer arms before its space.)
+        // Releasing unconditionally here left the board lowercase: shouldAutoCapitalize was
+        // already true, so the effect that would have re-armed it never re-ran.
         assertNull(modeAfterPrintableKey(KeyboardMode.LETTERS_UPPER, autoCapitalize = true))
     }
 

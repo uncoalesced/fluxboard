@@ -2,6 +2,7 @@
 package com.uncoalesced.stickykeys.keyboardcore.domain.engine
 
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.pow
 
 /**
@@ -16,6 +17,12 @@ class BloomPersonalBigramCache(
     // previousWord -> Map<nextWord, count>
     private val transitions = ConcurrentHashMap<String, ConcurrentHashMap<String, Int>>()
     private val lastUsedTimestamps = ConcurrentHashMap<String, ConcurrentHashMap<String, Long>>()
+
+    /**
+     * Pairs held, kept as a running count. Summing every inner map on each insert made loading
+     * 10,000 bigrams at start roughly quadratic.
+     */
+    private val pairCount = AtomicInteger(0)
 
     /**
      * Records a transition from [prev] to [next].
@@ -40,17 +47,37 @@ class BloomPersonalBigramCache(
         val n = next.lowercase().trim()
         if (p.isEmpty() || n.isEmpty()) return 0
 
-        if (totalTransitionsCount() >= maxCapacity) {
+        // Only a new pair needs room. Bumping a pair already held used to prune 500 others
+        // once the cache was full.
+        if (transitions[p]?.containsKey(n) != true && pairCount.get() >= maxCapacity) {
             prune(maxCapacity - maxOf(1, maxCapacity / 20)) // prune lowest 5%
         }
 
         val tsMap = lastUsedTimestamps.computeIfAbsent(p) { ConcurrentHashMap() }
         tsMap[n] = timestampMs
-        val nextMap = transitions.computeIfAbsent(p) { ConcurrentHashMap() }
-        return nextMap.compute(n) { _, count ->
-            val updated = (count ?: 0) + increment
-            minOf(255, updated)
-        } ?: increment
+        var nextMap = transitions.computeIfAbsent(p) { ConcurrentHashMap() }
+        var added = false
+        var result = increment
+        var inserted = false
+        while (!inserted) {
+            added = false
+            nextMap.compute(n) { _, count ->
+                if (count == null) added = true
+                val nextCount = minOf(255, (count ?: 0) + increment)
+                result = nextCount
+                nextCount
+            }
+            if (transitions[p] === nextMap) {
+                inserted = true
+            } else {
+                // Concurrent empty-map cleanup won between computeIfAbsent and compute; retry on the active map.
+                if (added) nextMap.remove(n)
+                nextMap = transitions.computeIfAbsent(p) { ConcurrentHashMap() }
+                lastUsedTimestamps.computeIfAbsent(p) { ConcurrentHashMap() }[n] = timestampMs
+            }
+        }
+        if (added) pairCount.incrementAndGet()
+        return result
     }
 
     /**
@@ -72,16 +99,15 @@ class BloomPersonalBigramCache(
             if (updated <= 0) {
                 remaining = 0
                 lastUsedTimestamps[p]?.remove(n)
+                if (count != null) pairCount.decrementAndGet()
                 null
             } else {
                 remaining = updated
                 updated
             }
         }
-        if (nextMap.isEmpty()) {
-            transitions.remove(p)
-            lastUsedTimestamps.remove(p)
-        }
+        transitions.computeIfPresent(p) { _, map -> if (map.isEmpty()) null else map }
+        lastUsedTimestamps.computeIfPresent(p) { _, map -> if (map.isEmpty()) null else map }
         return remaining
     }
 
@@ -145,30 +171,8 @@ class BloomPersonalBigramCache(
             .toList()
     }
 
-    /** Decays all transition counts by [amount], purging those reaching <= 0. */
-    fun decayAll(amount: Int = 1) {
-        if (amount <= 0) return
-        for ((prev, nextMap) in transitions) {
-            for ((next, _) in nextMap) {
-                nextMap.compute(next) { _, current ->
-                    val updated = (current ?: 0) - amount
-                    if (updated <= 0) {
-                        lastUsedTimestamps[prev]?.remove(next)
-                        null
-                    } else {
-                        updated
-                    }
-                }
-            }
-            if (nextMap.isEmpty()) {
-                transitions.remove(prev)
-                lastUsedTimestamps.remove(prev)
-            }
-        }
-    }
-
     /** Total count of individual bigram transition pairs across all previous words. */
-    fun totalTransitionsCount(): Int = transitions.values.sumOf { it.size }
+    fun totalTransitionsCount(): Int = pairCount.get()
 
     /**
      * Prunes lowest-frequency transitions if total count exceeds [maxEntries].
@@ -190,11 +194,11 @@ class BloomPersonalBigramCache(
             val (prev, next, _) = allEntries[i]
             val nextMap = transitions[prev]
             if (nextMap != null) {
-                nextMap.remove(next)
+                if (nextMap.remove(next) != null) pairCount.decrementAndGet()
                 lastUsedTimestamps[prev]?.remove(next)
-                if (nextMap.isEmpty()) {
-                    transitions.remove(prev)
-                    lastUsedTimestamps.remove(prev)
+                transitions.computeIfPresent(prev) { _, map -> if (map.isEmpty()) null else map }
+                lastUsedTimestamps.computeIfPresent(prev) { _, map ->
+                    if (map.isEmpty()) null else map
                 }
             }
         }
@@ -204,6 +208,7 @@ class BloomPersonalBigramCache(
     fun clear() {
         transitions.clear()
         lastUsedTimestamps.clear()
+        pairCount.set(0)
     }
 
     /** Returns an immutable snapshot copy of current transitions. */

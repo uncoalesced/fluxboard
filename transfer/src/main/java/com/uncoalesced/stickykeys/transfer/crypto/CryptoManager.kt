@@ -10,10 +10,16 @@ import java.security.spec.ECGenParameterSpec
 import java.security.spec.X509EncodedKeySpec
 import javax.crypto.KeyAgreement
 import javax.inject.Inject
+import javax.inject.Singleton
 
 /**
  * Handles Ephemeral Elliptic Curve Diffie-Hellman (ECDH) key exchange.
+ *
+ * One instance per process. PairingManager makes the key and MigrationServer/Client use it;
+ * as separate copies the server computed the secret on one that had no key, so every send
+ * failed with "Ephemeral key pair not generated yet".
  */
+@Singleton
 class CryptoManager
     @Inject
     constructor() {

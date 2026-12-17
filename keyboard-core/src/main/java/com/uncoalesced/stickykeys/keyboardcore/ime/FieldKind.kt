@@ -146,3 +146,40 @@ fun fieldKindFor(inputType: Int): FieldKind {
 
     return FieldKind.NORMAL
 }
+
+/**
+ * A field whose text is meant letter for letter: a URL, an email address, or one that asked
+ * for no suggestions (usernames, codes). Autocorrect there rewrites `acme` to `acne` inside an
+ * address nobody re-reads, and learning stores identifiers. Kept out of [FieldKind] on purpose:
+ * these are not secrets, so the incognito indicator must not light up for them.
+ */
+fun isLiteralField(inputType: Int): Boolean {
+    if (inputType and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT) return false
+    if (inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0) return true
+    return when (inputType and InputType.TYPE_MASK_VARIATION) {
+        InputType.TYPE_TEXT_VARIATION_URI,
+        InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+        InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
+        -> true
+        else -> false
+    }
+}
+
+/**
+ * The capitalization the field asked for: its `TYPE_TEXT_FLAG_CAP_*` bits, or 0.
+ *
+ * Text fields only. A number field reuses the same bits for SIGNED and DECIMAL, so reading them
+ * there would turn a signed amount field into one that wants every letter in capitals. No flag
+ * means no auto-capitalize at all, which is what Gboard and AOSP do: a URL bar, an email or a
+ * search box that declares nothing gets nothing.
+ */
+fun capsFlagsFor(inputType: Int): Int {
+    if (inputType and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT) return 0
+    return inputType and CAPS_FLAGS
+}
+
+/** Every caps request a text field can make. */
+const val CAPS_FLAGS =
+    InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or
+        InputType.TYPE_TEXT_FLAG_CAP_WORDS or
+        InputType.TYPE_TEXT_FLAG_CAP_SENTENCES

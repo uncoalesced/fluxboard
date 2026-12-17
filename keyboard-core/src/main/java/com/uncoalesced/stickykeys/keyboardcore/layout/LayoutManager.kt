@@ -3,10 +3,12 @@ package com.uncoalesced.stickykeys.keyboardcore.layout
 
 import android.content.Context
 import com.uncoalesced.stickykeys.keyboardcore.data.local.KeyboardPreferences
+import com.uncoalesced.stickykeys.keyboardcore.domain.engine.writeFileAtomically
 import com.uncoalesced.stickykeys.keyboardcore.ime.KeyboardLayouts
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,7 +27,7 @@ class LayoutManager
         @ApplicationContext private val context: Context,
         private val keyboardPreferences: KeyboardPreferences,
     ) {
-        private val coroutineScope = CoroutineScope(Dispatchers.IO)
+        private val coroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private val customLayoutsDir = File(context.filesDir, "layouts")
 
         private val _availableLayouts = MutableStateFlow<List<KeyboardLayoutConfig>>(emptyList())
@@ -79,32 +81,7 @@ class LayoutManager
             // Built-in default
             layouts.add(buildDefaultLayout())
 
-            // Asset presets
             withContext(Dispatchers.IO) {
-                try {
-                    val assetNames = context.assets.list("layouts") ?: emptyArray()
-                    for (assetName in assetNames) {
-                        if (assetName.endsWith(".json")) {
-                            val jsonStr =
-                                context.assets
-                                    .open("layouts/$assetName")
-                                    .bufferedReader()
-                                    .use { it.readText() }
-                            try {
-                                val loaded = KeyboardLayoutConfig.fromJson(jsonStr)
-                                // Avoid duplicating the hardcoded default if the asset has the same id
-                                if (layouts.none { it.id == loaded.id }) {
-                                    layouts.add(loaded)
-                                }
-                            } catch (e: Exception) {
-                                e.printStackTrace()
-                            }
-                        }
-                    }
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                }
-
                 // Custom layouts from filesDir
                 val files = customLayoutsDir.listFiles() ?: emptyArray()
                 for (file in files) {
@@ -156,13 +133,18 @@ class LayoutManager
             _availableLayouts.value = layouts
         }
 
+        private val saveLock = Any()
+
         /** Save a custom layout after validation. Returns the validation result. */
         suspend fun saveCustomLayout(config: KeyboardLayoutConfig): LayoutValidationResult {
             val result = LayoutValidator.validate(config)
             if (result is LayoutValidationResult.Valid) {
                 withContext(Dispatchers.IO) {
                     val file = File(customLayoutsDir, "${config.id}.json")
-                    file.writeText(config.toJson().toString(2))
+                    // Atomic for the same reason as ThemeManager.saveCustomTheme.
+                    synchronized(saveLock) {
+                        writeFileAtomically(file, config.toJson().toString(2).toByteArray())
+                    }
                     loadLayouts()
                     keyboardPreferences.setActiveLayoutId(config.id)
                 }

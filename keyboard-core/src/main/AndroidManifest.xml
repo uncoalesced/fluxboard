@@ -3,6 +3,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Opt-in offline voice typing (AudioRecord while IME is visible). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <application>
         <service

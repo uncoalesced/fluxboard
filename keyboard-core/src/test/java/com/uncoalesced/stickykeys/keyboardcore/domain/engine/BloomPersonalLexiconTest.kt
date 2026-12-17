@@ -105,20 +105,6 @@ class BloomPersonalLexiconTest {
     }
 
     @Test
-    fun decayAll_decrementsAndPurges() {
-        lexicon.recordOccurrence("frequent", 3)
-        lexicon.recordOccurrence("rare", 1)
-
-        lexicon.decayAll(1)
-
-        assertEquals(2, lexicon.countOf("frequent"))
-        assertTrue(lexicon.isShielded("frequent"))
-
-        assertEquals(0, lexicon.countOf("rare"))
-        assertFalse(lexicon.hasWord("rare"))
-    }
-
-    @Test
     fun clear_dropsAllEntries() {
         lexicon.recordOccurrence("hello", 3)
         lexicon.recordOccurrence("world", 2)
@@ -128,17 +114,5 @@ class BloomPersonalLexiconTest {
         assertEquals(0, lexicon.size)
         assertFalse(lexicon.hasWord("hello"))
         assertFalse(lexicon.hasWord("world"))
-    }
-
-    @Test
-    fun effectiveFrequency_decaysWithFourteenDayHalfLifeAndTenPercentFloor() {
-        val t0 = 1_000_000_000L
-        val dayMs = 86_400_000L
-        lexicon.recordOccurrenceAt("fluxboard", increment = 10, timestampMs = t0)
-
-        assertEquals(10f, lexicon.effectiveFrequency("fluxboard", nowMs = t0), 1e-4f)
-        assertEquals(5f, lexicon.effectiveFrequency("fluxboard", nowMs = t0 + 14 * dayMs), 1e-3f)
-        assertEquals(2.5f, lexicon.effectiveFrequency("fluxboard", nowMs = t0 + 28 * dayMs), 1e-3f)
-        assertEquals(1.0f, lexicon.effectiveFrequency("fluxboard", nowMs = t0 + 120 * dayMs), 1e-3f)
     }
 }

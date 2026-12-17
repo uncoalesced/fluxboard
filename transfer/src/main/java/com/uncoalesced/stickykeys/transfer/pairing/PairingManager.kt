@@ -1,7 +1,9 @@
 // Engineered by uncoalesced
 package com.uncoalesced.stickykeys.transfer.pairing
 
+import android.util.Base64
 import com.uncoalesced.stickykeys.transfer.crypto.CryptoManager
+import java.security.SecureRandom
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -26,6 +28,9 @@ class PairingManager
         fun generatePairingToken(port: Int): String {
             val publicKey = cryptoManager.generateEphemeralKeyPair()
             val ip = networkDiscoveryManager.getLocalIpAddress() ?: "127.0.0.1"
+            val secretBytes = ByteArray(16)
+            SecureRandom().nextBytes(secretBytes)
+            val authSecret = Base64.encodeToString(secretBytes, Base64.NO_WRAP)
 
             val token =
                 PairingToken(
@@ -33,6 +38,7 @@ class PairingManager
                     ip = ip,
                     port = port,
                     timestamp = System.currentTimeMillis(),
+                    authSecret = authSecret,
                 )
             return token.toJsonString()
         }
@@ -52,11 +58,9 @@ class PairingManager
 
             // Derive shared secret
             return try {
-                // We need our own ephemeral key to establish trust back if we didn't generate one.
-                // But since this is a receiver scanning, they should generate their key now.
-                if (cryptoManager.getMyPublicKey() == null) {
-                    cryptoManager.generateEphemeralKeyPair()
-                }
+                // A fresh key for every receive. With one CryptoManager per process, a phone that
+                // once sent would otherwise reuse that old key here.
+                cryptoManager.generateEphemeralKeyPair()
 
                 sharedSecret = cryptoManager.computeSharedSecret(token.publicKeyBase64)
                 Result.success(Unit)

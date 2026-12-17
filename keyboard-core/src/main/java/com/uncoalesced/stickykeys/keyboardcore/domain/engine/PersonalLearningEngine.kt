@@ -12,6 +12,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Phase 4 Coordinator: Continuous On-Device N-gram Personalization & Dynamic User Dictionary Learning.
@@ -76,6 +77,41 @@ class PersonalLearningEngine(
 
     private val quarantinedTypos = ConcurrentHashMap<String, Int>()
 
+    /** Serialises database writes against [clearAll]'s wipe. */
+    private val dbLock = Any()
+
+    /** Bumped by [clearAll]; a write queued before a clear is dropped, never replayed after it. */
+    private val clearGeneration = AtomicInteger(0)
+
+    /**
+     * Runs a learning write on [scope]. Without the generation check a write queued just before
+     * "clear learned words" could run just after it and put the word back.
+     */
+    private fun writeAsync(block: () -> Unit) {
+        val generation = clearGeneration.get()
+        scope.launch {
+            try {
+                synchronized(dbLock) {
+                    if (generation != clearGeneration.get()) return@launch
+                    block()
+                    if (generation == clearGeneration.get()) {
+                        onMemoryMutated?.invoke()
+                    }
+                }
+            } catch (e: Exception) {
+            }
+        }
+    }
+
+    internal fun currentClearGeneration(): Int = clearGeneration.get()
+
+    /**
+     * One rule for what may be learned, shared by every write path. Four copies of it had
+     * already been edited apart once.
+     */
+    private fun isLearnable(token: String): Boolean =
+        token.length >= 2 && token.none { it.isDigit() || it.isWhitespace() }
+
     internal val bigramDao: PersonalBigramDao?
         get() = personalBigramDao
 
@@ -94,9 +130,12 @@ class PersonalLearningEngine(
      * Prunes entries inactive for > 30 days in SQLite first without eroding active L1 counts.
      */
     fun prewarmSync() {
-        val cutoffTimestamp = System.currentTimeMillis() - THIRTY_DAYS_MS
+        val now = System.currentTimeMillis()
+        val cutoffTimestamp = now - THIRTY_DAYS_MS
         try {
+            // Delete idle one-off words first, then halve the idle rest; see the DAO.
             personalDao.pruneOldEntries(cutoffTimestamp)
+            personalDao.halveIdleEntries(cutoffTimestamp, now)
             personalBigramDao?.pruneOldEntries(cutoffTimestamp)
         } catch (e: Exception) {
         }
@@ -120,10 +159,11 @@ class PersonalLearningEngine(
             recentBigrams?.forEach { bigram ->
                 val current = bigramCache.countFor(bigram.previousWord, bigram.nextWord)
                 if (bigram.count > current) {
-                    bigramCache.recordTransition(
+                    bigramCache.recordTransitionAt(
                         bigram.previousWord,
                         bigram.nextWord,
                         bigram.count - current,
+                        bigram.lastUsedTimestamp,
                     )
                 }
             }
@@ -138,15 +178,14 @@ class PersonalLearningEngine(
     fun onUnigramCommitted(committedWord: String) {
         if (!isEnabled || isIncognitoOrPassword) return
         val word = committedWord.trim()
-        if (word.length < 2 ||
-            word.any { it.isDigit() } ||
-            word.any { it.isWhitespace() }
-        ) {
-            return
-        }
+        if (!isLearnable(word)) return
 
         val lower = word.lowercase()
         if (isLikelyCoreTypo?.invoke(lower) == true && !lexicon.isShielded(lower)) {
+            // Bounded: every distinct typo typed once stayed here for the life of the process.
+            if (quarantinedTypos.size >= MAX_QUARANTINED && !quarantinedTypos.containsKey(lower)) {
+                quarantinedTypos.clear()
+            }
             val strikes =
                 quarantinedTypos.compute(lower) { _, count -> (count ?: 0) + 1 } ?: 1
             if (strikes < QUARANTINE_STRIKE_THRESHOLD) {
@@ -166,23 +205,19 @@ class PersonalLearningEngine(
         lower: String,
         newCount: Int,
     ) {
-        scope.launch {
-            try {
-                val dbFreq = personalDao.getWord(lower)?.frequency ?: 0
-                val mergedFreq = maxOf(newCount, dbFreq + 1).coerceAtMost(255)
-                if (mergedFreq > newCount) {
-                    lexicon.recordOccurrence(lower, mergedFreq - newCount)
-                }
-                personalDao.insertOrUpdate(
-                    PersonalWordEntity(
-                        word = lower,
-                        frequency = mergedFreq,
-                        lastUsedTimestamp = System.currentTimeMillis(),
-                    ),
-                )
-                onMemoryMutated?.invoke()
-            } catch (e: Exception) {
+        writeAsync {
+            val dbFreq = personalDao.getWord(lower)?.frequency ?: 0
+            val mergedFreq = maxOf(newCount, dbFreq + 1).coerceAtMost(255)
+            if (mergedFreq > newCount) {
+                lexicon.recordOccurrence(lower, mergedFreq - newCount)
             }
+            personalDao.insertOrUpdate(
+                PersonalWordEntity(
+                    word = lower,
+                    frequency = mergedFreq,
+                    lastUsedTimestamp = System.currentTimeMillis(),
+                ),
+            )
         }
     }
 
@@ -196,42 +231,28 @@ class PersonalLearningEngine(
         if (!isEnabled || isIncognitoOrPassword) return
         val prev = previousWord.trim()
         val next = nextWord.trim()
-        if (prev.length < 2 ||
-            prev.any { it.isDigit() } ||
-            prev.any { it.isWhitespace() }
-        ) {
-            return
-        }
-        if (next.length < 2 ||
-            next.any { it.isDigit() } ||
-            next.any { it.isWhitespace() }
-        ) {
-            return
-        }
+        if (!isLearnable(prev)) return
+        if (!isLearnable(next)) return
 
         bigramCache.recordTransition(prev, next)
 
-        scope.launch {
-            try {
-                val now = System.currentTimeMillis()
-                val updated =
-                    personalBigramDao?.incrementBigram(
-                        prev = prev.lowercase(),
-                        next = next.lowercase(),
-                        timestamp = now,
-                    ) ?: 0
-                if (updated == 0) {
-                    personalBigramDao?.upsertBigram(
-                        PersonalBigramEntity(
-                            previousWord = prev.lowercase(),
-                            nextWord = next.lowercase(),
-                            count = 1,
-                            lastUsedTimestamp = now,
-                        ),
-                    )
-                }
-                onMemoryMutated?.invoke()
-            } catch (e: Exception) {
+        writeAsync {
+            val now = System.currentTimeMillis()
+            val updated =
+                personalBigramDao?.incrementBigram(
+                    prev = prev.lowercase(),
+                    next = next.lowercase(),
+                    timestamp = now,
+                ) ?: 0
+            if (updated == 0) {
+                personalBigramDao?.upsertBigram(
+                    PersonalBigramEntity(
+                        previousWord = prev.lowercase(),
+                        nextWord = next.lowercase(),
+                        count = 1,
+                        lastUsedTimestamp = now,
+                    ),
+                )
             }
         }
     }
@@ -269,21 +290,17 @@ class PersonalLearningEngine(
         val remaining = lexicon.decrementOrRemove(word)
 
         // Update L2 database
-        scope.launch {
-            try {
-                if (remaining <= 0) {
-                    personalDao.deleteWord(word.lowercase())
-                } else {
-                    personalDao.insertOrUpdate(
-                        PersonalWordEntity(
-                            word = word.lowercase(),
-                            frequency = remaining,
-                            lastUsedTimestamp = System.currentTimeMillis(),
-                        ),
-                    )
-                }
-                onMemoryMutated?.invoke()
-            } catch (e: Exception) {
+        writeAsync {
+            if (remaining <= 0) {
+                personalDao.deleteWord(word.lowercase())
+            } else {
+                personalDao.insertOrUpdate(
+                    PersonalWordEntity(
+                        word = word.lowercase(),
+                        frequency = remaining,
+                        lastUsedTimestamp = System.currentTimeMillis(),
+                    ),
+                )
             }
         }
 
@@ -291,22 +308,18 @@ class PersonalLearningEngine(
         if (!previousWord.isNullOrBlank()) {
             val prev = previousWord.trim()
             val remainingBigram = bigramCache.rollbackTransition(prev, word)
-            scope.launch {
-                try {
-                    if (remainingBigram <= 0) {
-                        personalBigramDao?.deleteBigram(prev.lowercase(), word.lowercase())
-                    } else {
-                        personalBigramDao?.upsertBigram(
-                            PersonalBigramEntity(
-                                previousWord = prev.lowercase(),
-                                nextWord = word.lowercase(),
-                                count = remainingBigram,
-                                lastUsedTimestamp = System.currentTimeMillis(),
-                            ),
-                        )
-                    }
-                    onMemoryMutated?.invoke()
-                } catch (e: Exception) {
+            writeAsync {
+                if (remainingBigram <= 0) {
+                    personalBigramDao?.deleteBigram(prev.lowercase(), word.lowercase())
+                } else {
+                    personalBigramDao?.upsertBigram(
+                        PersonalBigramEntity(
+                            previousWord = prev.lowercase(),
+                            nextWord = word.lowercase(),
+                            count = remainingBigram,
+                            lastUsedTimestamp = System.currentTimeMillis(),
+                        ),
+                    )
                 }
             }
         }
@@ -319,56 +332,27 @@ class PersonalLearningEngine(
     fun onWordKept(word: String) {
         if (!isEnabled || isIncognitoOrPassword) return
         val trimmed = word.trim()
-        if (trimmed.length < 2 ||
-            trimmed.any { it.isDigit() } ||
-            trimmed.any { it.isWhitespace() }
-        ) {
-            return
-        }
+        if (!isLearnable(trimmed)) return
 
         val current = lexicon.countOf(trimmed)
         quarantinedTypos.remove(trimmed.lowercase())
         val newCount = maxOf(current + 1, BloomPersonalLexicon.SHIELD_STRIKE_THRESHOLD)
         lexicon.recordOccurrence(trimmed, newCount - current)
 
-        scope.launch {
-            try {
-                val lower = trimmed.lowercase()
-                val dbFreq = personalDao.getWord(lower)?.frequency ?: 0
-                val mergedFreq = maxOf(newCount, dbFreq + 1).coerceAtMost(255)
-                if (mergedFreq > newCount) {
-                    lexicon.recordOccurrence(lower, mergedFreq - newCount)
-                }
-                personalDao.insertOrUpdate(
-                    PersonalWordEntity(
-                        word = lower,
-                        frequency = mergedFreq,
-                        lastUsedTimestamp = System.currentTimeMillis(),
-                    ),
-                )
-                onMemoryMutated?.invoke()
-            } catch (e: Exception) {
+        writeAsync {
+            val lower = trimmed.lowercase()
+            val dbFreq = personalDao.getWord(lower)?.frequency ?: 0
+            val mergedFreq = maxOf(newCount, dbFreq + 1).coerceAtMost(255)
+            if (mergedFreq > newCount) {
+                lexicon.recordOccurrence(lower, mergedFreq - newCount)
             }
-        }
-    }
-
-    /**
-     * 30-Day Activity Decay and Capacity Pruning maintenance routine.
-     * Decrements frequency of tokens unused in the last 30 days and removes expired entries.
-     */
-    fun runDecayMaintenance(): kotlinx.coroutines.Job {
-        val cutoffTimestamp = System.currentTimeMillis() - THIRTY_DAYS_MS
-        lexicon.decayAll(1)
-        bigramCache.decayAll(1)
-        lexicon.prune(BloomPersonalLexicon.MAX_UNIGRAMS)
-        bigramCache.prune(BloomPersonalBigramCache.MAX_BIGRAMS)
-
-        return scope.launch {
-            try {
-                personalDao.pruneOldEntries(cutoffTimestamp)
-                personalBigramDao?.pruneOldEntries(cutoffTimestamp)
-            } catch (e: Exception) {
-            }
+            personalDao.insertOrUpdate(
+                PersonalWordEntity(
+                    word = lower,
+                    frequency = mergedFreq,
+                    lastUsedTimestamp = System.currentTimeMillis(),
+                ),
+            )
         }
     }
 
@@ -392,22 +376,22 @@ class PersonalLearningEngine(
      * Purges all learned user data across L1 caches and L2 database tables.
      */
     fun clearAll() {
+        clearGeneration.incrementAndGet()
         lexicon.clear()
         bigramCache.clear()
         quarantinedTypos.clear()
-        // Not left to onMemoryCleared alone: that hook exists only once PredictionEngine has
-        // been created in this process, and a vault left on disk restores every cleared word.
-        stateDir?.let { dir ->
-            try {
-                BloomStateFiles.deleteAll(dir)
-            } catch (e: Exception) {
-            }
-        }
         onMemoryCleared?.invoke()
         scope.launch {
             try {
-                personalDao.clear()
-                personalBigramDao?.clearAll()
+                synchronized(dbLock) {
+                    personalDao.clear()
+                    personalBigramDao?.clearAll()
+                    // Not left to onMemoryCleared alone: that hook exists only once PredictionEngine
+                    // has been created in this process, and a vault left on disk restores cleared words.
+                    stateDir?.let { dir ->
+                        BloomStateFiles.deleteAll(dir)
+                    }
+                }
             } catch (e: Exception) {
             }
         }
@@ -416,5 +400,6 @@ class PersonalLearningEngine(
     companion object {
         private const val THIRTY_DAYS_MS = 30L * 24 * 60 * 60 * 1000
         const val QUARANTINE_STRIKE_THRESHOLD = 3
+        private const val MAX_QUARANTINED = 2_000
     }
 }

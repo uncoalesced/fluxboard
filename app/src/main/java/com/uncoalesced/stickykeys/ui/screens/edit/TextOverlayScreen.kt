@@ -130,43 +130,47 @@ fun TextOverlayScreen(
                     }
                 },
                 actions = {
-                    TextButton(onClick = {
-                        coroutineScope.launch {
-                            val cachedUri =
-                                attempt {
-                                    withContext(Dispatchers.IO) {
-                                        val bmp = originalBitmap!!
-                                        val fit =
-                                            ImageFit.of(
-                                                canvasSize.width.toFloat(),
-                                                canvasSize.height.toFloat(),
-                                                bmp.width,
-                                                bmp.height,
+                    TextButton(
+                        enabled = canvasSize.width > 0 && canvasSize.height > 0,
+                        onClick = {
+                            if (canvasSize.width <= 0 || canvasSize.height <= 0) return@TextButton
+                            coroutineScope.launch {
+                                val cachedUri =
+                                    attempt {
+                                        withContext(Dispatchers.IO) {
+                                            val bmp = originalBitmap!!
+                                            val fit =
+                                                ImageFit.of(
+                                                    canvasSize.width.toFloat(),
+                                                    canvasSize.height.toFloat(),
+                                                    bmp.width,
+                                                    bmp.height,
+                                                )
+                                            writeBitmapToCache(
+                                                context.cacheDir,
+                                                "text",
+                                                renderTextOverlay(
+                                                    source = bmp,
+                                                    text = text,
+                                                    colorArgb = selectedColor.toArgb(),
+                                                    fit = fit,
+                                                    viewX = textPosition.x,
+                                                    viewY = textPosition.y,
+                                                    viewTextSize = textSize,
+                                                ),
                                             )
-                                        writeBitmapToCache(
-                                            context.cacheDir,
-                                            "text",
-                                            renderTextOverlay(
-                                                source = bmp,
-                                                text = text,
-                                                colorArgb = selectedColor.toArgb(),
-                                                fit = fit,
-                                                viewX = textPosition.x,
-                                                viewY = textPosition.y,
-                                                viewTextSize = textSize,
-                                            ),
-                                        )
-                                    }
-                                }.getOrNull()
-                            if (cachedUri != null) {
-                                onApplyText(cachedUri)
-                            } else {
-                                Toast
-                                    .makeText(context, saveFailedMessage, Toast.LENGTH_LONG)
-                                    .show()
+                                        }
+                                    }.getOrNull()
+                                if (cachedUri != null) {
+                                    onApplyText(cachedUri)
+                                } else {
+                                    Toast
+                                        .makeText(context, saveFailedMessage, Toast.LENGTH_LONG)
+                                        .show()
+                                }
                             }
-                        }
-                    }) {
+                        },
+                    ) {
                         Text(
                             stringResource(R.string.text_apply),
                             color = StickyKeysTheme.colors.accentText,

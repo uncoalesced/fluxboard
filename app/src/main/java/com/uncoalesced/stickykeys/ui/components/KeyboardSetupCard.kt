@@ -24,10 +24,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 
 /**
  * Setup card for the two things a custom IME cannot do for itself: being enabled
@@ -36,7 +37,12 @@ import androidx.lifecycle.LifecycleEventObserver
  * user comes back from Settings, and disappears entirely once setup is complete.
  */
 @Composable
-fun KeyboardSetupCard(modifier: Modifier = Modifier) {
+fun KeyboardSetupCard(
+    modifier: Modifier = Modifier,
+    showVoiceSetup: Boolean = false,
+    onEnableVoiceTyping: () -> Unit = {},
+    onSkipVoiceTyping: () -> Unit = {},
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -56,7 +62,7 @@ fun KeyboardSetupCard(modifier: Modifier = Modifier) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    if (enabled && active) return
+    if (enabled && active && !showVoiceSetup) return
 
     Card(
         modifier = modifier.fillMaxWidth().padding(bottom = 16.dp),
@@ -113,6 +119,37 @@ fun KeyboardSetupCard(modifier: Modifier = Modifier) {
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text("Choose FluxBoard")
+                    }
+                }
+            }
+            if (showVoiceSetup) {
+                Text(
+                    "Optional: set up 100% offline on-device voice typing (never sends audio off your phone).",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = onEnableVoiceTyping,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            "Set up voice typing",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onSkipVoiceTyping,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            "Skip for now",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }

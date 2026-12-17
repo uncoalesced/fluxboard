@@ -31,13 +31,16 @@ android {
         applicationId = "com.uncoalesced.stickykeys"
         minSdk = 26
         targetSdk = 36
-        versionCode = 16
-        versionName = "v1.0.0-testing"
+        versionCode = 17
+        versionName = "v1.0.0-beta-02"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         androidResources {
             localeFilters += "en"
+        }
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
     }
 
@@ -94,9 +97,6 @@ android {
         // VERSION_NAME is shown in the settings brand header.
         buildConfig = true
     }
-    composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.11"
-    }
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
@@ -137,6 +137,11 @@ val verifyRoomKeepRules by tasks.registering {
             return@doLast
         }
 
+        val reflectiveWorkClasses =
+            setOf(
+                "androidx.work.OverwritingInputMerger",
+                "androidx.work.ArrayCreatingInputMerger",
+            )
         // usage.txt format: a bare class name means the whole class went; a line ending
         // in ':' introduces a kept class whose listed, indented members were removed.
         val offenders = mutableListOf<String>()
@@ -148,14 +153,14 @@ val verifyRoomKeepRules by tasks.registering {
                     currentClass = line.dropLast(1)
                 !line.startsWith(" ") -> {
                     currentClass = null
-                    if (line.endsWith("Database_Impl")) {
+                    if (line.endsWith("Database_Impl") || line in reflectiveWorkClasses) {
                         offenders += "$line -- entire class removed"
                     }
                 }
                 else -> {
                     val owner = currentClass
                     if (owner != null &&
-                        owner.endsWith("Database_Impl") &&
+                        (owner.endsWith("Database_Impl") || owner in reflectiveWorkClasses) &&
                         line.trim().endsWith("<init>()")
                     ) {
                         offenders += "$owner.<init>() -- constructor removed"
@@ -168,22 +173,27 @@ val verifyRoomKeepRules by tasks.registering {
             throw GradleException(
                 buildString {
                     appendLine(
-                        "R8 removed Room database members that are only reached reflectively.",
+                        "R8 removed Room or WorkManager members that are only reached reflectively.",
                     )
                     appendLine(
-                        "The release build would crash on launch with NoSuchMethodException.",
+                        "The release build would fail at runtime with NoSuchMethodException.",
                     )
                     appendLine()
                     offenders.forEach { appendLine("  - $it") }
                     appendLine()
-                    appendLine("Expected app/proguard-rules.pro to contain:")
+                    appendLine("Expected app/proguard-rules.pro to keep constructors for:")
                     appendLine(
                         "  -keepclassmembers class * extends androidx.room.RoomDatabase { <init>(); }",
+                    )
+                    appendLine(
+                        "  -keepclassmembers class * extends androidx.work.InputMerger { <init>(); }",
                     )
                 },
             )
         }
-        logger.lifecycle("verifyRoomKeepRules: all Room *Database_Impl constructors survived R8.")
+        logger.lifecycle(
+            "verifyRoomKeepRules: all Room *Database_Impl and WorkManager InputMerger constructors survived R8.",
+        )
     }
 }
 
@@ -305,6 +315,9 @@ dependencies {
     implementation(project(":sticker-core"))
     implementation(project(":keyboard-core"))
     implementation(project(":transfer"))
+    // Already packaged through sticker-core; needed here to checkpoint both databases
+    // through Room's own connection before a transfer packs them.
+    implementation(libs.room.runtime)
 
     // Installs the generated baseline profile on devices whose store did not. Already on the
     // classpath transitively through Compose; declared so the profile cannot silently lose it.
@@ -332,6 +345,9 @@ dependencies {
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.hilt.work)
+    ksp(libs.androidx.hilt.compiler)
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.12.1")

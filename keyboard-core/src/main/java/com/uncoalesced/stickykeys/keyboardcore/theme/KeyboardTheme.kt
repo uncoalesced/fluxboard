@@ -244,7 +244,10 @@ data class KeyboardTheme(
                 } else {
                     null
                 }
-            val imageOverlayOpacity = json.optDouble("imageOverlayOpacity", 0.4).toFloat()
+            // Clamped like every KeyStyle opacity: Color.copy(alpha) throws outside 0..1, and a
+            // stored theme would then crash the IME on every show.
+            val imageOverlayOpacity =
+                json.optDouble("imageOverlayOpacity", 0.4).toFloat().coerceIn(0f, 1f)
 
             return KeyboardTheme(
                 id = json.getString("id"),
