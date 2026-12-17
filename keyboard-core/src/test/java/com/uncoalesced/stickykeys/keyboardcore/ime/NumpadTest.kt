@@ -2,6 +2,9 @@
 package com.uncoalesced.stickykeys.keyboardcore.ime
 
 import android.text.InputType
+import com.uncoalesced.stickykeys.keyboardcore.R
+import com.uncoalesced.stickykeys.keyboardcore.layout.KeyGlyph
+import com.uncoalesced.stickykeys.keyboardcore.layout.keyGlyph
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -102,5 +105,14 @@ class NumpadTest {
         assertTrue(KeyboardLayouts.numpadRows.none { it.last().output == KeyboardLayouts.SPACER })
         val outputs = KeyboardLayouts.numpadRows.flatten().map { it.output }
         assertTrue(listOf("DEL", "SPACE", "ENTER", "ABC").all { it in outputs })
+    }
+
+    @Test
+    fun `numpad SPACE key uses compact icon glyph while QWERTY keeps blank label`() {
+        assertEquals(
+            KeyGlyph.Icon(R.drawable.ic_key_space, "Space"),
+            keyGlyph("SPACE", compactSpaceIcon = true),
+        )
+        assertEquals(KeyGlyph.Label(" "), keyGlyph("SPACE"))
     }
 }
