@@ -142,6 +142,33 @@ class TransferLoopbackTest {
         assertFalse(receiver.file("files/${StagedRestore.STAGING_DIR}").exists())
     }
 
+    @Test
+    fun `rogue client with wrong secret is rejected while authorized receiver succeeds`() {
+        val sender = senderWithData()
+        val rogue = Phone("rogue")
+        val victim = Phone("victim")
+        runBlocking {
+            val serving =
+                launch(Dispatchers.IO) {
+                    sender.server.startServer(includeClipboard = true)
+                }
+            val waiting =
+                withTimeout(10_000) {
+                    sender.server.state.first { it is MigrationServerState.WaitingForConnection }
+                } as MigrationServerState.WaitingForConnection
+            assertTrue(waiting.includeClipboard)
+            val parsed = PairingToken.fromJsonString(waiting.pairingToken)!!
+            val badToken = parsed.copy(authSecret = "AAAA").toJsonString()
+            withTimeout(10_000) { rogue.client.startTransfer(badToken) }
+            assertTrue(rogue.client.state.value is MigrationClientState.Error)
+
+            withTimeout(30_000) { victim.client.startTransfer(waiting.pairingToken) }
+            assertEquals(MigrationClientState.Success, victim.client.state.value)
+            sender.server.stopServer()
+            serving.join()
+        }
+    }
+
     /** Forwards one connection to [targetPort], inverting the byte at [flipAt] on the way back. */
     private fun flippingProxy(
         targetPort: Int,
