@@ -19,6 +19,8 @@ class RecordAudioPermissionActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        launcher.launch(Manifest.permission.RECORD_AUDIO)
+        if (savedInstanceState == null) {
+            launcher.launch(Manifest.permission.RECORD_AUDIO)
+        }
     }
 }
