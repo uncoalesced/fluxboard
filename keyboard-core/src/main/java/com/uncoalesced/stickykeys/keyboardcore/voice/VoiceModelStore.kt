@@ -36,6 +36,23 @@ class VoiceModelStore(
     @Volatile
     var activeModelId: String? = null
 
+    @Volatile
+    private var sessionReleaseHook: (() -> Unit)? = null
+
+    fun registerSessionReleaseHook(hook: () -> Unit) {
+        sessionReleaseHook = hook
+    }
+
+    fun clearSessionReleaseHook(hook: () -> Unit) {
+        if (sessionReleaseHook === hook) {
+            sessionReleaseHook = null
+        }
+    }
+
+    fun releaseActiveSessions() {
+        sessionReleaseHook?.invoke()
+    }
+
     fun modelDir(modelId: String): File {
         require(isSafeId(modelId)) { "Unsafe model id: $modelId" }
         return File(modelsRootDir, modelId)
@@ -124,23 +141,34 @@ class VoiceModelStore(
             val target = modelDir(spec.id)
             val backup = File(modelsRootDir, "${spec.id}.bak")
             if (backup.exists()) backup.deleteRecursively()
-            if (target.exists() && !target.renameTo(backup)) {
+            val backedUp = target.exists() && target.renameTo(backup)
+            if (!backedUp && target.exists()) {
                 target.deleteRecursively()
             }
-            if (!sourceDir.renameTo(target)) {
-                target.mkdirs()
-                for (fileSpec in spec.files) {
-                    val src = File(sourceDir, fileSpec.localName)
-                    val dst = File(target, fileSpec.localName)
-                    src.copyTo(dst, overwrite = true)
+            val updatedRecord =
+                try {
+                    if (!sourceDir.renameTo(target)) {
+                        target.mkdirs()
+                        for (fileSpec in spec.files) {
+                            val src = File(sourceDir, fileSpec.localName)
+                            val dst = File(target, fileSpec.localName)
+                            src.copyTo(dst, overwrite = true)
+                        }
+                        sourceDir.deleteRecursively()
+                    }
+                    val record = buildRecord(spec, target)
+                    val next = readRegistry().filterNot { it.modelId == spec.id } + record
+                    writeRegistry(next)
+                    record
+                } catch (t: Throwable) {
+                    if (target.exists()) target.deleteRecursively()
+                    if (backedUp && backup.exists()) {
+                        backup.renameTo(target)
+                    }
+                    throw t
                 }
-                sourceDir.deleteRecursively()
-            }
             if (backup.exists()) backup.deleteRecursively()
 
-            val updatedRecord = buildRecord(spec, target)
-            val next = readRegistry().filterNot { it.modelId == spec.id } + updatedRecord
-            writeRegistry(next)
             Result.success(updatedRecord)
         }
 
