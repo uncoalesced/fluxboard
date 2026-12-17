@@ -173,23 +173,23 @@ class BloomSpatialProfile {
 
     /** Saves the profile to [file] with a magic header, version, and SHA-256 checksum. */
     fun save(file: File) {
-        val buffer = ByteBuffer.allocate(TOTAL_FILE_SIZE).order(ByteOrder.LITTLE_ENDIAN)
-        buffer.putInt(MAGIC)
-        buffer.putInt(VERSION)
-
-        val payloadBytes = ByteArray(PAYLOAD_BYTES)
-        val payloadBuf = ByteBuffer.wrap(payloadBytes).order(ByteOrder.LITTLE_ENDIAN)
-        synchronized(lock) {
-            for (f in offsets) {
-                payloadBuf.putFloat(f)
-            }
-        }
-        buffer.put(payloadBytes)
-
-        val digest = MessageDigest.getInstance("SHA-256").digest(payloadBytes)
-        buffer.put(digest)
-
         synchronized(ioLock) {
+            val buffer = ByteBuffer.allocate(TOTAL_FILE_SIZE).order(ByteOrder.LITTLE_ENDIAN)
+            buffer.putInt(MAGIC)
+            buffer.putInt(VERSION)
+
+            val payloadBytes = ByteArray(PAYLOAD_BYTES)
+            val payloadBuf = ByteBuffer.wrap(payloadBytes).order(ByteOrder.LITTLE_ENDIAN)
+            synchronized(lock) {
+                for (f in offsets) {
+                    payloadBuf.putFloat(f)
+                }
+            }
+            buffer.put(payloadBytes)
+
+            val digest = MessageDigest.getInstance("SHA-256").digest(payloadBytes)
+            buffer.put(digest)
+
             writeFileAtomically(file, buffer.array())
         }
     }
