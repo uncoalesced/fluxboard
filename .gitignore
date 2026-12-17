@@ -21,6 +21,7 @@ sticker-core/build/
 transfer/build/
 */build/
 mirrors/
+graphify/
 
 # Gradle files
 .gradle/
