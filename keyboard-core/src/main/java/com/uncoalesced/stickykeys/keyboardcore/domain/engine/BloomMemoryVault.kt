@@ -506,10 +506,11 @@ object BloomMemoryVault {
         for (b in dbBigrams.values) {
             val l1Count = learningEngine.bigramCache.countFor(b.previousWord, b.nextWord)
             if (b.count > l1Count) {
-                learningEngine.bigramCache.recordTransition(
+                learningEngine.bigramCache.recordTransitionAt(
                     b.previousWord,
                     b.nextWord,
                     b.count - l1Count,
+                    b.lastUsedTimestamp,
                 )
             }
         }
