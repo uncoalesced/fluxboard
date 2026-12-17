@@ -172,7 +172,7 @@ internal class SpellingCorrector(
     internal fun nearestWordWithCost(
         normalized: String,
         previousWord: String? = null,
-        personalWords: List<Pair<String, Float>> = emptyList(),
+        personalWords: () -> List<Pair<String, Float>> = { emptyList() },
         touches: List<TouchPoint>? = null,
         revertHistory: BloomRevertHistory? = null,
         adaptiveThresholdOffset: Float = 0f,
@@ -183,14 +183,11 @@ internal class SpellingCorrector(
         // Inviolable Lexicon Veto: Never autocorrect a word that already exists in the dictionary
         // or user personal lexicon.
         if (hasWord(normalized)) return null
-        if (personalWords.any { it.first == normalized }) return null
+        val effectivePersonalWords = personalWords()
+        if (effectivePersonalWords.any { it.first == normalized }) return null
 
         // Article run-ons ("ilike") have divergent readings and are offered rather than replaced.
         if (isArticleRunOn(normalized)) return null
-
-        // Callers pass PredictionEngine.personalCorrectionTargets, which already merges the
-        // in-memory lexicon; merging it again here only repeated the work.
-        val effectivePersonalWords = personalWords
 
         // Spatial alignment boost for candidates matching physical touch points
         fun scoreCandidate(
@@ -307,7 +304,6 @@ internal class SpellingCorrector(
                                 typedWord = normalized,
                                 topCandidate = topScored,
                                 runnerUpCandidate = runnerUpScored,
-                                previousWord = previousWord,
                                 touches = touches,
                                 revertHistory = revertHistory,
                                 adaptiveThresholdOffset = adaptiveThresholdOffset,
@@ -360,7 +356,6 @@ internal class SpellingCorrector(
                         typedWord = normalized,
                         topCandidate = candidate,
                         runnerUpCandidate = null,
-                        previousWord = previousWord,
                         touches = touches,
                         revertHistory = revertHistory,
                         adaptiveThresholdOffset = adaptiveThresholdOffset,
@@ -381,7 +376,7 @@ internal class SpellingCorrector(
      */
     internal fun offersFor(
         normalized: String,
-        personalWords: List<Pair<String, Float>> = emptyList(),
+        personalWords: () -> List<Pair<String, Float>> = { emptyList() },
         limit: Int = 3,
     ): List<String> {
         if (hasWord(normalized)) return emptyList()
@@ -407,9 +402,7 @@ internal class SpellingCorrector(
                 normalized,
                 maxCostOverride = minOf(MAX_EDIT_COST, normalized.length * MAX_COST_PER_LETTER),
             ) ?: return (split + doubledOffers).distinct().take(limit)
-        // Callers pass PredictionEngine.personalCorrectionTargets, which already merges the
-        // in-memory lexicon; merging it again here only repeated the work.
-        val effectivePersonalWords = personalWords
+        val effectivePersonalWords = personalWords()
         val near =
             withPersonalWords(normalized, base, effectivePersonalWords)
                 .filter { it.first.word != normalized }
@@ -645,6 +638,7 @@ internal class SpellingCorrector(
     internal fun splitOnMispressedSpace(normalized: String): String? {
         if (normalized.length < MIN_SPLIT_LENGTH) return null
         if (normalized.any { !it.isLetter() }) return null
+        if (frequencyOf(normalized) != null) return null
 
         var best: Pair<String, Float>? = null
         for (i in MIN_SPLIT_PART until normalized.length - MIN_SPLIT_PART) {
@@ -659,17 +653,13 @@ internal class SpellingCorrector(
                 best = "$left $right" to score
             }
         }
-        if (best != null && frequencyOf(normalized) != null) return null
         return best?.first
     }
 
     /**
      * Splits a run-on compound where the space between two common words was omitted.
      */
-    internal fun splitOnOmittedSpace(
-        normalized: String,
-        previousWord: String? = null,
-    ): String? {
+    internal fun splitOnOmittedSpace(normalized: String): String? {
         if (normalized == "alot") return "a lot"
         if (normalized.length < 6 || normalized.any { !it.isLetter() } || hasWord(normalized)) {
             return null
