@@ -169,22 +169,46 @@ class MigrationPackager
                 File(context.filesDir, StagedRestore.MARKER).delete()
                 val staging = File(context.filesDir, StagedRestore.STAGING_DIR)
                 staging.deleteRecursively()
-                val zis = ZipInputStream(input)
-                var entry = zis.nextEntry
-                while (entry != null) {
-                    val name = entry.name
-                    val target =
-                        if (!entry.isDirectory && TransferPaths.isAllowed(name)) {
-                            resolveWithinBase(staging, name)
-                        } else {
-                            null
+                try {
+                    val zis = ZipInputStream(input)
+                    var entryCount = 0
+                    var totalBytes = 0L
+                    val buffer = ByteArray(COPY_BUFFER_BYTES)
+                    var entry = zis.nextEntry
+                    while (entry != null) {
+                        entryCount++
+                        if (entryCount > MAX_ZIP_ENTRIES) {
+                            throw IllegalStateException("Archive exceeds max entry limit")
                         }
-                    target?.let { file ->
-                        file.parentFile?.mkdirs()
-                        file.outputStream().use { out -> zis.copyTo(out) }
+                        val name = entry.name
+                        val target =
+                            if (!entry.isDirectory && TransferPaths.isAllowed(name)) {
+                                resolveWithinBase(staging, name)
+                            } else {
+                                null
+                            }
+                        target?.let { file ->
+                            file.parentFile?.mkdirs()
+                            file.outputStream().use { out ->
+                                while (true) {
+                                    val read = zis.read(buffer)
+                                    if (read <= 0) break
+                                    totalBytes += read
+                                    if (totalBytes > MAX_UNCOMPRESSED_BYTES) {
+                                        throw IllegalStateException(
+                                            "Archive exceeds maximum uncompressed size limit",
+                                        )
+                                    }
+                                    out.write(buffer, 0, read)
+                                }
+                            }
+                        }
+                        zis.closeEntry()
+                        entry = zis.nextEntry
                     }
-                    zis.closeEntry()
-                    entry = zis.nextEntry
+                } catch (t: Throwable) {
+                    staging.deleteRecursively()
+                    throw t
                 }
             }
 
@@ -213,5 +237,8 @@ class MigrationPackager
         companion object {
             /** Marks every cacheDir file a migration creates, so a sweep can find them all. */
             const val SCRATCH_PREFIX = "migration_"
+            internal const val MAX_UNCOMPRESSED_BYTES = 512L * 1024 * 1024
+            internal const val MAX_ZIP_ENTRIES = 5_000
+            private const val COPY_BUFFER_BYTES = 8 * 1024
         }
     }
