@@ -84,8 +84,13 @@ class MigrationClient
                     val dataOut = DataOutputStream(socket.getOutputStream())
                     val dataIn = DataInputStream(socket.getInputStream())
 
-                    // 1. Send our public key
+                    // 1. Send our public key and prove knowledge of the QR pairing secret.
                     dataOut.writeUTF(myPublicKey)
+                    token.authSecret?.let { secretBase64 ->
+                        dataOut.writeUTF(
+                            PairingToken.computeHmacBase64(secretBase64, myPublicKey),
+                        )
+                    }
                     dataOut.flush()
 
                     // 2. Read Metadata
