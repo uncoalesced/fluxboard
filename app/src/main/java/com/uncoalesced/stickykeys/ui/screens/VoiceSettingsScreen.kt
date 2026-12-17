@@ -333,6 +333,8 @@ fun VoiceSettingsScreen(
                                     color = MaterialTheme.colorScheme.error,
                                 )
                             }
+                            val actionPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                            val overrideLabel = if (isOverridden) "Using override" else "Use this"
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -345,7 +347,7 @@ fun VoiceSettingsScreen(
                                     OutlinedButton(
                                         onClick = { viewModel.runBenchmark(spec.id) },
                                         enabled = !isBenchmarking,
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                        contentPadding = actionPadding,
                                     ) {
                                         Text("Test latency", maxLines = 1, softWrap = false)
                                     }
@@ -355,18 +357,14 @@ fun VoiceSettingsScreen(
                                                 if (isOverridden) null else spec.id,
                                             )
                                         },
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                        contentPadding = actionPadding,
                                     ) {
-                                        Text(
-                                            text = if (isOverridden) "Using override" else "Use this",
-                                            maxLines = 1,
-                                            softWrap = false,
-                                        )
+                                        Text(overrideLabel, maxLines = 1, softWrap = false)
                                     }
                                     TextButton(
                                         onClick = { viewModel.deleteModel(spec.id) },
                                         enabled = !isBenchmarking,
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                        contentPadding = actionPadding,
                                     ) {
                                         Text("Delete", maxLines = 1, softWrap = false)
                                     }
