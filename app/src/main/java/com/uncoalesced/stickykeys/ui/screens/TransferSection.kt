@@ -41,6 +41,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -168,7 +169,7 @@ fun TransferSection(
     val serverState by viewModel.migrationServer.state.collectAsState()
     val clientState by viewModel.migrationClient.state.collectAsState()
 
-    var includeClipboard by remember { mutableStateOf(false) }
+    var includeClipboard by rememberSaveable { mutableStateOf(false) }
 
     val scanQrLauncher =
         rememberLauncherForActivityResult(ScanContract()) { result ->
@@ -261,10 +262,8 @@ fun TransferSection(
     // React to server state changing to WaitingForConnection
     LaunchedEffect(serverState) {
         if (serverState is MigrationServerState.WaitingForConnection) {
-            val token =
-                (serverState as MigrationServerState.WaitingForConnection)
-                    .pairingToken
-            viewModel.showQrCode(token, includeClipboard)
+            val waiting = serverState as MigrationServerState.WaitingForConnection
+            viewModel.showQrCode(waiting.pairingToken, waiting.includeClipboard)
         }
     }
 
