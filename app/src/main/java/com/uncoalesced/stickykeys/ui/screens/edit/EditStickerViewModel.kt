@@ -134,7 +134,13 @@ class EditStickerViewModel
                                 checkNotNull(context.decodeBitmap(state.currentUriString)) {
                                     "Cannot decode ${state.currentUriString}"
                                 }
-                            store(encodeStickerImage(bitmap), encodeStickerThumbnail(bitmap))
+                            val (encodedImage, encodedThumbnail) =
+                                try {
+                                    encodeStickerImage(bitmap) to encodeStickerThumbnail(bitmap)
+                                } finally {
+                                    bitmap.recycle()
+                                }
+                            store(encodedImage, encodedThumbnail)
                         }
                     }
                 if (saved.isSuccess) onComplete() else onFailure()
