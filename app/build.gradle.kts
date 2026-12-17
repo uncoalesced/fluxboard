@@ -137,6 +137,11 @@ val verifyRoomKeepRules by tasks.registering {
             return@doLast
         }
 
+        val reflectiveWorkClasses =
+            setOf(
+                "androidx.work.OverwritingInputMerger",
+                "androidx.work.ArrayCreatingInputMerger",
+            )
         // usage.txt format: a bare class name means the whole class went; a line ending
         // in ':' introduces a kept class whose listed, indented members were removed.
         val offenders = mutableListOf<String>()
@@ -148,14 +153,14 @@ val verifyRoomKeepRules by tasks.registering {
                     currentClass = line.dropLast(1)
                 !line.startsWith(" ") -> {
                     currentClass = null
-                    if (line.endsWith("Database_Impl")) {
+                    if (line.endsWith("Database_Impl") || line in reflectiveWorkClasses) {
                         offenders += "$line -- entire class removed"
                     }
                 }
                 else -> {
                     val owner = currentClass
                     if (owner != null &&
-                        owner.endsWith("Database_Impl") &&
+                        (owner.endsWith("Database_Impl") || owner in reflectiveWorkClasses) &&
                         line.trim().endsWith("<init>()")
                     ) {
                         offenders += "$owner.<init>() -- constructor removed"
@@ -168,22 +173,27 @@ val verifyRoomKeepRules by tasks.registering {
             throw GradleException(
                 buildString {
                     appendLine(
-                        "R8 removed Room database members that are only reached reflectively.",
+                        "R8 removed Room or WorkManager members that are only reached reflectively.",
                     )
                     appendLine(
-                        "The release build would crash on launch with NoSuchMethodException.",
+                        "The release build would fail at runtime with NoSuchMethodException.",
                     )
                     appendLine()
                     offenders.forEach { appendLine("  - $it") }
                     appendLine()
-                    appendLine("Expected app/proguard-rules.pro to contain:")
+                    appendLine("Expected app/proguard-rules.pro to keep constructors for:")
                     appendLine(
                         "  -keepclassmembers class * extends androidx.room.RoomDatabase { <init>(); }",
+                    )
+                    appendLine(
+                        "  -keepclassmembers class * extends androidx.work.InputMerger { <init>(); }",
                     )
                 },
             )
         }
-        logger.lifecycle("verifyRoomKeepRules: all Room *Database_Impl constructors survived R8.")
+        logger.lifecycle(
+            "verifyRoomKeepRules: all Room *Database_Impl and WorkManager InputMerger constructors survived R8.",
+        )
     }
 }
 
