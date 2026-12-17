@@ -7,6 +7,7 @@ import com.uncoalesced.stickykeys.keyboardcore.domain.engine.writeFileAtomically
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,7 +26,7 @@ class ThemeManager
         @ApplicationContext private val context: Context,
         private val keyboardPreferences: KeyboardPreferences,
     ) {
-        private val coroutineScope = CoroutineScope(Dispatchers.IO)
+        private val coroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         private val _availableThemes = MutableStateFlow<List<KeyboardTheme>>(emptyList())
         val availableThemes: StateFlow<List<KeyboardTheme>> = _availableThemes.asStateFlow()
