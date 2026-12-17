@@ -160,9 +160,10 @@ class BigramLanguageModel
             previousWord: String?,
             candidate: String,
         ): Float {
+            val normalizedCandidate = candidate.lowercase()
             val followers = followerRecords(previousWord)
             val staticBoost =
-                followers?.firstOrNull { it.first == candidate }?.second?.let {
+                followers?.firstOrNull { it.first == normalizedCandidate }?.second?.let {
                     it * BIGRAM_WEIGHT_SCALE
                 } ?: 0f
             val personalBoost =
