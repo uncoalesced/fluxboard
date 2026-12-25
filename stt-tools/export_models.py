@@ -18,6 +18,18 @@ DEFAULT_MAP = {
         "decoder_model_merged.ort",
         "tokens.txt",
     ],
+    "parakeet-tdt-110m-en-int8": [
+        "encoder.int8.onnx",
+        "decoder.int8.onnx",
+        "joiner.int8.onnx",
+        "tokens.txt",
+    ],
+    "parakeet-tdt-0.6b-redux-int8": [
+        "encoder.int8.onnx",
+        "decoder.int8.onnx",
+        "joiner.int8.onnx",
+        "tokens.txt",
+    ],
     "parakeet-tdt-0.6b-v2-int8": [
         "encoder.int8.onnx",
         "decoder.int8.onnx",
@@ -34,7 +46,11 @@ def stage_models(source_root: Path, output_dir: Path) -> list[Path]:
         model_dir = source_root / model_id
         if not model_dir.is_dir():
             continue
-        prefix = "parakeet-tdt-0.6b-v2" if "parakeet" in model_id else model_id
+        prefix = (
+            "parakeet-tdt-0.6b-v2"
+            if model_id == "parakeet-tdt-0.6b-v2-int8"
+            else model_id
+        )
         for filename in filenames:
             src = model_dir / filename
             if not src.is_file():
