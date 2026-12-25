@@ -1,0 +1,54 @@
+{
+  "id": "preset_solar_flare",
+  "name": "Solar Flare",
+  "isLight": false,
+  "typeScale": "MEDIUM",
+  "category": "Neon",
+  "colors": {
+    "primary": "#FFFF9E00",
+    "primaryVariant": "#FFD96B00",
+    "secondary": "#FF3B1A0F",
+    "background": "#FF140704",
+    "surface": "#FF26110A",
+    "surfaceVariant": "#FF3B1A0F",
+    "error": "#FFDC2626",
+    "onPrimary": "#FF1A0900",
+    "onSecondary": "#FFFFF2DB",
+    "onBackground": "#FFFFF2DB",
+    "onSurface": "#FFFFF2DB",
+    "onSurfaceVariant": "#FFE0AF79",
+    "onError": "#FFFFFFFF",
+    "accentText": "#FFFF9E00",
+    "onAccentText": "#FF1A0900",
+    "outline": "#FFFF6D00"
+  },
+  "keyStyle": {
+    "capStyle": "ROUNDED",
+    "cornerRadiusDp": 9.0,
+    "bevelDepthDp": 0.0,
+    "neonGlowRadiusDp": 0.0,
+    "borderEnabled": true,
+    "borderOpacity": 0.9,
+    "borderWidth": 1.0,
+    "hazeOpacity": 0.25,
+    "hazeRadius": 4.5,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0,
+    "borderColor": "#FFFF7B00",
+    "hazeColor": "#FFFF7B00"
+  },
+  "backgroundGradientAngle": 120.0,
+  "backgroundGradientColors": [
+    "#FF1A0803",
+    "#FF361207"
+  ],
+  "roleColors": {
+    "enterBg": "#FFFF8800",
+    "enterFg": "#FF1A0900",
+    "spacebarBg": "#FF33180E",
+    "spacebarGradientEnd": "#FF5E260D",
+    "toolbarSurface": "#FF1E0D07",
+    "toolbarAccent": "#FFFF9E00"
+  }
+}

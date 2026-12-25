@@ -39,6 +39,7 @@ import com.uncoalesced.stickykeys.keyboardcore.domain.engine.TouchPoint
 import com.uncoalesced.stickykeys.keyboardcore.layout.KeyDefinition
 import com.uncoalesced.stickykeys.keyboardcore.layout.ShiftRendering
 import com.uncoalesced.stickykeys.keyboardcore.layout.keyGlyph
+import com.uncoalesced.stickykeys.keyboardcore.theme.KeyRoleColors
 import com.uncoalesced.stickykeys.keyboardcore.theme.KeyStyle
 import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysColors
 import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysTheme
@@ -85,20 +86,38 @@ internal fun resolveKeyColors(
     palette: StickyKeysColors,
     hasBackgroundImage: Boolean,
     keyStyle: KeyStyle = KeyStyle.Default,
+    roleColors: KeyRoleColors = KeyRoleColors(),
 ): KeyColors {
     val isSpecialKey = weight > 1f
     val accent = accentForKey(keyOutput, mode)
+
+    val defaultBg =
+        when (keyOutput) {
+            "SHIFT" -> roleColors.shiftBg ?: palette.surfaceVariant
+            "DEL" -> roleColors.backspaceBg ?: palette.surfaceVariant
+            "ENTER" -> roleColors.enterBg ?: palette.surfaceVariant
+            "SPACE" -> roleColors.spacebarBg ?: palette.surfaceVariant
+            else ->
+                if (isSpecialKey) {
+                    roleColors.modifierBg ?: palette.surfaceVariant
+                } else {
+                    palette.surface
+                }
+        }
 
     val backgroundBase =
         when (accent) {
             KeyAccent.Active -> palette.primary
             KeyAccent.Locked -> palette.primaryVariant
-            KeyAccent.None -> if (isSpecialKey) palette.surfaceVariant else palette.surface
+            KeyAccent.None -> defaultBg
         }
     val foreground =
         when (accent) {
             KeyAccent.None ->
-                if (isSpecialKey) palette.onSurfaceVariant else palette.onSurface
+                when (keyOutput) {
+                    "ENTER" -> roleColors.enterFg ?: palette.onSurfaceVariant
+                    else -> if (isSpecialKey) palette.onSurfaceVariant else palette.onSurface
+                }
             else -> palette.onPrimary
         }
 
@@ -160,6 +179,7 @@ internal fun KeyboardRowsView(
     // is dismissed by its own pointer-exit the moment the finger slides across to choose.
     val alternates = remember { KeyAlternatesState() }
     val keyStyle = StickyKeysTheme.keyStyle
+    val roleColors = StickyKeysTheme.roleColors
     val density = LocalDensity.current
     val preferredCellPx = with(density) { ALTERNATE_CELL_WIDTH.toPx() }
     // The strip may not get its preferred cell width. A long one has to shrink to stay on
@@ -233,6 +253,7 @@ internal fun KeyboardRowsView(
                                 palette = palette,
                                 hasBackgroundImage = hasBackgroundImage,
                                 keyStyle = keyStyle,
+                                roleColors = roleColors,
                             )
 
                         KeyboardKey(
@@ -265,6 +286,12 @@ internal fun KeyboardRowsView(
                             onScrub = onScrub,
                             drawInset = cell.inset,
                             onTouchPress = onTouchPress,
+                            gradientEndColor =
+                                if (keyDef.output == "SPACE") {
+                                    roleColors.spacebarGradientEnd
+                                } else {
+                                    null
+                                },
                         )
                     }
                 }

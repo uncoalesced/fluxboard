@@ -58,6 +58,7 @@ class VoiceSettingsViewModel
         val savedBenchmarkLatencyMs = preferences.voiceBenchmarkLatencyMs
         val savedBenchmarkModelId = preferences.voiceBenchmarkModelId
         val wifiOnlyDownloads = preferences.voiceWifiOnlyDownloads
+        val autoStopDelayMs = preferences.voiceAutoStopDelayMs
 
         private val _downloadProgress =
             MutableStateFlow<Map<String, VoiceDownloadProgress>>(emptyMap())
@@ -109,6 +110,10 @@ class VoiceSettingsViewModel
 
         fun setWifiOnlyDownloads(wifiOnly: Boolean) {
             preferences.setVoiceWifiOnlyDownloads(wifiOnly)
+        }
+
+        fun setAutoStopDelayMs(delayMs: Long) {
+            preferences.setVoiceAutoStopDelayMs(delayMs)
         }
 
         fun startDownload(modelId: String) {

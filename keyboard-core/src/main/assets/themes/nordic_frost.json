@@ -1,0 +1,50 @@
+{
+  "id": "preset_nordic_frost",
+  "name": "Nordic Frost",
+  "isLight": true,
+  "typeScale": "MEDIUM",
+  "category": "Essentials",
+  "colors": {
+    "primary": "#FF2E6F95",
+    "primaryVariant": "#FF1D4E6D",
+    "secondary": "#FFD4E2ED",
+    "background": "#FFE5EEF5",
+    "surface": "#FFF7FAFC",
+    "surfaceVariant": "#FFD4E2ED",
+    "error": "#FFEF4444",
+    "onPrimary": "#FFFFFFFF",
+    "onSecondary": "#FF162430",
+    "onBackground": "#FF162430",
+    "onSurface": "#FF162430",
+    "onSurfaceVariant": "#FF465D70",
+    "onError": "#FFFFFFFF",
+    "accentText": "#FF2E6F95",
+    "onAccentText": "#FFFFFFFF",
+    "outline": "#FFB8CCD9"
+  },
+  "keyStyle": {
+    "capStyle": "ROUNDED",
+    "cornerRadiusDp": 9.0,
+    "bevelDepthDp": 0.0,
+    "neonGlowRadiusDp": 0.0,
+    "borderEnabled": false,
+    "borderOpacity": 1.0,
+    "borderWidth": 1.0,
+    "hazeOpacity": 0.0,
+    "hazeRadius": 3.0,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0
+  },
+  "backgroundGradientAngle": 160.0,
+  "backgroundGradientColors": [
+    "#FFEBF3FA",
+    "#FFD9E7F2"
+  ],
+  "roleColors": {
+    "enterBg": "#FF2E6F95",
+    "enterFg": "#FFFFFFFF",
+    "toolbarSurface": "#FFE0ECF5",
+    "toolbarAccent": "#FF2E6F95"
+  }
+}

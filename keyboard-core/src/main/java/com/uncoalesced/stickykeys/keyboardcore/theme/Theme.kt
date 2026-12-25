@@ -38,6 +38,11 @@ val LocalStickyKeysShapes =
  */
 val LocalStickyKeysKeyStyle = staticCompositionLocalOf { KeyStyle.Default }
 
+val LocalStickyKeysRoleColors = staticCompositionLocalOf { KeyRoleColors() }
+
+val LocalStickyKeysBackgroundGradient =
+    staticCompositionLocalOf { BackgroundGradient() }
+
 object StickyKeysTheme {
     val colors: StickyKeysColors
         @Composable
@@ -63,6 +68,16 @@ object StickyKeysTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalStickyKeysKeyStyle.current
+
+    val roleColors: KeyRoleColors
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalStickyKeysRoleColors.current
+
+    val backgroundGradient: BackgroundGradient
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalStickyKeysBackgroundGradient.current
 }
 
 @Composable
@@ -73,6 +88,8 @@ fun StickyKeysTheme(
     typeScale: TypeScale = TypeScale.MEDIUM,
     customColors: StickyKeysColors? = null,
     keyStyle: KeyStyle = KeyStyle.Default,
+    roleColors: KeyRoleColors = KeyRoleColors(),
+    backgroundGradient: BackgroundGradient = BackgroundGradient(),
     content: @Composable () -> Unit,
 ) {
     val colors =
@@ -179,6 +196,8 @@ fun StickyKeysTheme(
         LocalStickyKeysSpacing provides spacing,
         LocalStickyKeysShapes provides shapes,
         LocalStickyKeysKeyStyle provides keyStyle,
+        LocalStickyKeysRoleColors provides roleColors,
+        LocalStickyKeysBackgroundGradient provides backgroundGradient,
     ) {
         MaterialTheme(
             colorScheme = materialColors,

@@ -8,6 +8,8 @@ import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import androidx.annotation.RequiresApi
+import androidx.compose.runtime.Stable
 import com.uncoalesced.stickykeys.keyboardcore.data.local.KeyboardPreferences
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -42,6 +44,7 @@ internal fun amplitudeFor(sliderPercent: Int): Int {
     return Math.round(MAX_AMPLITUDE * (percent / 100f) * POWER_CAP)
 }
 
+@Stable
 @Singleton
 class HapticsManager
     @Inject
@@ -62,21 +65,133 @@ class HapticsManager
             }
         }
 
-        /** One tap: a key on the keyboard, or any button in the app. */
-        fun performKeyPressHaptic() = vibrate(KEY_PRESS_MS, preferences.hapticsIntensity.value)
+        private val supportedPrimitives: PrimitiveCapabilities by lazy {
+            val v = vibrator
+            if (v == null || !v.hasVibrator() || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                PrimitiveCapabilities.NONE
+            } else {
+                val status =
+                    v.arePrimitivesSupported(
+                        VibrationEffect.Composition.PRIMITIVE_CLICK,
+                        VibrationEffect.Composition.PRIMITIVE_TICK,
+                        VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
+                        VibrationEffect.Composition.PRIMITIVE_THUD,
+                    )
+                PrimitiveCapabilities(
+                    click = status.getOrElse(0) { false },
+                    tick = status.getOrElse(1) { false },
+                    lowTick = status.getOrElse(2) { false },
+                    thud = status.getOrElse(3) { false },
+                )
+            }
+        }
+
+        /** One tap: a key on the keyboard, crisp hardware click on API 30+. */
+        fun performKeyPressHaptic() =
+            triggerPrimitiveOrFallback(
+                primitive = PrimitiveKind.CLICK,
+                primitiveScale = KEY_PRESS_PRIMITIVE_SCALE,
+                fallbackDurationMs = KEY_PRESS_MS,
+                fallbackSliderScale = 1.0f,
+            )
+
+        /** Light tap for toolbar, media capsule, emoji grid, and UI controls. */
+        fun performSubtleTapHaptic() =
+            triggerPrimitiveOrFallback(
+                primitive = PrimitiveKind.TICK,
+                primitiveScale = SUBTLE_TAP_PRIMITIVE_SCALE,
+                fallbackDurationMs = SUBTLE_TAP_MS,
+                fallbackSliderScale = SUBTLE_TAP_FALLBACK_SCALE,
+            )
+
+        /** Delicate micro-detent tick for sliders, color stops, and tab switches. */
+        fun performDetentTick() =
+            triggerPrimitiveOrFallback(
+                primitive = PrimitiveKind.LOW_TICK,
+                primitiveScale = DETENT_PRIMITIVE_SCALE,
+                fallbackDurationMs = DETENT_MS,
+                fallbackSliderScale = DETENT_FALLBACK_SCALE,
+            )
+
+        /** Crisp rising confirmation when voice capture starts. */
+        fun performVoiceStartHaptic() {
+            if (!canVibrate()) return
+            val scale = intensityScale()
+            if (scale <= 0f) return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                supportedPrimitives.tick &&
+                supportedPrimitives.click
+            ) {
+                val comp =
+                    VibrationEffect
+                        .startComposition()
+                        .addPrimitive(
+                            VibrationEffect.Composition.PRIMITIVE_TICK,
+                            (0.45f * scale).coerceIn(0.05f, POWER_CAP),
+                        ).addPrimitive(
+                            VibrationEffect.Composition.PRIMITIVE_CLICK,
+                            (0.65f * scale).coerceIn(0.05f, POWER_CAP),
+                            20,
+                        ).compose()
+                dispatchEffect(comp)
+            } else {
+                vibrate(VOICE_START_MS, (preferences.hapticsIntensity.value * 0.85f).toInt())
+            }
+        }
+
+        /** Soft double-pulse confirmation when voice auto-endpointing finishes speech. */
+        fun performVoiceStopHaptic() {
+            if (!canVibrate()) return
+            val scale = intensityScale()
+            if (scale <= 0f) return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                supportedPrimitives.click &&
+                supportedPrimitives.lowTick
+            ) {
+                val comp =
+                    VibrationEffect
+                        .startComposition()
+                        .addPrimitive(
+                            VibrationEffect.Composition.PRIMITIVE_CLICK,
+                            (0.50f * scale).coerceIn(0.05f, POWER_CAP),
+                        ).addPrimitive(
+                            VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
+                            (0.45f * scale).coerceIn(0.05f, POWER_CAP),
+                            35,
+                        ).compose()
+                dispatchEffect(comp)
+            } else {
+                vibrate(VOICE_STOP_MS, (preferences.hapticsIntensity.value * 0.65f).toInt())
+            }
+        }
+
+        /** Tactile volume step: higher crisp tick for up, softer low tick for down. */
+        fun performVolumeStepHaptic(isUp: Boolean) =
+            if (isUp) {
+                triggerPrimitiveOrFallback(
+                    primitive = PrimitiveKind.TICK,
+                    primitiveScale = VOLUME_UP_PRIMITIVE_SCALE,
+                    fallbackDurationMs = SUBTLE_TAP_MS,
+                    fallbackSliderScale = 0.65f,
+                )
+            } else {
+                triggerPrimitiveOrFallback(
+                    primitive = PrimitiveKind.LOW_TICK,
+                    primitiveScale = VOLUME_DOWN_PRIMITIVE_SCALE,
+                    fallbackDurationMs = DETENT_MS,
+                    fallbackSliderScale = 0.50f,
+                )
+            }
 
         /**
          * The caret had nowhere left to go: a scrub, or an arrow, run to the end of the text.
-         *
-         * The bounds themselves always worked -- `cursorTargetFor` returns null and nothing
-         * moves -- but a gesture that silently stops producing anything is indistinguishable
-         * from one that died, and the user has no way to tell which. Longer and softer than a
-         * keystroke so it reads as a wall rather than as another step.
          */
         fun performCaretLimitHaptic() =
-            vibrate(
-                CARET_LIMIT_MS,
-                (preferences.hapticsIntensity.value * CARET_LIMIT_SCALE).toInt(),
+            triggerPrimitiveOrFallback(
+                primitive = PrimitiveKind.THUD,
+                primitiveScale = CARET_LIMIT_SCALE,
+                fallbackDurationMs = CARET_LIMIT_MS,
+                fallbackSliderScale = CARET_LIMIT_SCALE,
             )
 
         /**
@@ -84,10 +199,86 @@ class HapticsManager
          * not land in the hand as though it were a typo.
          */
         fun performStickerSendHaptic() =
-            vibrate(
-                STICKER_SEND_MS,
-                (preferences.hapticsIntensity.value * STICKER_SEND_SCALE).toInt(),
+            triggerPrimitiveOrFallback(
+                primitive = PrimitiveKind.THUD,
+                primitiveScale = STICKER_SEND_SCALE,
+                fallbackDurationMs = STICKER_SEND_MS,
+                fallbackSliderScale = STICKER_SEND_SCALE,
             )
+
+        private fun canVibrate(): Boolean {
+            if (!preferences.hapticsEnabled.value) return false
+            if (preferences.hapticsIntensity.value <= 0) return false
+            val v = vibrator ?: return false
+            return v.hasVibrator()
+        }
+
+        private fun intensityScale(): Float =
+            (preferences.hapticsIntensity.value.coerceIn(0, 100) / 100f)
+
+        private fun triggerPrimitiveOrFallback(
+            primitive: PrimitiveKind,
+            primitiveScale: Float,
+            fallbackDurationMs: Long,
+            fallbackSliderScale: Float,
+        ) {
+            if (!canVibrate()) return
+            val scale = intensityScale()
+            if (scale <= 0f) return
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val primitiveId = resolvePrimitive(primitive)
+                if (primitiveId != null) {
+                    val strength = (primitiveScale * scale * POWER_CAP).coerceIn(0.05f, POWER_CAP)
+                    val effect =
+                        VibrationEffect
+                            .startComposition()
+                            .addPrimitive(primitiveId, strength)
+                            .compose()
+                    dispatchEffect(effect)
+                    return
+                }
+            }
+            vibrate(
+                fallbackDurationMs,
+                (preferences.hapticsIntensity.value * fallbackSliderScale).toInt(),
+            )
+        }
+
+        @RequiresApi(Build.VERSION_CODES.R)
+        private fun resolvePrimitive(kind: PrimitiveKind): Int? =
+            when (kind) {
+                PrimitiveKind.CLICK ->
+                    if (supportedPrimitives.click) {
+                        VibrationEffect.Composition.PRIMITIVE_CLICK
+                    } else if (supportedPrimitives.tick) {
+                        VibrationEffect.Composition.PRIMITIVE_TICK
+                    } else {
+                        null
+                    }
+                PrimitiveKind.TICK ->
+                    if (supportedPrimitives.tick) {
+                        VibrationEffect.Composition.PRIMITIVE_TICK
+                    } else if (supportedPrimitives.lowTick) {
+                        VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+                    } else {
+                        null
+                    }
+                PrimitiveKind.LOW_TICK ->
+                    if (supportedPrimitives.lowTick) {
+                        VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+                    } else if (supportedPrimitives.tick) {
+                        VibrationEffect.Composition.PRIMITIVE_TICK
+                    } else {
+                        null
+                    }
+                PrimitiveKind.THUD ->
+                    if (supportedPrimitives.thud) {
+                        VibrationEffect.Composition.PRIMITIVE_THUD
+                    } else {
+                        null
+                    }
+            }
 
         private fun vibrate(
             durationMillis: Long,
@@ -96,23 +287,17 @@ class HapticsManager
             if (!preferences.hapticsEnabled.value) return
 
             val amplitude = amplitudeFor(sliderPercent)
-            // Zero amplitude is a documented IllegalArgumentException for createOneShot, and
-            // a zero-power buzz is not a thing to ask the motor for in the first place.
             if (amplitude <= 0) return
 
             val v = vibrator ?: return
             if (!v.hasVibrator()) return
 
             val effect = VibrationEffect.createOneShot(durationMillis, amplitude)
+            dispatchEffect(effect)
+        }
 
-            // The usage has to be declared, or the vibration is dropped before it reaches
-            // the motor.
-            //
-            // An IME is a background service. From Android 12 the system filters
-            // un-attributed vibrations from non-foreground processes, which is why nothing
-            // was felt even once the keyboard was rendering. Tagging this as touch feedback
-            // is what makes it survive that filter -- and it also makes the buzz obey the
-            // user's own touch-feedback setting instead of impersonating an alarm.
+        private fun dispatchEffect(effect: VibrationEffect) {
+            val v = vibrator ?: return
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 v.vibrate(
                     effect,
@@ -134,8 +319,37 @@ class HapticsManager
             }
         }
 
+        private enum class PrimitiveKind {
+            CLICK,
+            TICK,
+            LOW_TICK,
+            THUD,
+        }
+
+        private data class PrimitiveCapabilities(
+            val click: Boolean,
+            val tick: Boolean,
+            val lowTick: Boolean,
+            val thud: Boolean,
+        ) {
+            companion object {
+                val NONE = PrimitiveCapabilities(false, false, false, false)
+            }
+        }
+
         private companion object {
             const val KEY_PRESS_MS = 10L
+            const val KEY_PRESS_PRIMITIVE_SCALE = 0.68f
+            const val SUBTLE_TAP_MS = 7L
+            const val SUBTLE_TAP_PRIMITIVE_SCALE = 0.50f
+            const val SUBTLE_TAP_FALLBACK_SCALE = 0.55f
+            const val DETENT_MS = 5L
+            const val DETENT_PRIMITIVE_SCALE = 0.38f
+            const val DETENT_FALLBACK_SCALE = 0.40f
+            const val VOLUME_UP_PRIMITIVE_SCALE = 0.60f
+            const val VOLUME_DOWN_PRIMITIVE_SCALE = 0.50f
+            const val VOICE_START_MS = 12L
+            const val VOICE_STOP_MS = 16L
             const val STICKER_SEND_MS = 20L
             const val STICKER_SEND_SCALE = 0.7f
             const val CARET_LIMIT_MS = 25L

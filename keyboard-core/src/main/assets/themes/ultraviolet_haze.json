@@ -1,0 +1,54 @@
+{
+  "id": "preset_ultraviolet_haze",
+  "name": "Ultraviolet Haze",
+  "isLight": false,
+  "typeScale": "MEDIUM",
+  "category": "Neon",
+  "colors": {
+    "primary": "#FF00F0FF",
+    "primaryVariant": "#FF8F00FF",
+    "secondary": "#FF2D1759",
+    "background": "#FF120726",
+    "surface": "#FF201040",
+    "surfaceVariant": "#FF2D1759",
+    "error": "#FFDC2626",
+    "onPrimary": "#FF050A14",
+    "onSecondary": "#FFF5EEFF",
+    "onBackground": "#FFF5EEFF",
+    "onSurface": "#FFF5EEFF",
+    "onSurfaceVariant": "#FFB9A3E3",
+    "onError": "#FFFFFFFF",
+    "accentText": "#FF00F0FF",
+    "onAccentText": "#FF050A14",
+    "outline": "#FF9D4EDD"
+  },
+  "keyStyle": {
+    "capStyle": "GLASS_PILL",
+    "cornerRadiusDp": 14.0,
+    "bevelDepthDp": 0.0,
+    "neonGlowRadiusDp": 0.0,
+    "borderEnabled": true,
+    "borderOpacity": 0.9,
+    "borderWidth": 1.0,
+    "hazeOpacity": 0.0,
+    "hazeRadius": 3.0,
+    "fillOpacity": 0.72,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0,
+    "borderColor": "#FF9E6BFF"
+  },
+  "backgroundGradientAngle": 135.0,
+  "backgroundGradientColors": [
+    "#FF110624",
+    "#FF270E4F",
+    "#FF0E294B"
+  ],
+  "roleColors": {
+    "enterBg": "#FF00F0FF",
+    "enterFg": "#FF050A14",
+    "spacebarBg": "#FF2E1B5E",
+    "spacebarGradientEnd": "#FF123C59",
+    "toolbarSurface": "#FF180C32",
+    "toolbarAccent": "#FF00F0FF"
+  }
+}

@@ -4,12 +4,17 @@ package com.uncoalesced.stickykeys.ui.screens
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,59 +22,91 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.uncoalesced.stickykeys.R
-import com.uncoalesced.stickykeys.keyboardcore.ime.rememberBackgroundBitmap
-import com.uncoalesced.stickykeys.keyboardcore.layout.KeyGlyph
-import com.uncoalesced.stickykeys.keyboardcore.layout.keyGlyph
-import com.uncoalesced.stickykeys.keyboardcore.theme.KeyStyle
+import com.uncoalesced.stickykeys.keyboardcore.haptics.LocalHapticsManager
+import com.uncoalesced.stickykeys.keyboardcore.ime.ThemeStudioInteractivePreview
+import com.uncoalesced.stickykeys.keyboardcore.theme.FluxMono
+import com.uncoalesced.stickykeys.keyboardcore.theme.KeyCapStyle
 import com.uncoalesced.stickykeys.keyboardcore.theme.KeyboardTheme
 import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysTheme
 import com.uncoalesced.stickykeys.keyboardcore.theme.TypeScale
-import com.uncoalesced.stickykeys.ui.components.KeyStyleControls
-import kotlinx.coroutines.launch
-import java.util.UUID
+import com.uncoalesced.stickykeys.ui.components.ColorPickerSheet
+import com.uncoalesced.stickykeys.ui.components.MiniKeyboardPreviewCard
+import com.uncoalesced.stickykeys.ui.components.ScreenHeading
+import com.uncoalesced.stickykeys.ui.components.SettingsGroup
+import com.uncoalesced.stickykeys.ui.components.brandSliderColors
+import com.uncoalesced.stickykeys.ui.components.brandSwitchColors
+import com.uncoalesced.stickykeys.ui.components.displayLabel
+import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val GALLERY_CATEGORIES =
+    listOf("All", "Custom", "Essentials", "Inspired", "Neon", "Retro", "Pastel & Minimal")
+
+private enum class ColorTarget(
+    val title: String,
+) {
+    ACCENT("Accent Color"),
+    BACKGROUND("Background Color"),
+    KEY_SURFACE("Key Surface"),
+    MODIFIER_SURFACE("Modifier Keys"),
+    KEY_TEXT("Key Glyph Text"),
+    ENTER_KEY("Enter Key Fill"),
+    SPACEBAR("Spacebar Fill"),
+    SPACEBAR_END("Spacebar Gradient End"),
+    TOOLBAR_SURFACE("Toolbar Capsule"),
+    BORDER_COLOR("Key Border Color"),
+    HAZE_COLOR("Key Glow / Haze"),
+    GRADIENT_START("Gradient Start"),
+    GRADIENT_END("Gradient End"),
+}
+
 @Composable
 fun ThemeEditorScreen(
     onNavigateBack: () -> Unit,
@@ -78,11 +115,16 @@ fun ThemeEditorScreen(
 ) {
     val themes by viewModel.availableThemes.collectAsState()
     val activeTheme by viewModel.activeTheme.collectAsState()
+    val draftTheme by viewModel.draftTheme.collectAsState()
+    val haptics = LocalHapticsManager.current
     val context = LocalContext.current
+
+    var inStudio by remember { mutableStateOf(false) }
+    var selectedCategory by remember { mutableStateOf("All") }
     var themeToDelete by remember { mutableStateOf<KeyboardTheme?>(null) }
 
-    val pendingDeleteTheme = themeToDelete
-    if (pendingDeleteTheme != null) {
+    val pendingDelete = themeToDelete
+    if (pendingDelete != null) {
         AlertDialog(
             onDismissRequest = { themeToDelete = null },
             title = { Text(stringResource(R.string.title_delete_theme)) },
@@ -90,14 +132,14 @@ fun ThemeEditorScreen(
                 Text(
                     stringResource(
                         R.string.msg_delete_theme_confirm,
-                        pendingDeleteTheme.name,
+                        pendingDelete.name,
                     ),
                 )
             },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        viewModel.deleteCustomTheme(pendingDeleteTheme.id)
+                        viewModel.deleteCustomTheme(pendingDelete.id)
                         themeToDelete = null
                     },
                 ) {
@@ -125,352 +167,855 @@ fun ThemeEditorScreen(
         }
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.text_keyboard_themes)) },
-            )
-        },
+        containerColor = StickyKeysTheme.colors.background,
     ) { padding ->
-        // One scrolling list for the whole editor, rather than a scrollable theme picker with
-        // fixed panels stacked under it.
-        //
-        // The panels used to sit *below* a `weight(1f)` LazyColumn inside a Column that did
-        // not scroll, so they were given whatever height was left and simply clipped when they
-        // needed more. Expanding the key-styling section is exactly that case: it adds swatch
-        // rows and sliders until the haze controls, the live-preview button and the keyboard
-        // preview are all off the bottom of the screen with no way to reach them. Nothing
-        // about the controls was broken -- they could not be scrolled to.
-        LazyColumn(
+        AnimatedContent(
+            targetState = inStudio,
+            modifier = Modifier.fillMaxSize().padding(padding),
+            label = "theme-gallery-studio",
+        ) { studioActive ->
+            if (!studioActive) {
+                ThemeGalleryView(
+                    themes = themes,
+                    activeTheme = activeTheme,
+                    selectedCategory = selectedCategory,
+                    onSelectCategory = {
+                        haptics?.performDetentTick()
+                        selectedCategory = it
+                    },
+                    onNavigateBack = onNavigateBack,
+                    onSelectTheme = { viewModel.setActiveTheme(it.id) },
+                    onCustomizeActive = {
+                        val target = activeTheme ?: themes.firstOrNull()
+                        if (target != null) {
+                            haptics?.performKeyPressHaptic()
+                            viewModel.beginEditing(target)
+                            inStudio = true
+                        }
+                    },
+                    onCreateNew = {
+                        haptics?.performKeyPressHaptic()
+                        viewModel.createNewCustomTheme(isLight = false) {
+                            inStudio = true
+                        }
+                    },
+                    onRequestDelete = { themeToDelete = it },
+                )
+            } else {
+                val studioTheme = draftTheme ?: activeTheme ?: KeyboardTheme.fallback()
+                ThemeStudioView(
+                    theme = studioTheme,
+                    onBackToGallery = {
+                        haptics?.performKeyPressHaptic()
+                        inStudio = false
+                    },
+                    onOpenPreview = onOpenPreview,
+                    onPickBackgroundImage = { imagePickerLauncher.launch("image/*") },
+                    onDeleteTheme = {
+                        if (!studioTheme.id.startsWith("preset_")) {
+                            themeToDelete = studioTheme
+                            inStudio = false
+                        }
+                    },
+                    viewModel = viewModel,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeGalleryView(
+    themes: List<KeyboardTheme>,
+    activeTheme: KeyboardTheme?,
+    selectedCategory: String,
+    onSelectCategory: (String) -> Unit,
+    onNavigateBack: () -> Unit,
+    onSelectTheme: (KeyboardTheme) -> Unit,
+    onCustomizeActive: () -> Unit,
+    onCreateNew: () -> Unit,
+    onRequestDelete: (KeyboardTheme) -> Unit,
+) {
+    val filteredThemes =
+        remember(themes, selectedCategory) {
+            when (selectedCategory) {
+                "All" -> themes
+                "Custom" -> themes.filter { !it.id.startsWith("preset_") }
+                else -> themes.filter { it.category.equals(selectedCategory, ignoreCase = true) }
+            }
+        }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
             modifier =
                 Modifier
-                    .padding(padding)
-                    .fillMaxSize(),
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            run {
-                items(themes) { theme ->
-                    val isSelected = theme.id == activeTheme?.id
-                    // The picker used to be a bare list of theme names, so choosing one meant
-                    // applying it and looking at the keyboard to find out what it was. The
-                    // preview composable already existed; it just was not on this screen.
-                    Column(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable { viewModel.setActiveTheme(theme.id) }
-                                .background(
-                                    if (isSelected) {
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    } else {
-                                        Color.Transparent
-                                    },
-                                ).padding(horizontal = 16.dp, vertical = 12.dp)
-                                .semantics(mergeDescendants = true) {
-                                    contentDescription = "Theme ${theme.name}"
-                                    role = Role.RadioButton
-                                    stateDescription =
-                                        if (isSelected) "Selected" else "Not selected"
-                                },
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = theme.name,
-                                color =
-                                    if (isSelected) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    },
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (!theme.id.startsWith("preset_")) {
-                                IconButton(onClick = { themeToDelete = theme }) {
-                                    Icon(
-                                        imageVector = Icons.Default.Delete,
-                                        contentDescription =
-                                            stringResource(R.string.desc_delete_theme),
-                                        tint = MaterialTheme.colorScheme.error,
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        KeyboardPreview(theme = theme, compact = true)
-                    }
-                }
+            IconButton(onClick = onNavigateBack) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back",
+                )
             }
+            ScreenHeading(
+                text = "Themes",
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedButton(
+                onClick = onCreateNew,
+                shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("New")
+            }
+        }
 
-            // Image Customization Controls
-            item {
-                Card(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
+        if (activeTheme != null) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                shape = StickyKeysTheme.shapes.medium,
+                color = StickyKeysTheme.colors.surface,
+                border = BorderStroke(1.dp, StickyKeysTheme.colors.outline),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Background Image Customization",
+                            text = "ACTIVE THEME",
+                            fontFamily = FluxMono,
+                            fontSize = 11.sp,
+                            color = StickyKeysTheme.colors.accentText,
+                        )
+                        Text(
+                            text = activeTheme.name,
                             style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { imagePickerLauncher.launch("image/*") }) {
-                                Text(stringResource(R.string.text_set_background_image))
-                            }
-                            if (activeTheme?.backgroundImagePath != null) {
-                                OutlinedButton(
-                                    onClick = { viewModel.removeActiveThemeBackgroundImage() },
-                                ) {
-                                    Text(stringResource(R.string.text_remove_image))
-                                }
-                            }
-                        }
-                        if (activeTheme?.backgroundImagePath != null) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = "Overlay Legibility Opacity: ${"%.2f".format(
-                                    activeTheme?.imageOverlayOpacity ?: 0.4f,
-                                )}",
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            Slider(
-                                value = activeTheme?.imageOverlayOpacity ?: 0.4f,
-                                onValueChange = { viewModel.updateActiveThemeOverlayOpacity(it) },
-                                valueRange = 0.0f..0.9f,
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-                        KeyStyleControls(
-                            style = activeTheme?.keyStyle ?: KeyStyle.Default,
-                            onChange = { transform -> viewModel.updateKeyStyle(transform) },
-                            hasBackgroundImage = activeTheme?.backgroundImagePath != null,
+                    }
+                    Button(
+                        onClick = onCustomizeActive,
+                        shape = CircleShape,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
                         )
-
-                        Spacer(modifier = Modifier.height(12.dp))
-                        // A static swatch cannot tell you whether a keyboard is comfortable to
-                        // type on -- the haze, the key size and the haptics only read under a
-                        // thumb. This opens the real keyboard with somewhere to type.
-                        Button(
-                            onClick = onOpenPreview,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text("Open live preview")
-                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Customize")
                     }
                 }
             }
+        }
 
-            item {
-                Button(
-                    onClick = {
-                        val baseColors =
-                            activeTheme?.colors
-                                ?: com.uncoalesced.stickykeys.keyboardcore.theme
-                                    .lightStickyKeysColors()
-                        val newTheme =
-                            KeyboardTheme(
-                                id = "custom_" + UUID.randomUUID().toString(),
-                                name = "Custom Theme " + (themes.size),
-                                isLight = activeTheme?.isLight ?: true,
-                                colors =
-                                    baseColors.copy(
-                                        primary = Color(0xFFFF5722),
-                                        primaryVariant = Color(0xFFE64A19),
-                                    ),
-                                typeScale = TypeScale.MEDIUM,
-                            )
-                        viewModel.saveTheme(newTheme)
-                    },
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                ) {
-                    Text(stringResource(R.string.text_create_orange_accent_theme))
+        LazyRow(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(GALLERY_CATEGORIES) { category ->
+                val selected = category == selectedCategory
+                FilterChip(
+                    selected = selected,
+                    onClick = { onSelectCategory(category) },
+                    label = { Text(category) },
+                    colors =
+                        FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = StickyKeysTheme.colors.primary,
+                            selectedLabelColor = StickyKeysTheme.colors.onPrimary,
+                        ),
+                )
+            }
+        }
+
+        if (filteredThemes.isEmpty()) {
+            Box(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text =
+                            if (selectedCategory == "Custom") {
+                                "No custom themes yet"
+                            } else {
+                                "No themes in $selectedCategory"
+                            },
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Button(onClick = onCreateNew) {
+                        Text("Create in Theme Studio")
+                    }
                 }
             }
-
-            // Live Preview
-            item {
-                activeTheme?.let { theme ->
-                    KeyboardPreview(theme = theme)
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(items = filteredThemes, key = { it.id }) { theme ->
+                    MiniKeyboardPreviewCard(
+                        theme = theme,
+                        isSelected = theme.id == activeTheme?.id,
+                        onSelect = { onSelectTheme(theme) },
+                        previewHeight = 68.dp,
+                        compact = true,
+                        onDelete =
+                            if (!theme.id.startsWith("preset_")) {
+                                { onRequestDelete(theme) }
+                            } else {
+                                null
+                            },
+                    )
                 }
             }
         }
     }
 }
 
-/**
- * A miniature of the keyboard drawn in [theme]'s colours.
- *
- * [compact] trims it to a thumbnail for the preset picker, where one of these is drawn per
- * theme; the full version is used for the live preview of the active theme.
- */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun KeyboardPreview(
+private fun ThemeStudioView(
     theme: KeyboardTheme,
-    compact: Boolean = false,
+    onBackToGallery: () -> Unit,
+    onOpenPreview: () -> Unit,
+    onPickBackgroundImage: () -> Unit,
+    onDeleteTheme: () -> Unit,
+    viewModel: ThemeEditorViewModel,
 ) {
-    val keyHeight = if (compact) 14.dp else 40.dp
-    val stripHeight = if (compact) 16.dp else 40.dp
+    val haptics = LocalHapticsManager.current
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var activeColorTarget by remember { mutableStateOf<ColorTarget?>(null) }
+    val scrollState = rememberScrollState()
 
-    // Downsampled and decoded off the main thread. A full-resolution decode per row would
-    // be far worse here than it was on the keyboard: the picker draws one preview per theme.
-    val density = LocalDensity.current
-    val previewWidthPx =
-        with(density) {
-            LocalConfiguration.current.screenWidthDp.dp
-                .roundToPx()
-        }
-    val previewHeightPx = with(density) { (keyHeight * 4 + stripHeight).roundToPx() }
-    val bgBitmap =
-        rememberBackgroundBitmap(theme.backgroundImagePath, previewWidthPx, previewHeightPx)
+    val currentTarget = activeColorTarget
+    if (currentTarget != null) {
+        val currentValue = resolveColorTargetValue(theme, currentTarget)
+        val resetAction = resolveResetAction(viewModel, currentTarget)
+        ColorPickerSheet(
+            title = currentTarget.title,
+            initialColor = currentValue,
+            onColorSelected = { picked ->
+                applyColorTarget(viewModel, theme, currentTarget, picked)
+            },
+            onDismiss = { activeColorTarget = null },
+            onResetToDefault = resetAction,
+        )
+    }
 
-    StickyKeysTheme(
-        darkTheme = !theme.isLight,
-        typeScale = theme.typeScale,
-        customColors = theme.colors,
-    ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            if (bgBitmap != null) {
-                Image(
-                    bitmap = bgBitmap,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.matchParentSize(),
-                )
-                Box(
-                    modifier =
-                        Modifier
-                            .matchParentSize()
-                            .background(Color.Black.copy(alpha = theme.imageOverlayOpacity)),
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Studio Top Bar
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBackToGallery) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back to gallery",
                 )
             }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "THEME STUDIO",
+                    fontFamily = FluxMono,
+                    fontSize = 11.sp,
+                    color = StickyKeysTheme.colors.accentText,
+                )
+                Text(
+                    text = theme.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            TextButton(onClick = onOpenPreview) {
+                Text("Full Test")
+            }
+        }
 
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .background(
-                            if (bgBitmap ==
-                                null
-                            ) {
-                                StickyKeysTheme.colors.background
-                            } else {
-                                Color.Transparent
-                            },
-                        ).padding(4.dp),
-            ) {
-                // Fake Suggestion Strip
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .height(stripHeight)
-                            .background(
-                                StickyKeysTheme.colors.surface,
-                            ).padding(horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (!compact) {
-                        listOf("hello", "world", "theme").forEach {
-                            Text(
-                                text = it,
-                                color = StickyKeysTheme.colors.onSurface,
-                                style = StickyKeysTheme.typography.labelLarge,
+        // Pinned Interactive Live Keyboard Preview
+        ThemeStudioInteractivePreview(
+            theme = theme,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // 4 Tactile Studio Tabs
+        val tabs = listOf("Colors", "Keys & Style", "Background", "Text & Manage")
+        TabRow(
+            selectedTabIndex = selectedTab,
+            containerColor = StickyKeysTheme.colors.surface,
+            contentColor = StickyKeysTheme.colors.primary,
+        ) {
+            tabs.forEachIndexed { index, title ->
+                Tab(
+                    selected = selectedTab == index,
+                    onClick = {
+                        haptics?.performDetentTick()
+                        selectedTab = index
+                    },
+                    text = {
+                        Text(
+                            text = title,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontSize = 12.sp,
+                        )
+                    },
+                )
+            }
+        }
+
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .verticalScroll(scrollState)
+                    .padding(16.dp),
+        ) {
+            when (selectedTab) {
+                0 -> {
+                    SettingsGroup(title = "Palette") {
+                        ColorTileRow("Accent Color", theme.colors.primary) {
+                            activeColorTarget = ColorTarget.ACCENT
+                        }
+                        ColorTileRow("Background", theme.colors.background) {
+                            activeColorTarget = ColorTarget.BACKGROUND
+                        }
+                        ColorTileRow("Key Surface", theme.colors.surface) {
+                            activeColorTarget = ColorTarget.KEY_SURFACE
+                        }
+                        ColorTileRow("Key Glyph Text", theme.colors.onSurface) {
+                            activeColorTarget = ColorTarget.KEY_TEXT
+                        }
+                    }
+
+                    SettingsGroup(title = "Key Roles") {
+                        ColorTileRow(
+                            "Enter Key",
+                            theme.roleColors.enterBg ?: theme.colors.primary,
+                        ) {
+                            activeColorTarget = ColorTarget.ENTER_KEY
+                        }
+                        ColorTileRow(
+                            "Spacebar",
+                            theme.roleColors.spacebarBg ?: theme.colors.surfaceVariant,
+                        ) {
+                            activeColorTarget = ColorTarget.SPACEBAR
+                        }
+                        ColorTileRow(
+                            "Modifier Keys",
+                            theme.roleColors.modifierBg ?: theme.colors.surfaceVariant,
+                        ) {
+                            activeColorTarget = ColorTarget.MODIFIER_SURFACE
+                        }
+                        ColorTileRow(
+                            "Toolbar Capsule",
+                            theme.roleColors.toolbarSurface ?: theme.colors.surface,
+                        ) {
+                            activeColorTarget = ColorTarget.TOOLBAR_SURFACE
+                        }
+                    }
+
+                    val hasGrad = theme.backgroundGradientColors.size >= 2
+                    SettingsGroup(title = "Background Gradient") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("Enable gradient")
+                            Switch(
+                                checked = hasGrad,
+                                onCheckedChange = { enabled ->
+                                    haptics?.performDetentTick()
+                                    if (enabled) {
+                                        viewModel.updateBackgroundGradient(
+                                            colors =
+                                                listOf(
+                                                    theme.colors.background,
+                                                    theme.colors.primaryVariant,
+                                                ),
+                                            angleDegrees = theme.backgroundGradientAngle,
+                                        )
+                                    } else {
+                                        viewModel.updateBackgroundGradient(emptyList(), 135f)
+                                    }
+                                },
+                                colors = brandSwitchColors(),
                             )
+                        }
+                        if (hasGrad) {
+                            ColorTileRow("Gradient Start", theme.backgroundGradientColors.first()) {
+                                activeColorTarget = ColorTarget.GRADIENT_START
+                            }
+                            ColorTileRow("Gradient End", theme.backgroundGradientColors.last()) {
+                                activeColorTarget = ColorTarget.GRADIENT_END
+                            }
+                            ColorTileRow(
+                                "Spacebar Gradient End",
+                                theme.roleColors.spacebarGradientEnd ?: theme.colors.primary,
+                            ) {
+                                activeColorTarget = ColorTarget.SPACEBAR_END
+                            }
                         }
                     }
                 }
 
-                // Fake Keys
-                val rows =
-                    listOf(
-                        listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
-                        listOf("a", "s", "d", "f", "g", "h", "j", "k", "l"),
-                        listOf("SHIFT", "z", "x", "c", "v", "b", "n", "m", "DEL"),
-                        listOf("SYMBOLS", "SPACE", "ENTER"),
-                    )
+                1 -> {
+                    val ks = theme.keyStyle
+                    SettingsGroup(title = "Keycap Shape & Finish") {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            KeyCapStyle.entries.forEach { capStyle ->
+                                val selected = ks.capStyle == capStyle
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = {
+                                        haptics?.performKeyPressHaptic()
+                                        viewModel.updateKeyStyle { it.copy(capStyle = capStyle) }
+                                    },
+                                    label = { Text(capStyle.displayLabel()) },
+                                    colors =
+                                        FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = StickyKeysTheme.colors.primary,
+                                            selectedLabelColor = StickyKeysTheme.colors.onPrimary,
+                                        ),
+                                )
+                            }
+                        }
+                    }
 
-                val keyTypography =
-                    StickyKeysTheme.typography
+                    SettingsGroup(title = "Geometry & Lighting") {
+                        StudioSliderRow(
+                            label = "Corner Radius",
+                            valueText = "${ks.cornerRadiusDp.roundToInt()} dp",
+                            value = ks.cornerRadiusDp,
+                            range = 0f..20f,
+                            steps = 19,
+                        ) { next ->
+                            viewModel.updateKeyStyle { it.copy(cornerRadiusDp = next) }
+                        }
 
-                for (row in rows) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        for (keyLabel in row) {
-                            val weight =
-                                when (keyLabel) {
-                                    "SPACE" -> 4f
-                                    "ENTER", "SHIFT", "DEL", "SYMBOLS" -> 1.5f
-                                    else -> 1f
-                                }
+                        if (ks.capStyle == KeyCapStyle.BEVEL_3D) {
+                            StudioSliderRow(
+                                label = "3D Bevel Depth",
+                                valueText = "${"%.1f".format(ks.bevelDepthDp)} dp",
+                                value = ks.bevelDepthDp,
+                                range = 1f..6f,
+                                steps = 9,
+                            ) { next ->
+                                viewModel.updateKeyStyle { it.copy(bevelDepthDp = next) }
+                            }
+                        }
 
-                            val isSpecialKey = weight > 1f
-                            val keyBgBase =
-                                if (isSpecialKey) {
-                                    StickyKeysTheme.colors.surfaceVariant
-                                } else {
-                                    StickyKeysTheme.colors.surface
-                                }
-                            val keyBg =
-                                if (bgBitmap != null) {
-                                    keyBgBase.copy(alpha = 0.75f)
-                                } else {
-                                    keyBgBase
-                                }
-                            val keyFg =
-                                if (isSpecialKey) {
-                                    StickyKeysTheme.colors.onSurfaceVariant
-                                } else {
-                                    StickyKeysTheme.colors.onSurface
-                                }
+                        if (ks.capStyle == KeyCapStyle.NEON_OUTLINE) {
+                            StudioSliderRow(
+                                label = "Neon Glow Spread",
+                                valueText = "${"%.1f".format(ks.neonGlowRadiusDp)} dp",
+                                value = ks.neonGlowRadiusDp,
+                                range = 0f..14f,
+                                steps = 13,
+                            ) { next ->
+                                viewModel.updateKeyStyle { it.copy(neonGlowRadiusDp = next) }
+                            }
+                        }
 
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .weight(weight)
-                                        .padding(if (compact) 1.dp else 2.dp)
-                                        .height(keyHeight)
-                                        .background(keyBg),
-                                contentAlignment = Alignment.Center,
+                        StudioSliderRow(
+                            label = "Key Fill Opacity",
+                            valueText = "${(ks.fillOpacity * 100).roundToInt()}%",
+                            value = ks.fillOpacity,
+                            range = 0f..1f,
+                        ) { next ->
+                            viewModel.updateKeyStyle { it.copy(fillOpacity = next) }
+                        }
+
+                        StudioSliderRow(
+                            label = "Glyph Text Opacity",
+                            valueText = "${(ks.textOpacity * 100).roundToInt()}%",
+                            value = ks.textOpacity,
+                            range = KeyboardTheme.MIN_VISIBLE_ALPHA..1f,
+                        ) { next ->
+                            viewModel.updateKeyStyle { it.copy(textOpacity = next) }
+                        }
+                    }
+
+                    SettingsGroup(title = "Border & Haze") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("Key Outline Border")
+                            Switch(
+                                checked = ks.borderEnabled,
+                                onCheckedChange = { checked ->
+                                    haptics?.performDetentTick()
+                                    viewModel.updateKeyStyle { it.copy(borderEnabled = checked) }
+                                },
+                                colors = brandSwitchColors(),
+                            )
+                        }
+                        if (ks.borderEnabled) {
+                            ColorTileRow("Border Color", ks.borderColor ?: theme.colors.outline) {
+                                activeColorTarget = ColorTarget.BORDER_COLOR
+                            }
+                        }
+                        StudioSliderRow(
+                            label = "Shadow Haze Opacity",
+                            valueText = "${(ks.hazeOpacity * 100).roundToInt()}%",
+                            value = ks.hazeOpacity,
+                            range = 0f..1f,
+                        ) { next ->
+                            viewModel.updateKeyStyle { it.copy(hazeOpacity = next) }
+                        }
+                        if (ks.hazeOpacity > 0f) {
+                            ColorTileRow("Haze Glow Color", ks.hazeColor ?: theme.colors.primary) {
+                                activeColorTarget = ColorTarget.HAZE_COLOR
+                            }
+                        }
+                    }
+                }
+
+                2 -> {
+                    SettingsGroup(title = "Background Photo") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Button(
+                                onClick = onPickBackgroundImage,
+                                modifier = Modifier.weight(1f),
                             ) {
-                                if (!compact) {
-                                    // Was `keyLabel.take(1)`, which drew SHIFT, SPACE and
-                                    // SYMBOLS as three identical "S" keys and DEL as "D".
-                                    // Shares the live keyboard's glyph table so the preview
-                                    // is actually a preview.
-                                    when (val glyph = keyGlyph(keyLabel)) {
-                                        is KeyGlyph.Icon ->
-                                            Icon(
-                                                painter = painterResource(glyph.res),
-                                                contentDescription = glyph.description,
-                                                tint = keyFg,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        is KeyGlyph.Label ->
-                                            Text(
-                                                text = glyph.text,
-                                                color = keyFg,
-                                                maxLines = 1,
-                                                style = keyTypography.keyboardKey,
-                                            )
-                                    }
+                                Text("Select Photo")
+                            }
+                            if (theme.backgroundImagePath != null) {
+                                OutlinedButton(
+                                    onClick = { viewModel.removeActiveThemeBackgroundImage() },
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text("Remove Photo")
                                 }
+                            }
+                        }
+                        if (theme.backgroundImagePath != null) {
+                            val bgAlphaPercent =
+                                (theme.keyStyle.backgroundImageOpacity * 100).roundToInt()
+                            StudioSliderRow(
+                                label = "Photo Opacity",
+                                valueText = "$bgAlphaPercent%",
+                                value = theme.keyStyle.backgroundImageOpacity,
+                                range = 0.05f..1f,
+                            ) { next ->
+                                viewModel.updateKeyStyle { it.copy(backgroundImageOpacity = next) }
+                            }
+                            StudioSliderRow(
+                                label = "Dark Scrim Overlay",
+                                valueText = "${(theme.imageOverlayOpacity * 100).roundToInt()}%",
+                                value = theme.imageOverlayOpacity,
+                                range = 0f..0.9f,
+                            ) { next ->
+                                viewModel.updateActiveThemeOverlayOpacity(next)
+                            }
+                        }
+                    }
+
+                    if (theme.backgroundGradientColors.size >= 2) {
+                        SettingsGroup(title = "Gradient Angle") {
+                            StudioSliderRow(
+                                label = "Angle",
+                                valueText = "${theme.backgroundGradientAngle.roundToInt()} deg",
+                                value = theme.backgroundGradientAngle,
+                                range = 0f..360f,
+                                steps = 7,
+                            ) { angle ->
+                                viewModel.updateBackgroundGradient(
+                                    colors = theme.backgroundGradientColors,
+                                    angleDegrees = angle,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                3 -> {
+                    SettingsGroup(title = "Identity & Typography") {
+                        OutlinedTextField(
+                            value = theme.name,
+                            onValueChange = { viewModel.updateDraftName(it) },
+                            label = { Text("Theme Name") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        )
+
+                        Text(
+                            text = "KEY LABEL SCALE",
+                            fontFamily = FluxMono,
+                            fontSize = 11.sp,
+                            color = StickyKeysTheme.colors.accentText,
+                            modifier = Modifier.padding(top = 6.dp, bottom = 4.dp),
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            TypeScale.entries.forEach { scale ->
+                                FilterChip(
+                                    selected = theme.typeScale == scale,
+                                    onClick = {
+                                        haptics?.performDetentTick()
+                                        viewModel.updateDraftTypeScale(scale)
+                                    },
+                                    label = { Text(scale.name) },
+                                    colors =
+                                        FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = StickyKeysTheme.colors.primary,
+                                            selectedLabelColor = StickyKeysTheme.colors.onPrimary,
+                                        ),
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("Light Theme Mode")
+                            Switch(
+                                checked = theme.isLight,
+                                onCheckedChange = { light ->
+                                    haptics?.performDetentTick()
+                                    viewModel.updateDraftIsLight(light)
+                                },
+                                colors = brandSwitchColors(),
+                            )
+                        }
+                    }
+
+                    SettingsGroup(title = "Actions") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    haptics?.performKeyPressHaptic()
+                                    viewModel.duplicateTheme(theme)
+                                },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text("Duplicate")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    haptics?.performDetentTick()
+                                    viewModel.resetDraftToBaseline()
+                                },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text("Reset Edits")
+                            }
+                        }
+                        if (!theme.id.startsWith("preset_")) {
+                            TextButton(
+                                onClick = onDeleteTheme,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = "Delete Custom Theme",
+                                    color = MaterialTheme.colorScheme.error,
+                                )
                             }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ColorTileRow(
+    label: String,
+    color: Color,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(StickyKeysTheme.shapes.small)
+                .clickable(onClick = onClick)
+                .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(text = label, style = MaterialTheme.typography.bodyLarge)
+        Box(
+            modifier =
+                Modifier
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(color)
+                    .border(1.dp, StickyKeysTheme.colors.outline, CircleShape),
+        )
+    }
+}
+
+@Composable
+private fun StudioSliderRow(
+    label: String,
+    valueText: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    steps: Int = 0,
+    onValueChange: (Float) -> Unit,
+) {
+    val haptics = LocalHapticsManager.current
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(text = label, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = valueText,
+                fontFamily = FluxMono,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Slider(
+            value = value.coerceIn(range.start, range.endInclusive),
+            onValueChange = {
+                onValueChange(it)
+            },
+            onValueChangeFinished = { haptics?.performDetentTick() },
+            valueRange = range,
+            steps = steps,
+            colors = brandSliderColors(),
+        )
+    }
+}
+
+private fun resolveColorTargetValue(
+    theme: KeyboardTheme,
+    target: ColorTarget,
+): Color =
+    when (target) {
+        ColorTarget.ACCENT -> theme.colors.primary
+        ColorTarget.BACKGROUND -> theme.colors.background
+        ColorTarget.KEY_SURFACE -> theme.colors.surface
+        ColorTarget.MODIFIER_SURFACE -> theme.roleColors.modifierBg ?: theme.colors.surfaceVariant
+        ColorTarget.KEY_TEXT -> theme.colors.onSurface
+        ColorTarget.ENTER_KEY -> theme.roleColors.enterBg ?: theme.colors.primary
+        ColorTarget.SPACEBAR -> theme.roleColors.spacebarBg ?: theme.colors.surfaceVariant
+        ColorTarget.SPACEBAR_END -> theme.roleColors.spacebarGradientEnd ?: theme.colors.primary
+        ColorTarget.TOOLBAR_SURFACE -> theme.roleColors.toolbarSurface ?: theme.colors.surface
+        ColorTarget.BORDER_COLOR -> theme.keyStyle.borderColor ?: theme.colors.outline
+        ColorTarget.HAZE_COLOR -> theme.keyStyle.hazeColor ?: theme.colors.primary
+        ColorTarget.GRADIENT_START ->
+            theme.backgroundGradientColors.firstOrNull() ?: theme.colors.background
+        ColorTarget.GRADIENT_END ->
+            theme.backgroundGradientColors.lastOrNull() ?: theme.colors.primaryVariant
+    }
+
+private fun resolveResetAction(
+    viewModel: ThemeEditorViewModel,
+    target: ColorTarget,
+): (() -> Unit)? =
+    when (target) {
+        ColorTarget.MODIFIER_SURFACE -> {
+            { viewModel.updateRoleColors { it.copy(modifierBg = null) } }
+        }
+        ColorTarget.ENTER_KEY -> {
+            { viewModel.updateRoleColors { it.copy(enterBg = null, enterFg = null) } }
+        }
+        ColorTarget.SPACEBAR -> {
+            { viewModel.updateRoleColors { it.copy(spacebarBg = null) } }
+        }
+        ColorTarget.SPACEBAR_END -> {
+            { viewModel.updateRoleColors { it.copy(spacebarGradientEnd = null) } }
+        }
+        ColorTarget.TOOLBAR_SURFACE -> {
+            { viewModel.updateRoleColors { it.copy(toolbarSurface = null, toolbarAccent = null) } }
+        }
+        ColorTarget.BORDER_COLOR -> {
+            { viewModel.updateKeyStyle { it.copy(borderColor = null) } }
+        }
+        ColorTarget.HAZE_COLOR -> {
+            { viewModel.updateKeyStyle { it.copy(hazeColor = null) } }
+        }
+        else -> null
+    }
+
+private fun applyColorTarget(
+    viewModel: ThemeEditorViewModel,
+    theme: KeyboardTheme,
+    target: ColorTarget,
+    picked: Color,
+) {
+    when (target) {
+        ColorTarget.ACCENT ->
+            viewModel.updateCoreColors {
+                it.copy(primary = picked, accentText = picked)
+            }
+        ColorTarget.BACKGROUND ->
+            viewModel.updateCoreColors { it.copy(background = picked) }
+        ColorTarget.KEY_SURFACE ->
+            viewModel.updateCoreColors { it.copy(surface = picked) }
+        ColorTarget.MODIFIER_SURFACE ->
+            viewModel.updateRoleColors { it.copy(modifierBg = picked) }
+        ColorTarget.KEY_TEXT ->
+            viewModel.updateCoreColors { it.copy(onSurface = picked) }
+        ColorTarget.ENTER_KEY ->
+            viewModel.updateRoleColors { it.copy(enterBg = picked) }
+        ColorTarget.SPACEBAR ->
+            viewModel.updateRoleColors { it.copy(spacebarBg = picked) }
+        ColorTarget.SPACEBAR_END ->
+            viewModel.updateRoleColors { it.copy(spacebarGradientEnd = picked) }
+        ColorTarget.TOOLBAR_SURFACE ->
+            viewModel.updateRoleColors { it.copy(toolbarSurface = picked) }
+        ColorTarget.BORDER_COLOR ->
+            viewModel.updateKeyStyle { it.copy(borderColor = picked, borderEnabled = true) }
+        ColorTarget.HAZE_COLOR ->
+            viewModel.updateKeyStyle {
+                it.copy(hazeColor = picked, hazeOpacity = it.hazeOpacity.coerceAtLeast(0.25f))
+            }
+        ColorTarget.GRADIENT_START -> {
+            val end = theme.backgroundGradientColors.lastOrNull() ?: theme.colors.primaryVariant
+            viewModel.updateBackgroundGradient(listOf(picked, end), theme.backgroundGradientAngle)
+        }
+        ColorTarget.GRADIENT_END -> {
+            val start = theme.backgroundGradientColors.firstOrNull() ?: theme.colors.background
+            viewModel.updateBackgroundGradient(listOf(start, picked), theme.backgroundGradientAngle)
         }
     }
 }

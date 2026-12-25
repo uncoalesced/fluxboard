@@ -10,10 +10,17 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DelegatingNode
 import kotlinx.coroutines.launch
+
+/**
+ * Exposes [HapticsManager] across both app and IME compositions so controls with custom
+ * pointer handling (keys, sliders, media capsules) can fire 1:1 pointer-down haptics.
+ */
+val LocalHapticsManager = staticCompositionLocalOf<HapticsManager?> { null }
 
 /**
  * Wraps the app's normal press indication so every press also produces a haptic.
@@ -66,7 +73,7 @@ private class HapticIndicationNode(
         coroutineScope.launch {
             interactionSource.interactions.collect { interaction ->
                 if (interaction is PressInteraction.Press) {
-                    haptics.performKeyPressHaptic()
+                    haptics.performSubtleTapHaptic()
                 }
             }
         }
@@ -74,7 +81,7 @@ private class HapticIndicationNode(
 }
 
 /**
- * Installs app-wide press haptics. Wrap the content of every Compose entry point.
+ * Installs app- and IME-wide press haptics. Wrap the content of every Compose entry point.
  *
  * Honours the same enable switch and strength slider as the keyboard, because it is the same
  * [HapticsManager] -- there is deliberately no second setting for "app buttons".
@@ -89,5 +96,9 @@ fun ProvideHapticIndication(
         remember(base, haptics) {
             HapticIndication(base as IndicationNodeFactory, haptics)
         }
-    CompositionLocalProvider(LocalIndication provides indication, content = content)
+    CompositionLocalProvider(
+        LocalIndication provides indication,
+        LocalHapticsManager provides haptics,
+        content = content,
+    )
 }

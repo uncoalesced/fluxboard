@@ -1,0 +1,47 @@
+{
+  "id": "preset_electric_lime",
+  "name": "Electric Lime",
+  "isLight": false,
+  "typeScale": "MEDIUM",
+  "category": "Neon",
+  "colors": {
+    "primary": "#FFB4FF00",
+    "primaryVariant": "#FF82BA00",
+    "secondary": "#FF212B1E",
+    "background": "#FF0A0D09",
+    "surface": "#FF161C14",
+    "surfaceVariant": "#FF212B1E",
+    "error": "#FFDC2626",
+    "onPrimary": "#FF0A1000",
+    "onSecondary": "#FFECFCCB",
+    "onBackground": "#FFECFCCB",
+    "onSurface": "#FFECFCCB",
+    "onSurfaceVariant": "#FFA3C96B",
+    "onError": "#FFFFFFFF",
+    "accentText": "#FFB4FF00",
+    "onAccentText": "#FF0A1000",
+    "outline": "#FFB4FF00"
+  },
+  "keyStyle": {
+    "capStyle": "NEON_OUTLINE",
+    "cornerRadiusDp": 7.0,
+    "bevelDepthDp": 0.0,
+    "neonGlowRadiusDp": 4.5,
+    "borderEnabled": true,
+    "borderOpacity": 0.9,
+    "borderWidth": 1.2,
+    "hazeOpacity": 0.0,
+    "hazeRadius": 3.0,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0,
+    "borderColor": "#FFB4FF00"
+  },
+  "backgroundGradientAngle": 135.0,
+  "roleColors": {
+    "enterBg": "#FFB4FF00",
+    "enterFg": "#FF0A1000",
+    "toolbarSurface": "#FF11160F",
+    "toolbarAccent": "#FFB4FF00"
+  }
+}

@@ -16,6 +16,7 @@
 <p align="center">
   <a href="#install">Install</a> ·
   <a href="#what-it-does">Features</a> ·
+  <a href="#themes">Themes</a> ·
   <a href="#privacy-you-can-verify">Privacy</a> ·
   <a href="#build-from-source">Build</a> ·
   <a href="#contributing">Contributing</a> ·
@@ -26,18 +27,15 @@
 
 Your keyboard sees everything: every message, every search, every half-typed thought you deleted before sending. Most keyboards ship that somewhere.
 
-FluxBoard doesn't. It has no analytics, no crash reporter, no ad SDK and no Google Play Services. The dictionary it builds from your typing lives in the app's private storage and goes nowhere else. It is also a keyboard you'll want to use: glide typing, autocorrect that learns you, themes you can edit down to the key, and a sticker studio built in. It is free, open source and needs no account.
-
-<!--
-Store screenshots. Add PNGs to fastlane/metadata/android/en-US/images/phoneScreenshots/
-(F-Droid and Komi Store both read from there), then uncomment:
+FluxBoard keeps it on your phone. It has no analytics, no crash reporter, no ad SDK and no Google Play Services. The dictionary it builds from your typing stays in the app's private storage. You get glide typing, autocorrect that learns from you, themes you can edit down to the key and a built-in sticker studio. It is free, open source and needs no account.
 
 <p align="center">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="200">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="200">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="200">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" alt="Typing with the GameBoy DMG theme" width="19%">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" alt="The Atari Retro theme" width="19%">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" alt="The keyboard panel for emoji and stickers" width="19%">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" alt="Theme Studio controls" width="19%">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" alt="Choosing a theme" width="19%">
 </p>
--->
 
 ## Install
 
@@ -62,7 +60,7 @@ After installing:
 
 ### Typing
 
-- Glide typing that copes with doubled letters, rounded corners and fast swipes. When two words share a path (to and too), the other reading is one tap away in the suggestion strip.
+- Glide typing that handles doubled letters, rounded corners and fast swipes. "to" and "too" trace the same path, so the other reading waits in the suggestion strip.
 - Autocorrect and next-word prediction run entirely on the device across US, UK, Australian, Canadian, and Indian English variants auto-detected from your phone locale. Corrections are weighted by where keys actually sit, so "vall" becomes "call" and "dont" becomes "don't".
 - On-device offline voice typing powered by `sherpa-onnx` and bundled Silero VAD v5. Speech models (Moonshine Tiny EN, Moonshine Base EN, or Parakeet TDT 0.6B v2 INT8) stay in private storage and can be downloaded over Wi-Fi or sideloaded locally from Settings.
 - Space-bar cursor scrubbing, a text-editing panel, and hold-backspace-then-swipe to delete whole words.
@@ -83,9 +81,31 @@ After installing:
 - Trim a video clip and export it as a GIF or an animated WebP.
 - Move your whole library to a new phone over Wi-Fi, paired with a QR code.
 
+## Themes
+
+<p align="center">
+  <img src="assets/screenshots/themes-grid.png" alt="All 26 FluxBoard theme presets, each shown on the keyboard and labelled with its name" width="100%">
+</p>
+
+There are 26 presets, from GameBoy DMG and Atari Retro to Paper Minimal and AMOLED Dark. v1.0.0-beta-02 ships three of them (Default Dark, Default Light and AMOLED Dark). The other 23 and Theme Studio as pictured here are on `main` and arrive in the next release.
+
+### Customize a theme
+
+<p align="center">
+  <img src="assets/screenshots/customize/1.png" alt="Step 1: open a theme in Theme Studio" width="30%">
+  <img src="assets/screenshots/customize/2.png" alt="Step 2: pick a colour for the Enter key" width="30%">
+  <img src="assets/screenshots/customize/3.png" alt="Step 3: the result on the keyboard, after also changing the spacebar colour and key style" width="30%">
+</p>
+
+1. Open FluxBoard, go to Themes and pick the preset closest to what you want.
+2. Tap Customize. Theme Studio has four tabs: Colors, Keys & Style, Background, and Text & Manage. Enter, the spacebar and the modifier keys each take their own colour, corners and bevel are sliders, and a photo can sit behind the keys.
+3. Tap the preview keys to feel the result, or use Full Test to type on the whole keyboard.
+
+Editing a preset makes your own copy, so the original stays as it was. You can duplicate a theme to try a variation, or reset your edits.
+
 ## Privacy you can verify
 
-Plenty of apps promise privacy. Two of FluxBoard's biggest claims are enforced by the build, so a regression can't ship quietly.
+Two of FluxBoard's biggest privacy claims are checked by the build, so breaking either one stops a release.
 
 - Every release APK is unpacked, and its DEX files and R8 mapping are scanned. Any Play Services, ML Kit, Firebase or `datatransport` class fails the build. The check includes a positive control, so a broken scan fails loudly instead of passing.
 - The usage log that tester builds keep is absent from release builds as a class, not just switched off by a flag.
@@ -102,7 +122,7 @@ The full picture, including every permission and why it exists, is in [PRIVACY.m
 - English only, on one QWERTY-family layout (fully remappable, with automatic US/UK/AU/CA/IN spelling variants).
 - Sticker delivery to WhatsApp and Discord is not confirmed on a real device.
 
-Found something rough? [Open an issue](https://github.com/uncoalesced/fluxboard/issues/new/choose).
+If something breaks, [open an issue](https://github.com/uncoalesced/fluxboard/issues/new/choose) and say which phone you use.
 
 ## Build from source
 
@@ -144,7 +164,7 @@ Release signing reads a `keystore.properties` at the repo root that points at a 
 | Persistence | Room for anything queryable, files on disk for sticker bytes and voice models |
 | Speech | `sherpa-onnx` v2.0.4 + bundled Silero VAD v5 (Moonshine Tiny/Base EN and Parakeet TDT 0.6B v2 INT8 downloaded or sideloaded on demand) |
 | Concurrency | Coroutines and Flow |
-| Size | About 52 MB installed (including native ONNX Runtime/sherpa-onnx shared libraries), with a 100 MB ceiling enforced in CI |
+| Size | The v1.0.0-beta-02 APK is 54.8 MB, native ONNX Runtime/sherpa-onnx libraries included. CI enforces a 100 MB ceiling |
 
 The Gradle modules are `app` (settings and sticker management), `keyboard-core` (the IME, prediction, theming, clipboard, voice session), `sticker-core` (data layer and image pipeline), `transfer` (device-to-device migration), `sherpa-onnx` (static AAR wrapper), and `baselineprofile`. More in [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -171,10 +191,7 @@ Using the app is also covered by [TERMS.md](docs/TERMS.md), which mostly repeats
 ---
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/logos/fluxboard-mark.svg">
-    <img src="assets/logos/fluxboard-mark-light.svg" alt="FluxBoard mark" width="64">
-  </picture>
+  <img src="fastlane/metadata/android/en-US/images/icon.png" alt="FluxBoard icon" width="64">
   <br>
   <sub>FluxBoard v1.0.0-beta-02</sub>
 </p>
