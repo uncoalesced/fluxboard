@@ -1,0 +1,46 @@
+{
+  "id": "preset_espresso_leather",
+  "name": "Espresso Leather",
+  "isLight": false,
+  "typeScale": "MEDIUM",
+  "category": "Pastel & Minimal",
+  "colors": {
+    "primary": "#FFD4A373",
+    "primaryVariant": "#FFA87B4F",
+    "secondary": "#FF3B2B21",
+    "background": "#FF1A120E",
+    "surface": "#FF291E17",
+    "surfaceVariant": "#FF3B2B21",
+    "error": "#FFDC2626",
+    "onPrimary": "#FF1C1208",
+    "onSecondary": "#FFFAF0E6",
+    "onBackground": "#FFFAF0E6",
+    "onSurface": "#FFFAF0E6",
+    "onSurfaceVariant": "#FFC7B19D",
+    "onError": "#FFFFFFFF",
+    "accentText": "#FFD4A373",
+    "onAccentText": "#FF1C1208",
+    "outline": "#FF543E30"
+  },
+  "keyStyle": {
+    "capStyle": "BEVEL_3D",
+    "cornerRadiusDp": 8.0,
+    "bevelDepthDp": 2.5,
+    "neonGlowRadiusDp": 0.0,
+    "borderEnabled": false,
+    "borderOpacity": 1.0,
+    "borderWidth": 1.0,
+    "hazeOpacity": 0.0,
+    "hazeRadius": 3.0,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0
+  },
+  "backgroundGradientAngle": 135.0,
+  "roleColors": {
+    "enterBg": "#FFD4A373",
+    "enterFg": "#FF1C1208",
+    "toolbarSurface": "#FF231813",
+    "toolbarAccent": "#FFD4A373"
+  }
+}

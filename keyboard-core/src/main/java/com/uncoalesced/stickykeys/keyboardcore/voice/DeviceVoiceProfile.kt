@@ -182,6 +182,8 @@ object DeviceVoiceProfile {
             when (preference) {
                 VoiceQualityPreference.TINY -> VoiceModelManifest.MODEL_ID_TINY
                 VoiceQualityPreference.BASE -> VoiceModelManifest.MODEL_ID_BASE
+                VoiceQualityPreference.PARAKEET_110M -> VoiceModelManifest.MODEL_ID_PARAKEET_110M
+                VoiceQualityPreference.PARAKEET_REDUX -> VoiceModelManifest.MODEL_ID_PARAKEET_REDUX
                 VoiceQualityPreference.PARAKEET -> VoiceModelManifest.MODEL_ID_PARAKEET
                 VoiceQualityPreference.AUTO -> {
                     val autoCandidate =
@@ -190,6 +192,14 @@ object DeviceVoiceProfile {
                             isParakeetPassingBenchmark(benchmarkLatency5sMs)
                         ) {
                             VoiceModelManifest.MODEL_ID_PARAKEET
+                        } else if (assessment.initialClass == ChipClass.CLASS_C &&
+                            VoiceModelManifest.MODEL_ID_PARAKEET_REDUX in installedModelIds
+                        ) {
+                            VoiceModelManifest.MODEL_ID_PARAKEET_REDUX
+                        } else if (assessment.initialClass == ChipClass.CLASS_B &&
+                            VoiceModelManifest.MODEL_ID_PARAKEET_110M in installedModelIds
+                        ) {
+                            VoiceModelManifest.MODEL_ID_PARAKEET_110M
                         } else {
                             assessment.recommendedModelId
                         }
@@ -197,26 +207,30 @@ object DeviceVoiceProfile {
                 }
             }
 
-        val thermalAdjusted = applyThermalDemotion(desired, thermalStatus)
+        val thermalAdjusted = applyThermalDemotion(desired, thermalStatus, installedModelIds)
         if (thermalAdjusted in installedModelIds) return thermalAdjusted
 
-        // Safe fallback chain: Base -> Tiny -> Parakeet
-        return when {
-            VoiceModelManifest.MODEL_ID_BASE in installedModelIds ->
-                VoiceModelManifest.MODEL_ID_BASE
-            VoiceModelManifest.MODEL_ID_TINY in installedModelIds ->
-                VoiceModelManifest.MODEL_ID_TINY
-            installedModelIds.isNotEmpty() -> installedModelIds.first()
-            else -> thermalAdjusted
-        }
+        // Safe fallback chain: Parakeet v2 -> Redux -> 110M -> Base -> Tiny
+        return VoiceModelManifest.TIER_DESCENDING_ORDER
+            .drop(1)
+            .firstOrNull { it in installedModelIds }
+            ?: installedModelIds.firstOrNull()
+            ?: thermalAdjusted
     }
 
-    fun nextLowerTierModel(currentModelId: String): String =
-        when (currentModelId) {
-            VoiceModelManifest.MODEL_ID_PARAKEET -> VoiceModelManifest.MODEL_ID_BASE
-            VoiceModelManifest.MODEL_ID_BASE -> VoiceModelManifest.MODEL_ID_TINY
-            else -> VoiceModelManifest.MODEL_ID_TINY
+    fun nextLowerTierModel(
+        currentModelId: String,
+        installedModelIds: Set<String>? = null,
+    ): String {
+        val order = VoiceModelManifest.TIER_DESCENDING_ORDER
+        val idx = order.indexOf(currentModelId)
+        val candidates =
+            if (idx >= 0) order.drop(idx + 1) else listOf(VoiceModelManifest.MODEL_ID_TINY)
+        if (installedModelIds != null) {
+            candidates.firstOrNull { it in installedModelIds }?.let { return it }
         }
+        return candidates.firstOrNull() ?: VoiceModelManifest.MODEL_ID_TINY
+    }
 
     fun currentThermalStatus(context: Context): Int {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return 0
@@ -227,10 +241,11 @@ object DeviceVoiceProfile {
     private fun applyThermalDemotion(
         modelId: String,
         thermalStatus: Int,
+        installedModelIds: Set<String>,
     ): String {
         // PowerManager.THERMAL_STATUS_SEVERE == 3
         if (thermalStatus < 3) return modelId
-        return nextLowerTierModel(modelId)
+        return nextLowerTierModel(modelId, installedModelIds)
     }
 
     private fun readMaxCoreClockKhz(): Int {

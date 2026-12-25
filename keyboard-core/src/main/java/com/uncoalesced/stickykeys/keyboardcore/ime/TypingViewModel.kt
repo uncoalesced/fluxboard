@@ -157,6 +157,7 @@ class TypingViewModel
          * with them later.
          */
         private var previousWord: String? = null
+        private var twoWordsBack: String? = null
 
         init {
             viewModelScope.launch {
@@ -327,6 +328,7 @@ class TypingViewModel
             // A different field is a different sentence, in a different app. Carrying the last
             // word over would rank the first suggestion of a new message off whatever the user
             // happened to be writing somewhere else.
+            twoWordsBack = null
             previousWord = null
             _suggestions.value = emptyList()
             _undoState.value = null
@@ -602,41 +604,145 @@ class TypingViewModel
          * privacy check later.
          */
         private fun learn(word: String) {
-            // Counted here, above the incognito gate, because every path that finishes a
-            // word already arrives at this one function -- a glide, an accepted autocorrect,
-            // a tapped suggestion and an ordinary space each reach it exactly once, so the
-            // tally cannot drift from the keystroke count and a sixth way to end a word
-            // cannot be added without counting.
-            //
-            // Above rather than below the gate on purpose. Incognito suspends *writes of
-            // what was typed*; a counter holds no text, and keystrokes are already counted
-            // in a private field. Below the gate, "Words typed" would quietly stall while
-            // "Keys typed" beside it kept climbing, which reads as the stat being broken.
             typingStats.recordWord()
             clipChipTracker.onWordFinished()
             if (incognitoState.active.value || literalField) return
             val prev = previousWord
+            val twoBack = twoWordsBack
+            val wasSentenceStart = atSentenceStartBeforeKey
             if (word.contains(' ')) {
                 val parts = word.trim().split(' ').filter { it.isNotBlank() }
                 if (parts.isEmpty()) return
-                previousWord = parts.last().lowercase()
+                var t2 = twoBack
+                var p = prev
+                for (part in parts) {
+                    val lowerPart = part.lowercase()
+                    t2 = p
+                    p = lowerPart
+                }
+                twoWordsBack = t2
+                previousWord = p
                 viewModelScope.launch {
-                    var p = prev
+                    var bt2 = twoBack
+                    var bp = prev
+                    var first = true
                     for (part in parts) {
                         predictionEngine.learnWord(part)
-                        if (!p.isNullOrBlank()) {
-                            predictionEngine.learnBigram(p, part)
+                        if (!bp.isNullOrBlank()) {
+                            predictionEngine.learnBigram(bp, part)
                         }
-                        p = part.lowercase()
+                        predictionEngine.learnStyleSignals(
+                            twoWordsBack = bt2,
+                            previousWord = bp,
+                            rawWord = part,
+                            atSentenceStart = first && wasSentenceStart,
+                        )
+                        first = false
+                        bt2 = bp
+                        bp = part.lowercase()
                     }
                 }
                 return
             }
+            twoWordsBack = prev
             previousWord = word.lowercase()
             viewModelScope.launch {
                 predictionEngine.learnWord(word)
                 if (!prev.isNullOrBlank()) {
                     predictionEngine.learnBigram(prev, word)
+                }
+                predictionEngine.learnStyleSignals(
+                    twoWordsBack = twoBack,
+                    previousWord = prev,
+                    rawWord = word,
+                    atSentenceStart = wasSentenceStart,
+                )
+            }
+        }
+
+        /** Records word-to-emoji affinity when the user sends an emoji right after a word. */
+        fun onEmojiCommitted(glyph: String) {
+            if (glyph.isBlank() ||
+                incognitoState.active.value ||
+                _fieldKind.value.isSensitive ||
+                literalField
+            ) {
+                return
+            }
+            val prev = previousWord ?: return
+            viewModelScope.launch {
+                predictionEngine.learnEmojiAffinity(prev, glyph)
+            }
+        }
+
+        /**
+         * Two-way Voice -> Bloom integration: updates local context & next-word predictions
+         * immediately after dictation commits, and learns dictated vocabulary/phrases into
+         * Bloom when allowed.
+         */
+        fun onVoiceTextCommitted(
+            text: String,
+            isSensitiveOrPrivate: Boolean,
+        ) {
+            if (text.isBlank()) return
+            currentWord = ""
+            backspacedWord = null
+            _undoState.value = null
+            generation++
+            appendTail("$text ")
+            atSentenceStart = capitalAfter(textTail)
+            publishAutoCapitalize()
+
+            val words =
+                text
+                    .trim()
+                    .split(Regex("\\s+"))
+                    .map { it.trim(',', '.', '!', '?', ';', ':', '"', '(', ')') }
+                    .filter { it.isNotEmpty() }
+            if (words.isEmpty()) {
+                updateSuggestions()
+                return
+            }
+            if (isSensitiveOrPrivate ||
+                incognitoState.active.value ||
+                _fieldKind.value.isSensitive ||
+                literalField
+            ) {
+                updateSuggestions()
+                return
+            }
+
+            val seedPrev = previousWord
+            val seedTwoBack = twoWordsBack
+            var t2 = seedTwoBack
+            var p = seedPrev
+            for (w in words) {
+                t2 = p
+                p = w.lowercase()
+            }
+            twoWordsBack = t2
+            previousWord = p
+            updateSuggestions()
+
+            if (!keyboardPreferences.personalizedLearningEnabled.value) return
+            viewModelScope.launch {
+                var bt2 = seedTwoBack
+                var bp = seedPrev
+                var first = true
+                for (w in words) {
+                    predictionEngine.learnWord(w)
+                    if (!bp.isNullOrBlank()) {
+                        predictionEngine.learnBigram(bp, w)
+                    }
+                    predictionEngine.learnStyleSignals(
+                        twoWordsBack = bt2,
+                        previousWord = bp,
+                        rawWord = w,
+                        atSentenceStart = first && seedPrev == null,
+                    )
+                    first = false
+                    bt2 = bp
+                    bp = w.lowercase()
                 }
             }
         }
@@ -989,6 +1095,7 @@ class TypingViewModel
             // next one -- a bigram across a full stop is two unrelated words that happened to
             // be adjacent, which is exactly the pairing the corpus counts and the user did not
             // mean.
+            twoWordsBack = null
             previousWord = null
             _suggestions.value = emptyList()
             _undoState.value = null
@@ -1342,6 +1449,7 @@ class TypingViewModel
                 // about where the caret is, so capitalization keeps what it had; reading it as
                 // an empty field armed shift in the middle of a sentence. The word is unknown.
                 currentWord = ""
+                twoWordsBack = null
                 previousWord = null
                 generation++
                 _undoState.value = null
@@ -1441,7 +1549,7 @@ class TypingViewModel
                         if (pastSentenceEnd()) {
                             emptyList()
                         } else {
-                            predictionEngine.getNextWordSuggestions(previousWord)
+                            predictionEngine.getNextWordSuggestions(previousWord, twoWordsBack)
                         }
                     } else {
                         predictionEngine.getSuggestions(prefix, previousWord)

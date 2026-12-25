@@ -1,0 +1,55 @@
+{
+  "id": "preset_synthwave_night",
+  "name": "Synthwave Night",
+  "isLight": false,
+  "typeScale": "MEDIUM",
+  "category": "Inspired",
+  "colors": {
+    "primary": "#FFFF2E97",
+    "primaryVariant": "#FFB8166D",
+    "secondary": "#FF341C63",
+    "background": "#FF160B2B",
+    "surface": "#FF241447",
+    "surfaceVariant": "#FF341C63",
+    "error": "#FFDC2626",
+    "onPrimary": "#FFFFFFFF",
+    "onSecondary": "#FFFCE7FF",
+    "onBackground": "#FFFCE7FF",
+    "onSurface": "#FFFCE7FF",
+    "onSurfaceVariant": "#FFD1A8F0",
+    "onError": "#FFFFFFFF",
+    "accentText": "#FFFF2E97",
+    "onAccentText": "#FFFFFFFF",
+    "outline": "#FF9D4EDD"
+  },
+  "keyStyle": {
+    "capStyle": "NEON_OUTLINE",
+    "cornerRadiusDp": 10.0,
+    "bevelDepthDp": 0.0,
+    "neonGlowRadiusDp": 5.0,
+    "borderEnabled": true,
+    "borderOpacity": 0.9,
+    "borderWidth": 1.1,
+    "hazeOpacity": 0.22,
+    "hazeRadius": 4.0,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0,
+    "borderColor": "#FFB55CFF",
+    "hazeColor": "#FFFF2E97"
+  },
+  "backgroundGradientAngle": 145.0,
+  "backgroundGradientColors": [
+    "#FF140929",
+    "#FF2F1254",
+    "#FF4B1554"
+  ],
+  "roleColors": {
+    "enterBg": "#FFFF2E97",
+    "enterFg": "#FFFFFFFF",
+    "spacebarBg": "#FF321759",
+    "spacebarGradientEnd": "#FF6B1E6E",
+    "toolbarSurface": "#FF1E103A",
+    "toolbarAccent": "#FFFF2E97"
+  }
+}

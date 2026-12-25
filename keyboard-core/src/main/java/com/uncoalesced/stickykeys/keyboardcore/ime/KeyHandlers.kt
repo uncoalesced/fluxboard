@@ -33,10 +33,19 @@ internal fun rememberKeyPressHandler(
     typingViewModel: TypingViewModel,
     coroutineScope: CoroutineScope,
     modeState: MutableState<KeyboardMode>,
+    fireHaptic: Boolean = true,
 ): (String) -> Unit =
-    remember(keyboardController, typingViewModel, coroutineScope, modeState) {
+    remember(keyboardController, typingViewModel, coroutineScope, modeState, fireHaptic) {
         { key: String ->
-            pressKey(key, null, keyboardController, typingViewModel, coroutineScope, modeState)
+            pressKey(
+                key,
+                null,
+                keyboardController,
+                typingViewModel,
+                coroutineScope,
+                modeState,
+                fireHaptic,
+            )
         }
     }
 
@@ -49,10 +58,19 @@ internal fun rememberTouchKeyPressHandler(
     typingViewModel: TypingViewModel,
     coroutineScope: CoroutineScope,
     modeState: MutableState<KeyboardMode>,
+    fireHaptic: Boolean = true,
 ): (String, TouchPoint) -> Unit =
-    remember(keyboardController, typingViewModel, coroutineScope, modeState) {
+    remember(keyboardController, typingViewModel, coroutineScope, modeState, fireHaptic) {
         { key: String, touch: TouchPoint ->
-            pressKey(key, touch, keyboardController, typingViewModel, coroutineScope, modeState)
+            pressKey(
+                key,
+                touch,
+                keyboardController,
+                typingViewModel,
+                coroutineScope,
+                modeState,
+                fireHaptic,
+            )
         }
     }
 
@@ -64,6 +82,7 @@ private fun pressKey(
     typingViewModel: TypingViewModel,
     coroutineScope: CoroutineScope,
     modeState: MutableState<KeyboardMode>,
+    fireHaptic: Boolean,
 ) = handleKeyPress(
     key,
     keyboardController,
@@ -71,6 +90,7 @@ private fun pressKey(
     typingViewModel,
     coroutineScope,
     touchPoint = touch,
+    fireHaptic = fireHaptic,
 ) { newMode -> modeState.value = newMode }
 
 /**

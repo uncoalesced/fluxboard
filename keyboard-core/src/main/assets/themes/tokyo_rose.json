@@ -1,0 +1,54 @@
+{
+  "id": "preset_tokyo_rose",
+  "name": "Tokyo Rose",
+  "isLight": false,
+  "typeScale": "MEDIUM",
+  "category": "Neon",
+  "colors": {
+    "primary": "#FFFF3366",
+    "primaryVariant": "#FFC9184A",
+    "secondary": "#FF24274F",
+    "background": "#FF0D0E1F",
+    "surface": "#FF181A38",
+    "surfaceVariant": "#FF24274F",
+    "error": "#FFDC2626",
+    "onPrimary": "#FFFFFFFF",
+    "onSecondary": "#FFFFF0F5",
+    "onBackground": "#FFFFF0F5",
+    "onSurface": "#FFFFF0F5",
+    "onSurfaceVariant": "#FFB8A8C9",
+    "onError": "#FFFFFFFF",
+    "accentText": "#FFFF3366",
+    "onAccentText": "#FFFFFFFF",
+    "outline": "#FFFF3366"
+  },
+  "keyStyle": {
+    "capStyle": "NEON_OUTLINE",
+    "cornerRadiusDp": 9.0,
+    "bevelDepthDp": 0.0,
+    "neonGlowRadiusDp": 4.5,
+    "borderEnabled": true,
+    "borderOpacity": 0.9,
+    "borderWidth": 1.0,
+    "hazeOpacity": 0.2,
+    "hazeRadius": 4.0,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0,
+    "borderColor": "#FFFF3366",
+    "hazeColor": "#FFFF3366"
+  },
+  "backgroundGradientAngle": 135.0,
+  "backgroundGradientColors": [
+    "#FF0C0D1D",
+    "#FF1D1336"
+  ],
+  "roleColors": {
+    "enterBg": "#FFFF3366",
+    "enterFg": "#FFFFFFFF",
+    "spacebarBg": "#FF221C47",
+    "spacebarGradientEnd": "#FF4A183B",
+    "toolbarSurface": "#FF13142C",
+    "toolbarAccent": "#FFFF3366"
+  }
+}

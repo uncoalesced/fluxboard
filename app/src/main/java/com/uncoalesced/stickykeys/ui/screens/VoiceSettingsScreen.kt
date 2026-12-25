@@ -31,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,6 +39,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -46,10 +50,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.uncoalesced.stickykeys.R
+import com.uncoalesced.stickykeys.keyboardcore.haptics.LocalHapticsManager
 import com.uncoalesced.stickykeys.keyboardcore.voice.ChipClass
 import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceQualityPreference
 import com.uncoalesced.stickykeys.ui.components.LoadingScreen
+import com.uncoalesced.stickykeys.ui.components.brandSliderColors
 import com.uncoalesced.stickykeys.ui.components.brandSwitchColors
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -65,6 +72,8 @@ fun VoiceSettingsScreen(
     val savedLatencyMs by viewModel.savedBenchmarkLatencyMs.collectAsState()
     val savedBenchmarkModel by viewModel.savedBenchmarkModelId.collectAsState()
     val wifiOnlyDownloads by viewModel.wifiOnlyDownloads.collectAsState()
+    val autoStopDelayMs by viewModel.autoStopDelayMs.collectAsState()
+    val haptics = LocalHapticsManager.current
     val downloadProgress by viewModel.downloadProgress.collectAsState()
     val isBenchmarking by viewModel.isBenchmarkRunning.collectAsState()
     val lastBenchmark by viewModel.lastBenchmark.collectAsState()
@@ -232,6 +241,50 @@ fun VoiceSettingsScreen(
                             colors = brandSwitchColors(),
                         )
                     }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    val delaySteps = 12 // 1.0s to 4.0s in 250ms steps
+                    val currentStep =
+                        ((autoStopDelayMs - 1000L) / 250L)
+                            .toInt()
+                            .coerceIn(0, delaySteps)
+                    var lastDetentStep by remember { mutableIntStateOf(currentStep) }
+                    val delayLabel =
+                        String.format(java.util.Locale.US, "%.2fs", autoStopDelayMs / 1000f)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Auto-stop silence delay",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Text(
+                            text = delayLabel,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    Text(
+                        text = "Automatically ends dictation and commits after you stop speaking",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Slider(
+                        value = currentStep.toFloat(),
+                        onValueChange = { raw ->
+                            val step = raw.roundToInt().coerceIn(0, delaySteps)
+                            if (step != lastDetentStep) {
+                                lastDetentStep = step
+                                haptics?.performDetentTick()
+                            }
+                            viewModel.setAutoStopDelayMs(1000L + step * 250L)
+                        },
+                        valueRange = 0f..delaySteps.toFloat(),
+                        steps = delaySteps - 1,
+                        colors = brandSliderColors(),
+                    )
                 }
             }
 
@@ -391,7 +444,7 @@ fun VoiceSettingsScreen(
                                 "input is disabled in incognito, private mode, password, and " +
                                 "PIN fields.\n" +
                                 "• Moonshine Tiny / Base EN: MIT License (Useful Sensors)\n" +
-                                "• NVIDIA Parakeet TDT 0.6B v2: CC-BY-4.0 / Apache-2.0\n" +
+                                "• NVIDIA Parakeet 110M / Redux / 0.6B: CC-BY-4.0 / Apache-2.0\n" +
                                 "• VarCon dialect table: MIT/BSD-like copyright Kevin Atkinson",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

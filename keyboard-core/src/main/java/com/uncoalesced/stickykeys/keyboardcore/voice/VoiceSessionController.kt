@@ -7,6 +7,8 @@ import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.media.audiofx.AutomaticGainControl
+import android.media.audiofx.NoiseSuppressor
 import android.os.Handler
 import android.os.Looper
 import com.uncoalesced.stickykeys.keyboardcore.ime.EnglishVariant
@@ -28,6 +30,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.abs
 import kotlin.math.sqrt
 
 interface PcmAudioSource : AutoCloseable {
@@ -48,6 +51,12 @@ object AndroidPcmAudioSourceFactory {
 private class AndroidAudioRecordSource : PcmAudioSource {
     @Volatile
     private var recorder: AudioRecord? = null
+
+    @Volatile
+    private var agcEffect: AutomaticGainControl? = null
+
+    @Volatile
+    private var nsEffect: NoiseSuppressor? = null
 
     @SuppressLint("MissingPermission")
     override fun start(): Boolean =
@@ -71,10 +80,28 @@ private class AndroidAudioRecordSource : PcmAudioSource {
                 rec.release()
                 return false
             }
+            val sessionId = rec.audioSessionId
+            agcEffect =
+                runCatching {
+                    if (AutomaticGainControl.isAvailable()) {
+                        AutomaticGainControl.create(sessionId)?.apply { enabled = true }
+                    } else {
+                        null
+                    }
+                }.getOrNull()
+            nsEffect =
+                runCatching {
+                    if (NoiseSuppressor.isAvailable()) {
+                        NoiseSuppressor.create(sessionId)?.apply { enabled = true }
+                    } else {
+                        null
+                    }
+                }.getOrNull()
             recorder = rec
             rec.startRecording()
             rec.recordingState == AudioRecord.RECORDSTATE_RECORDING
         }.getOrElse {
+            releaseEffects()
             runCatching { recorder?.release() }
             recorder = null
             false
@@ -91,8 +118,70 @@ private class AndroidAudioRecordSource : PcmAudioSource {
 
     override fun close() {
         stop()
+        releaseEffects()
         runCatching { recorder?.release() }
         recorder = null
+    }
+
+    private fun releaseEffects() {
+        runCatching { agcEffect?.release() }
+        agcEffect = null
+        runCatching { nsEffect?.release() }
+        nsEffect = null
+    }
+}
+
+/**
+ * Adaptive software AGC + noise-floor gate + soft-knee limiter for arm's-length voice capture.
+ * Leaves quiet ambient noise below [NOISE_FLOOR_RMS] unamplified so Silero VAD does not false-fire.
+ */
+internal class SoftwareAgc(
+    private val noiseFloorRms: Float = NOISE_FLOOR_RMS,
+    private val targetRms: Float = TARGET_RMS,
+    private val minGain: Float = MIN_GAIN,
+    private val maxGain: Float = MAX_GAIN,
+) {
+    private var currentGain: Float = minGain
+
+    fun processFrame(samples: FloatArray): Float {
+        if (samples.isEmpty()) return 0f
+        var sumSq = 0.0
+        for (s in samples) {
+            sumSq += s * s
+        }
+        val inputRms = sqrt(sumSq / samples.size).toFloat()
+        if (inputRms < noiseFloorRms) {
+            currentGain += (minGain - currentGain) * 0.08f
+            return inputRms.coerceIn(0f, 1f)
+        }
+        val desiredGain = (targetRms / inputRms).coerceIn(minGain, maxGain)
+        val alpha = if (desiredGain < currentGain) 0.35f else 0.18f
+        currentGain += (desiredGain - currentGain) * alpha
+
+        var outSumSq = 0.0
+        for (i in samples.indices) {
+            val amplified = samples[i] * currentGain
+            val limited = softLimit(amplified)
+            samples[i] = limited
+            outSumSq += limited * limited
+        }
+        return sqrt(outSumSq / samples.size).toFloat().coerceIn(0f, 1f)
+    }
+
+    private fun softLimit(x: Float): Float {
+        val mag = abs(x)
+        if (mag <= SOFT_KNEE) return x
+        val excess = mag - SOFT_KNEE
+        val compressed = SOFT_KNEE + 0.15f * (excess / (1f + excess))
+        return (if (x >= 0f) compressed else -compressed).coerceIn(-1f, 1f)
+    }
+
+    companion object {
+        const val NOISE_FLOOR_RMS = 0.008f
+        const val TARGET_RMS = 0.18f
+        const val MIN_GAIN = 1.0f
+        const val MAX_GAIN = 4.0f
+        private const val SOFT_KNEE = 0.85f
     }
 }
 
@@ -174,6 +263,10 @@ class VoiceSessionController(
         englishVariant: EnglishVariant,
         isIncognitoOrSensitive: Boolean,
         commitTarget: VoiceCommitTarget,
+        silenceTimeoutMs: Long = DEFAULT_SILENCE_TIMEOUT_MS,
+        hotwordsProvider: (() -> File?)? = null,
+        onAutoStopHaptic: () -> Unit = {},
+        onSegmentCommitted: (String) -> Unit = {},
     ) {
         if (isIncognitoOrSensitive) return
         idleUnloadJob?.cancel()
@@ -200,6 +293,10 @@ class VoiceSessionController(
                     englishVariant = englishVariant,
                     isIncognitoOrSensitive = isIncognitoOrSensitive,
                     commitTarget = commitTarget,
+                    silenceTimeoutMs = silenceTimeoutMs,
+                    hotwordsProvider = hotwordsProvider,
+                    onAutoStopHaptic = onAutoStopHaptic,
+                    onSegmentCommitted = onSegmentCommitted,
                 )
             }
 
@@ -341,6 +438,7 @@ class VoiceSessionController(
             }
 
             val pcmChunk = ShortArray(SherpaVoiceBackendFactory.VAD_WINDOW_SAMPLES)
+            val agc = SoftwareAgc()
             while (listening.get() && isCurrentToken(token)) {
                 val read = source.readChunk(pcmChunk)
                 if (read <= 0) {
@@ -348,13 +446,10 @@ class VoiceSessionController(
                     continue
                 }
                 val floats = FloatArray(read)
-                var sumSq = 0.0
                 for (i in 0 until read) {
-                    val v = pcmChunk[i] / 32768.0f
-                    floats[i] = v
-                    sumSq += v * v
+                    floats[i] = pcmChunk[i] / 32768.0f
                 }
-                val rms = sqrt(sumSq / read).toFloat().coerceIn(0f, 1f)
+                val rms = agc.processFrame(floats)
                 audioChannel.trySend(AudioFrame(floats, rms))
             }
         } catch (c: CancellationException) {
@@ -380,6 +475,10 @@ class VoiceSessionController(
         englishVariant: EnglishVariant,
         isIncognitoOrSensitive: Boolean,
         commitTarget: VoiceCommitTarget,
+        silenceTimeoutMs: Long,
+        hotwordsProvider: (() -> File?)?,
+        onAutoStopHaptic: () -> Unit,
+        onSegmentCommitted: (String) -> Unit,
     ) {
         try {
             val modelDir = store.modelDir(spec.id)
@@ -391,8 +490,16 @@ class VoiceSessionController(
                 return
             }
 
+            val hotwordsFile =
+                if (!isIncognitoOrSensitive &&
+                    spec.architecture == VoiceModelArchitecture.TRANSDUCER
+                ) {
+                    runCatching { hotwordsProvider?.invoke()?.absolutePath }.getOrNull()
+                } else {
+                    null
+                }
             val recognizer =
-                runCatching { obtainRecognizer(spec, modelDir) }.getOrElse {
+                runCatching { obtainRecognizer(spec, modelDir, hotwordsFile) }.getOrElse {
                     listening.set(false)
                     if (isCurrentToken(token)) {
                         _state.value = VoiceSessionState.Error("Failed to initialize speech engine")
@@ -412,7 +519,17 @@ class VoiceSessionController(
             vad.reset()
             val utteranceBuffer = FloatArray(MAX_UTTERANCE_SAMPLES)
             var bufferedSamples = 0
+            val preRollBuffer = FloatArray(PRE_ROLL_SAMPLES)
+            var preRollWritePos = 0
+            var preRollCount = 0
             var silenceSamples = 0
+            var hasDetectedSpeechInSession = false
+            var trailingSilenceSamples = 0
+            var totalSilentSamples = 0
+            val clampedSilenceMs =
+                silenceTimeoutMs.coerceIn(MIN_SILENCE_TIMEOUT_MS, MAX_SILENCE_TIMEOUT_MS)
+            val silenceTimeoutSamples =
+                ((clampedSilenceMs * SherpaVoiceBackendFactory.SAMPLE_RATE_HZ) / 1000L).toInt()
             var lastPartialDecodeMs = System.currentTimeMillis()
             var lastPartialText = ""
 
@@ -422,12 +539,43 @@ class VoiceSessionController(
 
                 val speechActive = vad.isSpeechDetected()
                 if (speechActive) {
+                    hasDetectedSpeechInSession = true
                     silenceSamples = 0
-                } else if (bufferedSamples > 0) {
-                    silenceSamples += frame.samples.size
+                    trailingSilenceSamples = 0
+                    totalSilentSamples = 0
+                } else {
+                    if (bufferedSamples > 0) {
+                        silenceSamples += frame.samples.size
+                    }
+                    if (hasDetectedSpeechInSession) {
+                        trailingSilenceSamples += frame.samples.size
+                    } else {
+                        totalSilentSamples += frame.samples.size
+                    }
+                }
+
+                if (!speechActive && bufferedSamples == 0) {
+                    // Maintain rolling 200 ms pre-roll so soft initial consonants are kept.
+                    for (s in frame.samples) {
+                        preRollBuffer[preRollWritePos] = s
+                        preRollWritePos = (preRollWritePos + 1) % PRE_ROLL_SAMPLES
+                        if (preRollCount < PRE_ROLL_SAMPLES) preRollCount++
+                    }
                 }
 
                 if (speechActive || bufferedSamples > 0) {
+                    if (bufferedSamples == 0 && preRollCount > 0) {
+                        val copyPreRoll = preRollCount.coerceAtMost(MAX_UTTERANCE_SAMPLES)
+                        val startIdx =
+                            (preRollWritePos - copyPreRoll + PRE_ROLL_SAMPLES) % PRE_ROLL_SAMPLES
+                        for (j in 0 until copyPreRoll) {
+                            utteranceBuffer[j] =
+                                preRollBuffer[(startIdx + j) % PRE_ROLL_SAMPLES]
+                        }
+                        bufferedSamples += copyPreRoll
+                        preRollCount = 0
+                        preRollWritePos = 0
+                    }
                     val copyCount =
                         frame.samples.size.coerceAtMost(MAX_UTTERANCE_SAMPLES - bufferedSamples)
                     if (copyCount > 0) {
@@ -443,7 +591,9 @@ class VoiceSessionController(
                 }
 
                 if (vad.hasSegment()) {
+                    hasDetectedSpeechInSession = true
                     silenceSamples = 0
+                    trailingSilenceSamples = 0
                     while (vad.hasSegment() && isCurrentToken(token)) {
                         val segment = vad.popSegment()
                         bufferedSamples = 0
@@ -456,6 +606,7 @@ class VoiceSessionController(
                                 englishVariant = englishVariant,
                                 isIncognitoOrSensitive = isIncognitoOrSensitive,
                                 commitTarget = commitTarget,
+                                onSegmentCommitted = onSegmentCommitted,
                             )
                             lastPartialText = ""
                         }
@@ -466,7 +617,7 @@ class VoiceSessionController(
                     silenceSamples >= SILENCE_RESET_SAMPLES
                 ) {
                     // Drop single-frame noise triggers that never produced a speech segment so we do
-                    // not keep appending and re-decoding 30 seconds of silence.
+                    // not keep appending and re-decoding silence.
                     bufferedSamples = 0
                     silenceSamples = 0
                     if (lastPartialText.isNotEmpty() && isCurrentToken(token)) {
@@ -522,12 +673,33 @@ class VoiceSessionController(
                         englishVariant = englishVariant,
                         isIncognitoOrSensitive = isIncognitoOrSensitive,
                         commitTarget = commitTarget,
+                        onSegmentCommitted = onSegmentCommitted,
                     )
                     lastPartialText = ""
                 }
+
+                // Automatic endpointing after configurable trailing silence once speech occurred.
+                if (hasDetectedSpeechInSession &&
+                    !speechActive &&
+                    trailingSilenceSamples >= silenceTimeoutSamples
+                ) {
+                    onAutoStopHaptic()
+                    listening.set(false)
+                    runCatching { audioSource?.stop() }
+                    break
+                }
+
+                // No-speech timeout so an accidental mic tap closes gracefully.
+                if (!hasDetectedSpeechInSession &&
+                    totalSilentSamples >= NO_SPEECH_TIMEOUT_SAMPLES
+                ) {
+                    listening.set(false)
+                    runCatching { audioSource?.stop() }
+                    break
+                }
             }
 
-            // Flush Silero VAD tail when user stopped cleanly while session token is still valid.
+            // Flush Silero VAD tail when user or auto-endpoint stopped cleanly.
             if (isCurrentToken(token)) {
                 _state.value = VoiceSessionState.Processing(spec.id)
                 vad.flush()
@@ -544,6 +716,7 @@ class VoiceSessionController(
                             englishVariant = englishVariant,
                             isIncognitoOrSensitive = isIncognitoOrSensitive,
                             commitTarget = commitTarget,
+                            onSegmentCommitted = onSegmentCommitted,
                         )
                     }
                 }
@@ -556,10 +729,12 @@ class VoiceSessionController(
                         englishVariant = englishVariant,
                         isIncognitoOrSensitive = isIncognitoOrSensitive,
                         commitTarget = commitTarget,
+                        onSegmentCommitted = onSegmentCommitted,
                     )
                 } else if (isCurrentToken(token)) {
                     dispatchGuarded(token) { commitTarget.finishComposingText() }
                 }
+                bufferedSamples = 0
             }
         } catch (c: CancellationException) {
             throw c
@@ -585,6 +760,7 @@ class VoiceSessionController(
         englishVariant: EnglishVariant,
         isIncognitoOrSensitive: Boolean,
         commitTarget: VoiceCommitTarget,
+        onSegmentCommitted: (String) -> Unit,
     ) {
         val raw = runDecodeTimed(spec, recognizer, samples)
         if (!isCurrentToken(token)) return
@@ -602,6 +778,7 @@ class VoiceSessionController(
         dispatchGuarded(token) {
             commitTarget.setComposingText("$personalized ")
             commitTarget.finishComposingText()
+            onSegmentCommitted(personalized)
         }
     }
 
@@ -641,6 +818,7 @@ class VoiceSessionController(
     private fun obtainRecognizer(
         spec: VoiceModelSpec,
         modelDir: File,
+        hotwordsFile: String? = null,
     ): SpeechRecognizerBackend {
         val existing = cachedRecognizer
         if (existing != null && cachedModelId == spec.id) {
@@ -656,6 +834,7 @@ class VoiceSessionController(
                     spec = spec,
                     modelDir = modelDir,
                     threads = DEFAULT_THREADS,
+                    hotwordsFile = hotwordsFile,
                 )
             } catch (t: Throwable) {
                 store.activeModelId = null
@@ -715,7 +894,12 @@ class VoiceSessionController(
 
         // 1.0 s > Silero minSilenceDuration (0.35 s)
         private const val SILENCE_RESET_SAMPLES = 16_000
-        private const val MAX_UTTERANCE_SAMPLES = 16_000 * 30 // 30 s cap
+        private const val PRE_ROLL_SAMPLES = 3_200 // 200 ms @ 16 kHz
+        private const val MAX_UTTERANCE_SAMPLES = 16_000 * 15 // 15 s rolling cap
+        private const val DEFAULT_SILENCE_TIMEOUT_MS = 1_800L
+        private const val MIN_SILENCE_TIMEOUT_MS = 1_000L
+        private const val MAX_SILENCE_TIMEOUT_MS = 4_000L
+        private const val NO_SPEECH_TIMEOUT_SAMPLES = 16_000 * 5 // 5 s @ 16 kHz
         private const val SLOW_DECODE_DEMOTE_STREAK = 2
         private const val IDLE_UNLOAD_DELAY_MS = 60_000L
     }

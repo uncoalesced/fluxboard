@@ -19,6 +19,7 @@ import com.uncoalesced.stickykeys.keyboardcore.diagnostics.PressOutcome
 import com.uncoalesced.stickykeys.keyboardcore.diagnostics.UsageRecorder
 import com.uncoalesced.stickykeys.keyboardcore.diagnostics.keyKindOf
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.TouchPoint
+import com.uncoalesced.stickykeys.keyboardcore.haptics.HapticsManager
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 
@@ -48,6 +49,7 @@ internal fun Modifier.keyGestures(
     recorder: UsageRecorder? = null,
     onTouchCommit: ((String, TouchPoint) -> Unit)? = null,
     liveKeyOutput: State<String>? = null,
+    haptics: HapticsManager? = null,
 ): Modifier =
     this.pointerInput(keyOutput.lowercase(), longPress, alternates, cellWidthPx, glide) {
         awaitEachGesture {
@@ -64,6 +66,9 @@ internal fun Modifier.keyGestures(
             // key, where a lambda parameter would be reallocated on each recomposition and
             // take the whole grid out of skipping.
             pressed.value = true
+            if (activeKeyOutput != KeyboardLayouts.SPACER) {
+                haptics?.performKeyPressHaptic()
+            }
             // What this press ended as, for the debug build's per-press log. Assigned next to
             // each call that decides it; nothing reads it until the finally block below.
             var outcome = PressOutcome.NOTHING
@@ -379,7 +384,10 @@ internal fun Modifier.keyGestures(
                             // In word mode the timer stops producing deletes entirely: they are
                             // driven by travel below, so the caret follows the finger instead of
                             // running away from it while it is still moving.
-                            if (!wordMode) commitKey(activeKeyOutput)
+                            if (!wordMode) {
+                                commitKey(activeKeyOutput)
+                                haptics?.performSubtleTapHaptic()
+                            }
                             val ended =
                                 withTimeoutOrNull(repeatIntervalAt(step)) {
                                     // Replaces waitForUpOrCancellation, which threw the
@@ -472,6 +480,7 @@ internal fun Modifier.keyGestures(
                         val picked = if (committed) alternates.consume() else null
                         alternates.hide()
                         if (picked != null) {
+                            haptics?.performSubtleTapHaptic()
                             onCommit(picked)
                             outcome = PressOutcome.ALTERNATE
                         }

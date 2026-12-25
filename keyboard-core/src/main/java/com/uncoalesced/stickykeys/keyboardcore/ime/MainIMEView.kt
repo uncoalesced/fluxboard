@@ -201,6 +201,15 @@ fun MainIMEView(
             typeScale = activeTheme?.typeScale ?: TypeScale.MEDIUM,
             customColors = activeTheme?.colors,
             keyStyle = activeTheme?.keyStyle ?: KeyStyle.Default,
+            roleColors =
+                activeTheme?.roleColors
+                    ?: com.uncoalesced.stickykeys.keyboardcore.theme
+                        .KeyRoleColors(),
+            backgroundGradient =
+                com.uncoalesced.stickykeys.keyboardcore.theme.BackgroundGradient(
+                    colors = activeTheme?.backgroundGradientColors.orEmpty(),
+                    angleDegrees = activeTheme?.backgroundGradientAngle ?: 135f,
+                ),
         ) {
             // Hold the panel above the gesture bar.
             //
@@ -281,6 +290,7 @@ fun MainIMEView(
                                         // Recorded before the commit so the Recent tab is already
                                         // correct if the user reopens the picker immediately.
                                         emojiPickerViewModel.onEmojiUsed(glyph)
+                                        typingViewModel.onEmojiCommitted(glyph)
                                         // Committed as plain text; the platform's emoji font draws
                                         // it. Deliberately no mode switch afterwards -- picking one
                                         // emoji is almost always followed by picking another.
@@ -307,8 +317,57 @@ fun MainIMEView(
                                     // word being tracked here -- an emoji is a committed glyph, not
                                     // a letter in progress.
                                     onBackspace = { interceptingController.sendDelete() },
+                                    onOpenSearch = {
+                                        emojiPickerViewModel.clearSearch()
+                                        interceptingController.switchMode(AppMode.EMOJI_SEARCH)
+                                    },
                                     modifier = Modifier.height(rememberImePanelHeight()),
                                 )
+                            }
+                            AppMode.EMOJI_SEARCH -> {
+                                val searchController =
+                                    remember(
+                                        interceptingController,
+                                        emojiPickerViewModel,
+                                    ) {
+                                        SearchQueryKeyboardController(
+                                            delegate = interceptingController,
+                                            updateQuery = { transform ->
+                                                emojiPickerViewModel.onSearchQueryChanged(
+                                                    transform(
+                                                        emojiPickerViewModel.searchQuery.value,
+                                                    ),
+                                                )
+                                            },
+                                            onSwitchMode = { mode ->
+                                                emojiPickerViewModel.clearSearch()
+                                                interceptingController.switchMode(mode)
+                                            },
+                                        )
+                                    }
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    EmojiSearchOverlay(
+                                        viewModel = emojiPickerViewModel,
+                                        onEmojiSelect = { glyph ->
+                                            emojiPickerViewModel.onEmojiUsed(glyph)
+                                            typingViewModel.onEmojiCommitted(glyph)
+                                            interceptingController.commitText(glyph)
+                                        },
+                                        onBackToPicker = {
+                                            emojiPickerViewModel.clearSearch()
+                                            interceptingController.switchMode(AppMode.EMOJI_PICKER)
+                                        },
+                                        onDone = {
+                                            emojiPickerViewModel.clearSearch()
+                                            interceptingController.switchMode(AppMode.TYPING)
+                                        },
+                                    )
+                                    TypingKeyboardView(
+                                        keyboardController = searchController,
+                                        typingViewModel = typingViewModel,
+                                        isEmojiSearchKeyboard = true,
+                                    )
+                                }
                             }
                             AppMode.TEXT_EDIT -> {
                                 TextEditPanel(
