@@ -15,10 +15,11 @@ internal fun handleKeyPress(
     viewModel: TypingViewModel,
     coroutineScope: kotlinx.coroutines.CoroutineScope,
     touchPoint: TouchPoint? = null,
+    fireHaptic: Boolean = true,
     setMode: (KeyboardMode) -> Unit,
 ) {
     if (keyLabel == KeyboardLayouts.SPACER) return
-    viewModel.performKeyPressHaptic()
+    if (fireHaptic) viewModel.performKeyPressHaptic()
     when (keyLabel) {
         "SHIFT" -> {
             // Timing decides, not position in a cycle. A second tap soon after the first

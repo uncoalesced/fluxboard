@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -22,9 +23,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -41,8 +47,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.TouchPoint
+import com.uncoalesced.stickykeys.keyboardcore.haptics.LocalHapticsManager
 import com.uncoalesced.stickykeys.keyboardcore.layout.KeyGlyph
 import com.uncoalesced.stickykeys.keyboardcore.layout.keyGlyph
+import com.uncoalesced.stickykeys.keyboardcore.theme.KeyCapStyle
 import com.uncoalesced.stickykeys.keyboardcore.theme.PRESS_COLOR_ANIM_MS
 import com.uncoalesced.stickykeys.keyboardcore.theme.PRESS_ELEVATION_SINK
 import com.uncoalesced.stickykeys.keyboardcore.theme.PRESS_SCALE
@@ -87,6 +95,7 @@ internal fun KeyboardKey(
     onKeyRevoke: (String) -> Unit = {},
     drawInset: KeyDrawInset = KeyDrawInset.None,
     onTouchPress: ((String, TouchPoint) -> Unit)? = null,
+    gradientEndColor: Color? = null,
 ) {
     val spokenLabel = accessibleKeyLabel(keyOutput)
     val spokenState = accessibleKeyState(keyOutput, mode)
@@ -105,6 +114,7 @@ internal fun KeyboardKey(
             alternateCellWidthPx(count, availableWidthPx, preferredCellWidthPx)
         }
     val keyStyle = StickyKeysTheme.keyStyle
+    val haptics = LocalHapticsManager.current
     val pressed = remember { mutableStateOf(false) }
 
     // Shift latching between off, on and caps lock is the one key colour that changes while
@@ -169,7 +179,15 @@ internal fun KeyboardKey(
     // The theme's shape scale rather than a private constant. The visual difference is two
     // device-independent pixels; the point is that corner radius becomes a thing a preset can
     // say, which is what stops every theme looking identically sharp.
-    val shape = StickyKeysTheme.shapes.medium
+    val shape =
+        remember(keyStyle.capStyle, keyStyle.cornerRadiusDp) {
+            when (keyStyle.capStyle) {
+                KeyCapStyle.FLAT -> RoundedCornerShape(3.dp)
+                KeyCapStyle.GLASS_PILL ->
+                    RoundedCornerShape(keyStyle.cornerRadiusDp.coerceAtLeast(14f).dp)
+                else -> RoundedCornerShape(keyStyle.cornerRadiusDp.dp)
+            }
+        }
 
     // The gap around the key comes from the user's key-size preference rather than a
     // constant: the cell is fixed by the row layout, so the only way to make a key bigger
@@ -239,6 +257,7 @@ internal fun KeyboardKey(
                     recorder = LocalUsageRecorder.current,
                     onTouchCommit = onTouchPress,
                     liveKeyOutput = liveKeyOutput,
+                    haptics = haptics,
                 )
                 // Everything below this line is drawing, and the padding belongs to drawing
                 // alone: it is what makes a key look separate from its neighbour without
@@ -268,13 +287,118 @@ internal fun KeyboardKey(
                         )
                     } ?: Modifier,
                 ).drawBehind {
-                    drawOutline(
-                        shape.createOutline(size, layoutDirection, this),
-                        animatedBackgroundState.value,
-                    )
+                    val fill = animatedBackgroundState.value
+                    val cornerPx =
+                        when (keyStyle.capStyle) {
+                            KeyCapStyle.FLAT -> 3.dp.toPx()
+                            KeyCapStyle.GLASS_PILL ->
+                                keyStyle.cornerRadiusDp
+                                    .coerceAtLeast(14f)
+                                    .dp
+                                    .toPx()
+                            else -> keyStyle.cornerRadiusDp.dp.toPx()
+                        }.coerceAtMost(minOf(size.width, size.height) * 0.5f)
+                    val cornerRadius = CornerRadius(cornerPx, cornerPx)
+
+                    when (keyStyle.capStyle) {
+                        KeyCapStyle.BORDERLESS -> {
+                            if (pressed.value) {
+                                drawRoundRect(
+                                    color = fill.copy(alpha = 0.28f),
+                                    cornerRadius = cornerRadius,
+                                )
+                            }
+                        }
+                        KeyCapStyle.BEVEL_3D -> {
+                            val bevelPx =
+                                (if (keyStyle.bevelDepthDp > 0f) keyStyle.bevelDepthDp else 3.5f)
+                                    .dp
+                                    .toPx()
+                                    .coerceAtMost(size.height * 0.28f)
+                            val sink = if (pressed.value) bevelPx * 0.5f else 0f
+                            val baseColor =
+                                Color(
+                                    red = (fill.red * 0.55f).coerceIn(0f, 1f),
+                                    green = (fill.green * 0.55f).coerceIn(0f, 1f),
+                                    blue = (fill.blue * 0.55f).coerceIn(0f, 1f),
+                                    alpha = fill.alpha,
+                                )
+                            drawRoundRect(
+                                color = baseColor,
+                                topLeft = Offset(0f, sink),
+                                size = Size(size.width, (size.height - sink).coerceAtLeast(1f)),
+                                cornerRadius = cornerRadius,
+                            )
+                            val faceHeight = (size.height - bevelPx).coerceAtLeast(1f)
+                            drawRoundRect(
+                                color = fill,
+                                topLeft = Offset(0f, sink),
+                                size = Size(size.width, faceHeight),
+                                cornerRadius = cornerRadius,
+                            )
+                            drawRoundRect(
+                                color = Color.White.copy(alpha = 0.14f),
+                                topLeft = Offset(1.dp.toPx(), sink + 0.5.dp.toPx()),
+                                size =
+                                    Size(
+                                        (size.width - 2.dp.toPx()).coerceAtLeast(1f),
+                                        faceHeight * 0.45f,
+                                    ),
+                                cornerRadius = cornerRadius,
+                            )
+                        }
+                        KeyCapStyle.NEON_OUTLINE -> {
+                            val glowColor = border ?: haze ?: foreground
+                            drawRoundRect(
+                                color = fill.copy(alpha = fill.alpha.coerceAtMost(0.7f)),
+                                cornerRadius = cornerRadius,
+                            )
+                            if (keyStyle.neonGlowRadiusDp > 0f) {
+                                val haloStroke = keyStyle.neonGlowRadiusDp.dp.toPx()
+                                drawRoundRect(
+                                    color = glowColor.copy(alpha = 0.26f),
+                                    cornerRadius = cornerRadius,
+                                    style = Stroke(width = haloStroke),
+                                )
+                            }
+                            drawRoundRect(
+                                color = glowColor.copy(alpha = 0.92f),
+                                cornerRadius = cornerRadius,
+                                style = Stroke(width = 1.4.dp.toPx()),
+                            )
+                        }
+                        KeyCapStyle.GLASS_PILL -> {
+                            drawRoundRect(
+                                color = fill.copy(alpha = fill.alpha.coerceAtMost(0.58f)),
+                                cornerRadius = cornerRadius,
+                            )
+                            drawRoundRect(
+                                color = Color.White.copy(alpha = 0.22f),
+                                cornerRadius = cornerRadius,
+                                style = Stroke(width = 1.dp.toPx()),
+                            )
+                        }
+                        KeyCapStyle.ROUNDED, KeyCapStyle.FLAT -> {
+                            if (gradientEndColor != null) {
+                                drawRoundRect(
+                                    brush =
+                                        Brush.horizontalGradient(
+                                            colors = listOf(fill, gradientEndColor),
+                                        ),
+                                    cornerRadius = cornerRadius,
+                                )
+                            } else {
+                                drawOutline(
+                                    shape.createOutline(size, layoutDirection, this),
+                                    fill,
+                                )
+                            }
+                        }
+                    }
                 }.then(
-                    border?.let { Modifier.border(keyStyle.borderWidth, it, shape) }
-                        ?: Modifier,
+                    border?.takeIf { keyStyle.capStyle != KeyCapStyle.NEON_OUTLINE }?.let {
+                        Modifier.border(keyStyle.borderWidth, it, shape)
+                    } ?: Modifier,
                 )
                 // pointerInput replaces `clickable`, which also supplied the button role and
                 // the click action. Both are restated here rather than lost: a screen reader

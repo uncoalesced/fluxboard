@@ -15,9 +15,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
@@ -34,8 +33,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -50,17 +51,21 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.uncoalesced.stickykeys.keyboardcore.R
 import com.uncoalesced.stickykeys.keyboardcore.clipboard.visibleClip
+import com.uncoalesced.stickykeys.keyboardcore.domain.engine.TouchPoint
+import com.uncoalesced.stickykeys.keyboardcore.theme.BackgroundGradient
+import com.uncoalesced.stickykeys.keyboardcore.theme.KeyRoleColors
 import com.uncoalesced.stickykeys.keyboardcore.theme.KeyStyle
 import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysTheme
 import com.uncoalesced.stickykeys.keyboardcore.theme.TypeScale
 import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceSessionState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlin.math.cos
+import kotlin.math.sin
 
 private val IdleTypingVoiceState: StateFlow<VoiceSessionState> =
     MutableStateFlow(VoiceSessionState.Idle)
@@ -73,6 +78,7 @@ fun TypingKeyboardView(
     onMicClick: () -> Unit = {},
     onVoiceStopClick: () -> Unit = {},
     onVoiceCancelClick: () -> Unit = {},
+    isEmojiSearchKeyboard: Boolean = false,
 ) {
     // Held as a MutableState rather than a `by` local so the key-press handler can be
     // remembered once and still read the current mode -- capturing the mode by value would
@@ -239,21 +245,68 @@ fun TypingKeyboardView(
     val bgHeightPx = with(density) { panelHeight.roundToPx() }
     val bgBitmap = rememberBackgroundBitmap(bgPath, bgWidthPx, bgHeightPx)
 
+    val hasDownHaptics =
+        com.uncoalesced.stickykeys.keyboardcore.haptics.LocalHapticsManager.current != null
+
     val onKeyPress =
-        rememberKeyPressHandler(
-            keyboardController = keyboardController,
-            typingViewModel = typingViewModel,
-            coroutineScope = coroutineScope,
-            modeState = modeState,
-        )
+        remember(
+            keyboardController,
+            typingViewModel,
+            coroutineScope,
+            modeState,
+            hasDownHaptics,
+            isEmojiSearchKeyboard,
+        ) {
+            if (isEmojiSearchKeyboard) {
+                { key: String ->
+                    handleEmojiSearchKeyPress(
+                        keyLabel = key,
+                        controller = keyboardController,
+                        currentMode = modeState.value,
+                        typingViewModel = typingViewModel,
+                        fireHaptic = !hasDownHaptics,
+                        setMode = { modeState.value = it },
+                    )
+                }
+            } else {
+                { key: String ->
+                    handleKeyPress(
+                        keyLabel = key,
+                        controller = keyboardController,
+                        currentMode = modeState.value,
+                        viewModel = typingViewModel,
+                        coroutineScope = coroutineScope,
+                        fireHaptic = !hasDownHaptics,
+                    ) { newMode -> modeState.value = newMode }
+                }
+            }
+        }
 
     val onTouchPress =
-        rememberTouchKeyPressHandler(
-            keyboardController = keyboardController,
-            typingViewModel = typingViewModel,
-            coroutineScope = coroutineScope,
-            modeState = modeState,
-        )
+        remember(
+            keyboardController,
+            typingViewModel,
+            coroutineScope,
+            modeState,
+            hasDownHaptics,
+            isEmojiSearchKeyboard,
+        ) {
+            if (isEmojiSearchKeyboard) {
+                null
+            } else {
+                { key: String, touch: TouchPoint ->
+                    handleKeyPress(
+                        keyLabel = key,
+                        controller = keyboardController,
+                        currentMode = modeState.value,
+                        viewModel = typingViewModel,
+                        coroutineScope = coroutineScope,
+                        touchPoint = touch,
+                        fireHaptic = !hasDownHaptics,
+                    ) { newMode -> modeState.value = newMode }
+                }
+            }
+        }
 
     val onKeyRevoke =
         rememberKeyRevokeHandler(
@@ -262,18 +315,33 @@ fun TypingKeyboardView(
             modeState = modeState,
         )
 
-    val onDeleteWord = rememberDeleteWordHandler(keyboardController, typingViewModel)
+    val onDeleteWord =
+        if (isEmojiSearchKeyboard) {
+            remember(keyboardController) { { keyboardController.deleteBefore(32) } }
+        } else {
+            rememberDeleteWordHandler(keyboardController, typingViewModel)
+        }
 
-    val onScrub = rememberScrubHandler(keyboardController, typingViewModel)
+    val onScrub =
+        if (isEmojiSearchKeyboard) {
+            remember { { _: Int, _: Boolean -> } }
+        } else {
+            rememberScrubHandler(keyboardController, typingViewModel)
+        }
 
     // One tracker for the whole grid, remembered: every key registers its rectangle into it,
     // and a reallocated instance would lose the map mid-gesture.
     val glideTracker = remember { GlideTracker() }
-    val glideEnabled by typingViewModel.glideTypingEnabled.collectAsState()
+    val glidePref by typingViewModel.glideTypingEnabled.collectAsState()
+    val glideEnabled = !isEmojiSearchKeyboard && glidePref
     val enterAction by typingViewModel.enterAction.collectAsState()
 
     val onGlide =
-        rememberGlideHandler(keyboardController, typingViewModel, coroutineScope, modeState)
+        if (isEmojiSearchKeyboard) {
+            remember { { _: com.uncoalesced.stickykeys.keyboardcore.domain.engine.GlideStroke -> } }
+        } else {
+            rememberGlideHandler(keyboardController, typingViewModel, coroutineScope, modeState)
+        }
 
     val onSuggestionTap = rememberSuggestionTapHandler(keyboardController, typingViewModel)
     val onClipChipTap =
@@ -295,7 +363,11 @@ fun TypingKeyboardView(
     // NORMAL to PRIVATE in place, and re-running this then dropped caps lock and the symbols
     // page under the user's finger.
     val isPin = fieldKind == FieldKind.PIN
-    LaunchedEffect(inputSession, isPin) {
+    LaunchedEffect(inputSession, isPin, isEmojiSearchKeyboard) {
+        if (isEmojiSearchKeyboard) {
+            modeState.value = KeyboardMode.LETTERS_LOWER
+            return@LaunchedEffect
+        }
         // The field's own type wins over the letter-case reset. Both of these effects used to
         // force a LETTERS_* mode unconditionally, which is exactly what would have flipped a
         // numeric pad back to QWERTY the instant it was shown -- a keypad that looks right in
@@ -341,6 +413,12 @@ fun TypingKeyboardView(
             activeTheme?.typeScale ?: TypeScale.MEDIUM,
         customColors = activeTheme?.colors,
         keyStyle = activeTheme?.keyStyle ?: KeyStyle.Default,
+        roleColors = activeTheme?.roleColors ?: KeyRoleColors(),
+        backgroundGradient =
+            BackgroundGradient(
+                colors = activeTheme?.backgroundGradientColors.orEmpty(),
+                angleDegrees = activeTheme?.backgroundGradientAngle ?: 135f,
+            ),
     ) {
         // The quick-access toolbar grows the window upward; it never takes space from the
         // keyboard.
@@ -355,25 +433,27 @@ fun TypingKeyboardView(
         val heightPercent by typingViewModel.keyboardHeightPercent.collectAsState()
 
         Column(modifier = Modifier.fillMaxWidth()) {
-            if (resizing) {
-                Spacer(modifier = Modifier.height(rememberResizeHeadroom(panelHeight)))
-                KeyboardResizeBar(
-                    onHeightDelta = { steps ->
-                        typingViewModel.setKeyboardHeightPercent(heightPercent + steps)
-                    },
-                    onReset = typingViewModel::resetKeyboardSize,
-                    onDone = { typingViewModel.setResizeMode(false) },
-                )
-            } else {
-                QuickAccessRow(
-                    expanded = quickExpanded,
-                    palette = StickyKeysTheme.colors,
-                    privateMode = privateMode,
-                    fieldKind = fieldKind,
-                    onAction = onQuickAction,
-                    onMedia = onMediaAction,
-                    isMediaPlaying = isMediaPlayingCheck,
-                )
+            if (!isEmojiSearchKeyboard) {
+                if (resizing) {
+                    Spacer(modifier = Modifier.height(rememberResizeHeadroom(panelHeight)))
+                    KeyboardResizeBar(
+                        onHeightDelta = { steps ->
+                            typingViewModel.setKeyboardHeightPercent(heightPercent + steps)
+                        },
+                        onReset = typingViewModel::resetKeyboardSize,
+                        onDone = { typingViewModel.setResizeMode(false) },
+                    )
+                } else {
+                    QuickAccessRow(
+                        expanded = quickExpanded,
+                        palette = StickyKeysTheme.colors,
+                        privateMode = privateMode,
+                        fieldKind = fieldKind,
+                        onAction = onQuickAction,
+                        onMedia = onMediaAction,
+                        isMediaPlaying = isMediaPlayingCheck,
+                    )
+                }
             }
 
             // Everything below here is the unchanging part: one fixed height, shared with the
@@ -383,7 +463,13 @@ fun TypingKeyboardView(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .height(panelHeight),
+                        .height(
+                            if (isEmojiSearchKeyboard) {
+                                (panelHeight - stripHeight).coerceAtLeast(140.dp)
+                            } else {
+                                panelHeight
+                            },
+                        ),
             ) {
                 if (bgBitmap != null) {
                     Image(
@@ -410,19 +496,36 @@ fun TypingKeyboardView(
                     )
                 }
 
+                val bgGradient = StickyKeysTheme.backgroundGradient
+                val panelBackgroundModifier =
+                    when {
+                        bgBitmap != null -> Modifier.background(Color.Transparent)
+                        bgGradient.colors.size >= 2 -> {
+                            Modifier.drawBehind {
+                                val rad = Math.toRadians(bgGradient.angleDegrees.toDouble())
+                                val dx = cos(rad).toFloat() * size.width * 0.5f
+                                val dy = sin(rad).toFloat() * size.height * 0.5f
+                                val center = Offset(size.width * 0.5f, size.height * 0.5f)
+                                drawRect(
+                                    brush =
+                                        Brush.linearGradient(
+                                            colors = bgGradient.colors,
+                                            start = Offset(center.x - dx, center.y - dy),
+                                            end = Offset(center.x + dx, center.y + dy),
+                                        ),
+                                )
+                            }
+                        }
+                        else -> Modifier.background(StickyKeysTheme.colors.background)
+                    }
+                val stripColor =
+                    StickyKeysTheme.roleColors.toolbarSurface ?: StickyKeysTheme.colors.surface
+
                 Column(
                     modifier =
                         Modifier
                             .fillMaxSize()
-                            .background(
-                                if (bgBitmap ==
-                                    null
-                                ) {
-                                    StickyKeysTheme.colors.background
-                                } else {
-                                    Color.Transparent
-                                },
-                            )
+                            .then(panelBackgroundModifier)
                             // Vertical only. The side margin is handed to the key grid as
                             // edgeInset instead, so the outermost keys own it rather than it
                             // being a strip down each edge where a tap types nothing (4R.1).
@@ -434,55 +537,57 @@ fun TypingKeyboardView(
                     // something to show changed the IME window height by the strip's height every
                     // time a word completed, which shoves the host app's content up and down mid
                     // sentence. An empty strip costs one blank row and keeps the window still.
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = contentPadding)
-                                .height(stripHeight)
-                                .background(StickyKeysTheme.colors.surface)
-                                .padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        QuickAccessToggle(
-                            expanded = quickExpanded,
-                            palette = StickyKeysTheme.colors,
-                            onToggle = { quickExpanded = !quickExpanded },
-                            modifier = Modifier.padding(end = 6.dp),
-                        )
-                        if (incognito) {
-                            Icon(
-                                imageVector = Icons.Default.Lock,
-                                contentDescription =
-                                    if (privateMode) {
-                                        "Private mode on: nothing typed is being learned"
-                                    } else {
-                                        "Incognito: typing is not being learned"
-                                    },
-                                tint = StickyKeysTheme.colors.onSurfaceVariant,
-                                modifier =
-                                    Modifier
-                                        .padding(end = 8.dp)
-                                        .size(16.dp)
-                                        .semantics { liveRegion = LiveRegionMode.Polite },
+                    if (!isEmojiSearchKeyboard) {
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = contentPadding)
+                                    .height(stripHeight)
+                                    .background(stripColor)
+                                    .padding(horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            QuickAccessToggle(
+                                expanded = quickExpanded,
+                                palette = StickyKeysTheme.colors,
+                                onToggle = { quickExpanded = !quickExpanded },
+                                modifier = Modifier.padding(end = 6.dp),
+                            )
+                            if (incognito) {
+                                Icon(
+                                    imageVector = Icons.Default.Lock,
+                                    contentDescription =
+                                        if (privateMode) {
+                                            "Private mode on: nothing typed is being learned"
+                                        } else {
+                                            "Incognito: typing is not being learned"
+                                        },
+                                    tint = StickyKeysTheme.colors.onSurfaceVariant,
+                                    modifier =
+                                        Modifier
+                                            .padding(end = 8.dp)
+                                            .size(16.dp)
+                                            .semantics { liveRegion = LiveRegionMode.Polite },
+                                )
+                            }
+                            SuggestionAndVoiceStrip(
+                                voiceState = voiceState,
+                                suggestionsState = typingViewModel.suggestions,
+                                undoStateFlow = typingViewModel.undoState,
+                                incognito = incognito,
+                                fieldKind = fieldKind,
+                                shownClip = shownClip,
+                                clipPreview = clipPreview,
+                                onSuggestionTap = onSuggestionTap,
+                                onClipChipTap = onClipChipTap,
+                                onUndoTap = onUndoTap,
+                                onMicClick = onMicClick,
+                                onVoiceStopClick = onVoiceStopClick,
+                                onVoiceCancelClick = onVoiceCancelClick,
+                                modifier = Modifier.weight(1f),
                             )
                         }
-                        SuggestionAndVoiceStrip(
-                            voiceState = voiceState,
-                            suggestionsState = typingViewModel.suggestions,
-                            undoStateFlow = typingViewModel.undoState,
-                            incognito = incognito,
-                            fieldKind = fieldKind,
-                            shownClip = shownClip,
-                            clipPreview = clipPreview,
-                            onSuggestionTap = onSuggestionTap,
-                            onClipChipTap = onClipChipTap,
-                            onUndoTap = onUndoTap,
-                            onMicClick = onMicClick,
-                            onVoiceStopClick = onVoiceStopClick,
-                            onVoiceCancelClick = onVoiceCancelClick,
-                            modifier = Modifier.weight(1f),
-                        )
                     }
 
                     // Grid and trail share one Box so the trail can be drawn in the same
@@ -536,6 +641,61 @@ fun TypingKeyboardView(
                         }
                     }
                 }
+
+                if (!isEmojiSearchKeyboard) {
+                    VoiceAuroraOverlay(
+                        voiceStateFlow = voiceState,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun handleEmojiSearchKeyPress(
+    keyLabel: String,
+    controller: KeyboardController,
+    currentMode: KeyboardMode,
+    typingViewModel: TypingViewModel,
+    fireHaptic: Boolean,
+    setMode: (KeyboardMode) -> Unit,
+) {
+    if (keyLabel == KeyboardLayouts.SPACER) return
+    if (fireHaptic) typingViewModel.performKeyPressHaptic()
+    when (keyLabel) {
+        "SHIFT" -> {
+            setMode(
+                when (currentMode) {
+                    KeyboardMode.LETTERS_LOWER -> KeyboardMode.LETTERS_UPPER
+                    KeyboardMode.LETTERS_UPPER, KeyboardMode.LETTERS_CAPS_LOCK ->
+                        KeyboardMode.LETTERS_LOWER
+                    else -> currentMode
+                },
+            )
+        }
+        "SYMBOLS_SHIFT" -> {
+            val page =
+                if (currentMode == KeyboardMode.SYMBOLS) {
+                    KeyboardMode.SYMBOLS_SHIFTED
+                } else {
+                    KeyboardMode.SYMBOLS
+                }
+            setMode(page)
+        }
+        "SYMBOLS" -> setMode(KeyboardMode.SYMBOLS)
+        "ABC" -> setMode(KeyboardMode.LETTERS_LOWER)
+        "NUMPAD" -> setMode(KeyboardMode.NUMPAD)
+        "EMOJI" -> controller.switchMode(AppMode.EMOJI_PICKER)
+        "STICKERS" -> controller.switchMode(AppMode.STICKER_PICKER)
+        "CLIPBOARD" -> controller.switchMode(AppMode.CLIPBOARD)
+        "DEL" -> controller.sendDelete()
+        "ENTER" -> controller.sendEnter()
+        "SPACE" -> controller.commitText(" ")
+        else -> {
+            controller.commitText(keyLabel)
+            if (currentMode == KeyboardMode.LETTERS_UPPER) {
+                setMode(KeyboardMode.LETTERS_LOWER)
             }
         }
     }
@@ -592,7 +752,6 @@ private fun SuggestionAndVoiceStrip(
             if (activeVoice !is VoiceSessionState.Idle) {
                 VoiceStatusBar(
                     voiceState = activeVoice,
-                    onStopClick = onVoiceStopClick,
                     onCancelClick = onVoiceCancelClick,
                     modifier = Modifier.weight(1f),
                 )
@@ -650,9 +809,16 @@ private fun SuggestionAndVoiceStrip(
             Box(
                 modifier =
                     Modifier
-                        .size(28.dp)
+                        .size(30.dp)
                         .minimumInteractiveComponentSize()
-                        .clickable(role = Role.Button) {
+                        .clip(CircleShape)
+                        .background(
+                            if (isListening) {
+                                StickyKeysTheme.colors.primary.copy(alpha = 0.16f)
+                            } else {
+                                Color.Transparent
+                            },
+                        ).clickable(role = Role.Button) {
                             if (isListening) {
                                 onVoiceStopClick()
                             } else {
@@ -683,15 +849,33 @@ private fun SuggestionAndVoiceStrip(
 @Composable
 private fun VoiceStatusBar(
     voiceState: VoiceSessionState,
-    onStopClick: () -> Unit,
     onCancelClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        Box(
+            modifier =
+                Modifier
+                    .size(28.dp)
+                    .minimumInteractiveComponentSize()
+                    .clip(CircleShape)
+                    .background(StickyKeysTheme.colors.surfaceVariant.copy(alpha = 0.65f))
+                    .clickable(role = Role.Button, onClick = onCancelClick)
+                    .semantics { contentDescription = "Discard voice input" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_voice_trash),
+                contentDescription = null,
+                tint = StickyKeysTheme.colors.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+
         val label =
             when (voiceState) {
                 is VoiceSessionState.Listening -> {
@@ -710,30 +894,20 @@ private fun VoiceStatusBar(
         Row(
             modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (voiceState is VoiceSessionState.Listening) {
-                val barFraction = (0.2f + voiceState.rmsLevel * 0.8f).coerceIn(0.2f, 1f)
+                val dotScale = (0.7f + voiceState.rmsLevel * 0.7f).coerceIn(0.7f, 1.4f)
                 Box(
                     modifier =
                         Modifier
-                            .width(28.dp)
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(
-                                StickyKeysTheme.colors.onSurfaceVariant.copy(alpha = 0.25f),
-                            ),
-                ) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    scaleX = barFraction
-                                    transformOrigin = TransformOrigin(0f, 0.5f)
-                                }.background(StickyKeysTheme.colors.primary),
-                    )
-                }
+                            .size(8.dp)
+                            .graphicsLayer {
+                                scaleX = dotScale
+                                scaleY = dotScale
+                            }.clip(CircleShape)
+                            .background(StickyKeysTheme.colors.primary),
+                )
             }
             Text(
                 text = label,
@@ -741,37 +915,6 @@ private fun VoiceStatusBar(
                 color = StickyKeysTheme.colors.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-            )
-        }
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (voiceState is VoiceSessionState.Listening) {
-                Text(
-                    text = "Done",
-                    style =
-                        StickyKeysTheme.typography.labelLarge.copy(
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                    color = StickyKeysTheme.colors.accentText,
-                    modifier =
-                        Modifier
-                            .minimumInteractiveComponentSize()
-                            .clickable(role = Role.Button, onClick = onStopClick)
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
-                )
-            }
-            Text(
-                text = "Cancel",
-                style = StickyKeysTheme.typography.labelLarge,
-                color = StickyKeysTheme.colors.onSurfaceVariant,
-                modifier =
-                    Modifier
-                        .minimumInteractiveComponentSize()
-                        .clickable(role = Role.Button, onClick = onCancelClick)
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
             )
         }
     }

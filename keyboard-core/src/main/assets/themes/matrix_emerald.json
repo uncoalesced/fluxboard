@@ -1,0 +1,52 @@
+{
+  "id": "preset_matrix_emerald",
+  "name": "Matrix Emerald",
+  "isLight": false,
+  "typeScale": "MEDIUM",
+  "category": "Inspired",
+  "colors": {
+    "primary": "#FF00FF66",
+    "primaryVariant": "#FF00B849",
+    "secondary": "#FF0E2112",
+    "background": "#FF020703",
+    "surface": "#FF08140B",
+    "surfaceVariant": "#FF0E2112",
+    "error": "#FFDC2626",
+    "onPrimary": "#FF001407",
+    "onSecondary": "#FF7BFFAC",
+    "onBackground": "#FF7BFFAC",
+    "onSurface": "#FF7BFFAC",
+    "onSurfaceVariant": "#FF34B867",
+    "onError": "#FFFFFFFF",
+    "accentText": "#FF00FF66",
+    "onAccentText": "#FF001407",
+    "outline": "#FF00C950"
+  },
+  "keyStyle": {
+    "capStyle": "NEON_OUTLINE",
+    "cornerRadiusDp": 6.0,
+    "bevelDepthDp": 0.0,
+    "neonGlowRadiusDp": 5.5,
+    "borderEnabled": true,
+    "borderOpacity": 0.9,
+    "borderWidth": 1.1,
+    "hazeOpacity": 0.22,
+    "hazeRadius": 4.0,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0,
+    "borderColor": "#FF00E65B",
+    "hazeColor": "#FF00FF66"
+  },
+  "backgroundGradientAngle": 180.0,
+  "backgroundGradientColors": [
+    "#FF010502",
+    "#FF051108"
+  ],
+  "roleColors": {
+    "enterBg": "#FF00FF66",
+    "enterFg": "#FF001407",
+    "toolbarSurface": "#FF061008",
+    "toolbarAccent": "#FF00FF66"
+  }
+}

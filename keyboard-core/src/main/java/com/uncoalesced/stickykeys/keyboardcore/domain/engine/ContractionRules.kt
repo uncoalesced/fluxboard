@@ -65,3 +65,43 @@ internal fun contractionFor(
     val opensClause = previousWord == null || startsClause || typed.first().isUpperCase()
     return if (opensClause || previousWord?.lowercase() in ILL_CLAUSE_OPENERS) "I'll" else null
 }
+
+private val BARE_CONTRACTIONS =
+    setOf(
+        "im",
+        "cant",
+        "wont",
+        "dont",
+        "didnt",
+        "doesnt",
+        "isnt",
+        "arent",
+        "wasnt",
+        "werent",
+        "hasnt",
+        "havent",
+        "hadnt",
+        "wouldnt",
+        "couldnt",
+        "shouldnt",
+        "youre",
+        "theyre",
+        "ive",
+        "youve",
+        "weve",
+        "theyve",
+        "hes",
+        "shes",
+        "thats",
+        "whats",
+    )
+
+internal fun bareContractionFor(word: String): String? {
+    val lower = word.lowercase().trim()
+    if (!lower.contains('\'')) return null
+    val bare = lower.replace("'", "")
+    return if (bare in BARE_CONTRACTIONS) bare else null
+}
+
+internal fun isBareContractionForm(word: String): Boolean =
+    word.lowercase().trim() in BARE_CONTRACTIONS

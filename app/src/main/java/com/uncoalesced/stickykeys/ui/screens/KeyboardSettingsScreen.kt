@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -58,9 +61,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.uncoalesced.stickykeys.R
 import com.uncoalesced.stickykeys.keyboardcore.data.local.KeyboardPreferences
+import com.uncoalesced.stickykeys.keyboardcore.haptics.LocalHapticsManager
 import com.uncoalesced.stickykeys.keyboardcore.ime.EnglishVariant
 import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysTheme
 import com.uncoalesced.stickykeys.ui.components.LoadingScreen
+import com.uncoalesced.stickykeys.ui.components.MiniKeyboardPreviewCard
 import com.uncoalesced.stickykeys.ui.components.ScreenHeading
 import com.uncoalesced.stickykeys.ui.components.SettingsGroup
 import com.uncoalesced.stickykeys.ui.components.brandSliderColors
@@ -565,13 +570,13 @@ fun KeyboardSettingsScreen(
                         title = stringResource(R.string.text_appearance),
                         icon = themeIcon,
                     ) {
-                        var themeDropdownExpanded by remember { mutableStateOf(false) }
+                        val haptics = LocalHapticsManager.current
                         var layoutDropdownExpanded by remember { mutableStateOf(false) }
 
                         if (matches(labelTheme)) {
-                            val currentThemeName =
-                                availableThemes.find { it.id == activeThemeId }?.name
-                                    ?: "Default Theme"
+                            val currentTheme =
+                                availableThemes.find { it.id == activeThemeId }
+                                    ?: availableThemes.firstOrNull()
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -581,46 +586,62 @@ fun KeyboardSettingsScreen(
                                     style = MaterialTheme.typography.titleMedium,
                                     modifier = Modifier.weight(1f),
                                 )
-                                TextButton(onClick = {
-                                    viewModel.onCustomizerOpened()
-                                    onNavigateToThemeEditor()
-                                }) {
+                                TextButton(
+                                    onClick = {
+                                        haptics?.performKeyPressHaptic()
+                                        viewModel.onCustomizerOpened()
+                                        onNavigateToThemeEditor()
+                                    },
+                                ) {
                                     Text(stringResource(R.string.text_customize_theme))
                                 }
                             }
-                            ExposedDropdownMenuBox(
-                                expanded = themeDropdownExpanded,
-                                onExpandedChange = {
-                                    themeDropdownExpanded = !themeDropdownExpanded
-                                },
-                            ) {
-                                OutlinedTextField(
-                                    value = currentThemeName,
-                                    onValueChange = {},
-                                    readOnly = true,
-                                    trailingIcon = {
-                                        ExposedDropdownMenuDefaults.TrailingIcon(
-                                            expanded = themeDropdownExpanded,
-                                        )
+                            if (currentTheme != null) {
+                                MiniKeyboardPreviewCard(
+                                    theme = currentTheme,
+                                    isSelected = true,
+                                    onSelect = {
+                                        viewModel.onCustomizerOpened()
+                                        onNavigateToThemeEditor()
                                     },
-                                    modifier = Modifier.fillMaxWidth().menuAnchor(),
+                                    previewHeight = 104.dp,
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                                 )
-                                ExposedDropdownMenu(
-                                    expanded = themeDropdownExpanded,
-                                    onDismissRequest = { themeDropdownExpanded = false },
-                                ) {
-                                    availableThemes.forEach { theme ->
-                                        DropdownMenuItem(
-                                            text = { Text(theme.name) },
-                                            onClick = {
-                                                viewModel.setActiveTheme(theme.id)
-                                                themeDropdownExpanded = false
-                                            },
-                                        )
-                                    }
+                            }
+                            LazyRow(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                items(
+                                    items = availableThemes.take(12),
+                                    key = { it.id },
+                                ) { theme ->
+                                    MiniKeyboardPreviewCard(
+                                        theme = theme,
+                                        isSelected = theme.id == activeThemeId,
+                                        onSelect = { viewModel.setActiveTheme(theme.id) },
+                                        previewHeight = 56.dp,
+                                        compact = true,
+                                        modifier = Modifier.width(126.dp),
+                                    )
                                 }
                             }
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        haptics?.performKeyPressHaptic()
+                                        viewModel.onCustomizerOpened()
+                                        onNavigateToThemeEditor()
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text("Browse All ${availableThemes.size} Themes")
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
                         }
 
                         if (matches(labelLayout)) {

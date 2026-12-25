@@ -381,6 +381,27 @@ class PredictionEngine
             personalLearningEngine.recordBigramTransition(previousWord, nextWord)
         }
 
+        suspend fun learnStyleSignals(
+            twoWordsBack: String?,
+            previousWord: String?,
+            rawWord: String,
+            atSentenceStart: Boolean = false,
+        ) = withContext(Dispatchers.IO) {
+            personalLearningEngine.recordStyleSignals(
+                twoWordsBack = twoWordsBack,
+                previousWord = previousWord,
+                rawWord = rawWord,
+                atSentenceStart = atSentenceStart,
+            )
+        }
+
+        suspend fun learnEmojiAffinity(
+            previousWord: String?,
+            emojiGlyph: String,
+        ) = withContext(Dispatchers.IO) {
+            personalLearningEngine.onEmojiFollowedWord(previousWord, emojiGlyph)
+        }
+
         /**
          * Completions for [prefix], ranked.
          *
@@ -532,36 +553,54 @@ class PredictionEngine
                         else -> ranked.dropLast(1) + bestContraction
                     }
 
-                // 6. Give every entry the typed word's case. Tapping a strip entry replaces
-                // the word, so a lowercase entry under "Hel" un-capitalised the sentence:
-                // auto-capitalize made the capital and the tap threw it away. The
-                // correction offers have always done this; the completions never did.
+                // 6. Preserve learned surface casing/brand forms when user isn't shouting ALL CAPS,
+                // otherwise match the typed prefix case.
                 val typed = prefix.trim()
-                return@withContext strip.map { spellingCorrector.matchCase(typed, it) }
+                val allUpper = typed.length >= 2 && typed.all { it.isUpperCase() }
+                return@withContext strip.map { candidate ->
+                    val preferred =
+                        if (!allUpper) {
+                            personalLearningEngine.surfaceForms.preferredFormOf(candidate)
+                        } else {
+                            null
+                        }
+                    preferred ?: spellingCorrector.matchCase(typed, candidate)
+                }
             }
 
-        /**
-         * What is likely to come *next*, with nothing typed yet.
-         *
-         * The deliberate counterpart to [getSuggestions] rather than a case inside it, and the
-         * split is the point. [getSuggestions] refuses to let context contribute candidates
-         * because a word that does not match the prefix is not a completion of it -- that rule
-         * is unchanged and this does not weaken it. Here there is no prefix at all: the user
-         * has finished a word and pressed space, so nothing on screen can be contradicted, and
-         * the corpus is the only thing with an opinion to offer.
-         *
-         * Empty for an unknown or absent previous word, which is the previous behaviour and
-         * still the common case -- so a strip that has nothing to say stays blank rather than
-         * filling with whatever is frequent in English.
-         *
-         * The privacy gates live at the caller, in `TypingViewModel`, alongside the ones the
-         * completion path already answers to. Nothing about this read is safe that was not
-         * already safe: [previousWord] is only ever set by `learn`, which incognito stops.
-         */
-        suspend fun getNextWordSuggestions(previousWord: String?): List<String> =
+        suspend fun getNextWordSuggestions(
+            previousWord: String?,
+            twoWordsBack: String? = null,
+        ): List<String> =
             withContext(Dispatchers.IO) {
                 if (previousWord.isNullOrBlank()) return@withContext emptyList()
-                languageModel.followersOf(previousWord.lowercase(), MAX_SUGGESTIONS)
+                val prevLower = previousWord.lowercase().trim()
+                val trigramFollowers =
+                    if (!twoWordsBack.isNullOrBlank()) {
+                        personalLearningEngine.trigramCache.followersOf(
+                            twoWordsBack.lowercase().trim(),
+                            prevLower,
+                            MAX_SUGGESTIONS,
+                        )
+                    } else {
+                        emptyList()
+                    }
+                val bigramFollowers = languageModel.followersOf(prevLower, MAX_SUGGESTIONS)
+                val mergedWords =
+                    (trigramFollowers + bigramFollowers)
+                        .distinct()
+                        .take(MAX_SUGGESTIONS)
+                        .map { w -> personalLearningEngine.surfaceForms.preferredFormOf(w) ?: w }
+                        .toMutableList()
+                val pairedEmoji = personalLearningEngine.styleProfile.topEmojiForWord(prevLower)
+                if (pairedEmoji != null && pairedEmoji !in mergedWords) {
+                    if (mergedWords.size < MAX_SUGGESTIONS) {
+                        mergedWords.add(pairedEmoji)
+                    } else if (mergedWords.isNotEmpty()) {
+                        mergedWords[mergedWords.lastIndex] = pairedEmoji
+                    }
+                }
+                mergedWords
             }
 
         /** Spelling correction, reading base and names mappings through their own cursors. */
@@ -949,8 +988,12 @@ class PredictionEngine
                 // or more, and the veto would make this pass unreachable for exactly the
                 // people who type them. The rules are narrow enough to be applied regardless;
                 // see ContractionRules.
-                contractionFor(trimmed, previousWord, startsClause)?.let {
-                    return@withContext spellingCorrector.matchCase(trimmed, it)
+                val barePref =
+                    personalLearningEngine.styleProfile.prefersBareContraction(normalized)
+                if (!barePref) {
+                    contractionFor(trimmed, previousWord, startsClause)?.let {
+                        return@withContext spellingCorrector.matchCase(trimmed, it)
+                    }
                 }
 
                 // Too short to safely autocorrect.
@@ -974,8 +1017,12 @@ class PredictionEngine
                 }
 
                 val directRepair =
-                    spellingCorrector.restoreApostrophe(normalized)
-                        ?: spellingCorrector.splitOnMispressedSpace(normalized)
+                    if (!barePref) {
+                        spellingCorrector.restoreApostrophe(normalized)
+                            ?: spellingCorrector.splitOnMispressedSpace(normalized)
+                    } else {
+                        spellingCorrector.splitOnMispressedSpace(normalized)
+                    }
                 if (directRepair != null) {
                     return@withContext spellingCorrector.matchCase(trimmed, directRepair)
                 }

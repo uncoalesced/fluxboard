@@ -20,7 +20,13 @@ internal object TransferPaths {
         listOf("stickers", "stickers_thumbnails", "themes", "layouts", "theme_backgrounds")
 
     /** The learned typing profile. Must match keyboard-core's BloomStateFiles names. */
-    val FILES = listOf("bloom_profile.bin", "bloom_tap_profile.bin", "bloom_user_memory.bin")
+    val FILES =
+        listOf(
+            "bloom_profile.bin",
+            "bloom_tap_profile.bin",
+            "bloom_user_memory.bin",
+            "bloom_style_v2.bin",
+        )
 
     /** True when [entry] is a path this transfer may write. */
     fun isAllowed(entry: String): Boolean {

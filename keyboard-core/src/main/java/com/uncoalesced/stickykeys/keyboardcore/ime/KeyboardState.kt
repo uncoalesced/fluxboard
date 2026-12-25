@@ -40,6 +40,12 @@ enum class AppMode {
     EMOJI_PICKER,
 
     /**
+     * Real-keyboard emoji search: shows the compact emoji search strip + query header directly
+     * above the full user typing keyboard (including number row, shift, symbols, and layout).
+     */
+    EMOJI_SEARCH,
+
+    /**
      * The same picker, opened on the stickers tab instead of on emoji.
      *
      * A mode rather than an argument to [EMOJI_PICKER] because the landing tab has to survive

@@ -1,0 +1,47 @@
+{
+  "id": "preset_terminal_amber",
+  "name": "Terminal Amber",
+  "isLight": false,
+  "typeScale": "MEDIUM",
+  "category": "Retro",
+  "colors": {
+    "primary": "#FFFFB000",
+    "primaryVariant": "#FFCC8400",
+    "secondary": "#FF241D12",
+    "background": "#FF0A0805",
+    "surface": "#FF17130C",
+    "surfaceVariant": "#FF241D12",
+    "error": "#FFDC2626",
+    "onPrimary": "#FF140B00",
+    "onSecondary": "#FFFFBE33",
+    "onBackground": "#FFFFBE33",
+    "onSurface": "#FFFFBE33",
+    "onSurfaceVariant": "#FFB88218",
+    "onError": "#FFFFFFFF",
+    "accentText": "#FFFFB000",
+    "onAccentText": "#FF140B00",
+    "outline": "#FF594012"
+  },
+  "keyStyle": {
+    "capStyle": "FLAT",
+    "cornerRadiusDp": 3.0,
+    "bevelDepthDp": 0.0,
+    "neonGlowRadiusDp": 0.0,
+    "borderEnabled": true,
+    "borderOpacity": 0.9,
+    "borderWidth": 1.0,
+    "hazeOpacity": 0.0,
+    "hazeRadius": 3.0,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0,
+    "borderColor": "#FF47330E"
+  },
+  "backgroundGradientAngle": 135.0,
+  "roleColors": {
+    "enterBg": "#FFFFB000",
+    "enterFg": "#FF140B00",
+    "toolbarSurface": "#FF120F09",
+    "toolbarAccent": "#FFFFB000"
+  }
+}

@@ -17,7 +17,18 @@
       "languageTag": "en",
       "diskBytes": 44243206,
       "estimatedRuntimeRamMb": 140,
-      "supportsDialects": ["en-US", "en-GB", "en-CA", "en-AU", "en-IN", "en-NZ", "en-ZA", "en-IE", "en-SG", "en-PH"],
+      "supportsDialects": [
+        "en-US",
+        "en-GB",
+        "en-CA",
+        "en-AU",
+        "en-IN",
+        "en-NZ",
+        "en-ZA",
+        "en-IE",
+        "en-SG",
+        "en-PH"
+      ],
       "license": "MIT",
       "deviceVerified": false,
       "files": [
@@ -49,7 +60,18 @@
       "languageTag": "en",
       "diskBytes": 141300566,
       "estimatedRuntimeRamMb": 290,
-      "supportsDialects": ["en-US", "en-GB", "en-CA", "en-AU", "en-IN", "en-NZ", "en-ZA", "en-IE", "en-SG", "en-PH"],
+      "supportsDialects": [
+        "en-US",
+        "en-GB",
+        "en-CA",
+        "en-AU",
+        "en-IN",
+        "en-NZ",
+        "en-ZA",
+        "en-IE",
+        "en-SG",
+        "en-PH"
+      ],
       "license": "MIT",
       "deviceVerified": false,
       "files": [
@@ -74,6 +96,104 @@
       ]
     },
     {
+      "id": "parakeet-tdt-110m-en-int8",
+      "displayName": "Parakeet TDT 110M EN INT8 (Mid-Tier + Hotwords)",
+      "tier": "CLASS_B",
+      "architecture": "TRANSDUCER",
+      "languageTag": "en",
+      "diskBytes": 136490421,
+      "estimatedRuntimeRamMb": 240,
+      "supportsDialects": [
+        "en-US",
+        "en-GB",
+        "en-CA",
+        "en-AU",
+        "en-IN",
+        "en-NZ",
+        "en-ZA",
+        "en-IE",
+        "en-SG",
+        "en-PH"
+      ],
+      "license": "CC-BY-4.0 (weights) / Apache-2.0 (export)",
+      "deviceVerified": false,
+      "files": [
+        {
+          "localName": "encoder.int8.onnx",
+          "releaseAssetName": "parakeet-tdt-110m-en-int8-encoder.int8.onnx",
+          "sizeBytes": 131113202,
+          "sha256": "0f35509ddeb9b39002fb077d979a9fe74f06eb0bc4dd5c34f512f82e5111d657"
+        },
+        {
+          "localName": "decoder.int8.onnx",
+          "releaseAssetName": "parakeet-tdt-110m-en-int8-decoder.int8.onnx",
+          "sizeBytes": 3955863,
+          "sha256": "f7c331c5504c2e593c76ed22b728e3f554af6c4a383dde862e719ced08b1da19"
+        },
+        {
+          "localName": "joiner.int8.onnx",
+          "releaseAssetName": "parakeet-tdt-110m-en-int8-joiner.int8.onnx",
+          "sizeBytes": 1411403,
+          "sha256": "bf7dff69e9f2cdbe9943d70da358f38b361c115ba0105bae7e908e0d6ec782f6"
+        },
+        {
+          "localName": "tokens.txt",
+          "releaseAssetName": "parakeet-tdt-110m-en-int8-tokens.txt",
+          "sizeBytes": 9953,
+          "sha256": "450e56bd2f036fe5b6aa821865838cc5aa9d8b0106134ce9a9ba0664abe6cd10"
+        }
+      ]
+    },
+    {
+      "id": "parakeet-tdt-0.6b-redux-int8",
+      "displayName": "Parakeet TDT 0.6B Redux INT8 (High Accuracy)",
+      "tier": "CLASS_C",
+      "architecture": "TRANSDUCER",
+      "languageTag": "en",
+      "diskBytes": 670576850,
+      "estimatedRuntimeRamMb": 550,
+      "supportsDialects": [
+        "en-US",
+        "en-GB",
+        "en-CA",
+        "en-AU",
+        "en-IN",
+        "en-NZ",
+        "en-ZA",
+        "en-IE",
+        "en-SG",
+        "en-PH"
+      ],
+      "license": "CC-BY-4.0 (weights) / Apache-2.0 (export)",
+      "deviceVerified": false,
+      "files": [
+        {
+          "localName": "encoder.int8.onnx",
+          "releaseAssetName": "parakeet-tdt-0.6b-redux-int8-encoder.int8.onnx",
+          "sizeBytes": 652282360,
+          "sha256": "0e5c5c4f3de20f2a21b90eff9dc41140a222ae1ee6478f620b7481aaab49d67b"
+        },
+        {
+          "localName": "decoder.int8.onnx",
+          "releaseAssetName": "parakeet-tdt-0.6b-redux-int8-decoder.int8.onnx",
+          "sizeBytes": 11845274,
+          "sha256": "208eb17e9580245ee596a467045e5bd013e4a4225df30f53b801743406223453"
+        },
+        {
+          "localName": "joiner.int8.onnx",
+          "releaseAssetName": "parakeet-tdt-0.6b-redux-int8-joiner.int8.onnx",
+          "sizeBytes": 6355277,
+          "sha256": "b37a7e10c1747684caba81f4209068a9dc8427f80ba4a180b9d9b05d045d2e40"
+        },
+        {
+          "localName": "tokens.txt",
+          "releaseAssetName": "parakeet-tdt-0.6b-redux-int8-tokens.txt",
+          "sizeBytes": 93939,
+          "sha256": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"
+        }
+      ]
+    },
+    {
       "id": "parakeet-tdt-0.6b-v2-int8",
       "displayName": "Parakeet TDT 0.6B v2 INT8 (Best Accuracy)",
       "tier": "CLASS_D",
@@ -81,7 +201,18 @@
       "languageTag": "en",
       "diskBytes": 661288526,
       "estimatedRuntimeRamMb": 950,
-      "supportsDialects": ["en-US", "en-GB", "en-CA", "en-AU", "en-IN", "en-NZ", "en-ZA", "en-IE", "en-SG", "en-PH"],
+      "supportsDialects": [
+        "en-US",
+        "en-GB",
+        "en-CA",
+        "en-AU",
+        "en-IN",
+        "en-NZ",
+        "en-ZA",
+        "en-IE",
+        "en-SG",
+        "en-PH"
+      ],
       "license": "CC-BY-4.0 (weights) / Apache-2.0 (export)",
       "deviceVerified": false,
       "files": [

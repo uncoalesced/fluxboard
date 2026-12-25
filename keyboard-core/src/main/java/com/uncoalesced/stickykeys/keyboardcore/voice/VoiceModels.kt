@@ -24,7 +24,9 @@ enum class VoiceQualityPreference(
     AUTO("auto", "Auto (Recommended for this device)"),
     TINY("tiny", "Fastest (Moonshine Tiny EN)"),
     BASE("base", "Balanced (Moonshine Base EN)"),
-    PARAKEET("parakeet", "Best Accuracy (Parakeet TDT 0.6B)"),
+    PARAKEET_110M("parakeet_110m", "Mid-Tier + Hotwords (Parakeet TDT 110M)"),
+    PARAKEET_REDUX("parakeet_redux", "High Accuracy (Parakeet TDT 0.6B Redux)"),
+    PARAKEET("parakeet", "Best Accuracy (Parakeet TDT 0.6B v2)"),
     ;
 
     companion object {
@@ -87,7 +89,18 @@ data class VoiceModelManifest(
 
         const val MODEL_ID_TINY = "moonshine-tiny-en"
         const val MODEL_ID_BASE = "moonshine-base-en"
+        const val MODEL_ID_PARAKEET_110M = "parakeet-tdt-110m-en-int8"
+        const val MODEL_ID_PARAKEET_REDUX = "parakeet-tdt-0.6b-redux-int8"
         const val MODEL_ID_PARAKEET = "parakeet-tdt-0.6b-v2-int8"
+
+        val TIER_DESCENDING_ORDER =
+            listOf(
+                MODEL_ID_PARAKEET,
+                MODEL_ID_PARAKEET_REDUX,
+                MODEL_ID_PARAKEET_110M,
+                MODEL_ID_BASE,
+                MODEL_ID_TINY,
+            )
     }
 }
 

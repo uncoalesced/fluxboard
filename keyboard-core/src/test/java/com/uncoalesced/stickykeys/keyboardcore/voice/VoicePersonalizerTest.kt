@@ -98,7 +98,7 @@ class VoicePersonalizerTest {
                 File("keyboard-core/src/main/assets/voice/model_manifest.json")
             }
         val manifest = VoiceManifestLoader.parse(resolved.readText())
-        assertEquals(3, manifest.models.size)
+        assertEquals(5, manifest.models.size)
         for (model in manifest.models) {
             for (fileSpec in model.files) {
                 val url = manifest.assetUrlFor(fileSpec)

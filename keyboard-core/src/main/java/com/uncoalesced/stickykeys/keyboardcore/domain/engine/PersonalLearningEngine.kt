@@ -12,6 +12,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -33,6 +34,9 @@ class PersonalLearningEngine(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     /** Where the BloomType `.bin` stores live; [clearAll] deletes them. See [BloomStateFiles]. */
     private val stateDir: File? = null,
+    val surfaceForms: BloomSurfaceFormCache = BloomSurfaceFormCache(),
+    val trigramCache: BloomPersonalTrigramCache = BloomPersonalTrigramCache(),
+    val styleProfile: BloomStyleProfile = BloomStyleProfile(),
 ) {
     /**
      * Secondary constructor for unit testing or when [PersonalBigramDao] is not supplied.
@@ -76,6 +80,7 @@ class PersonalLearningEngine(
     internal var isLikelyCoreTypo: ((String) -> Boolean)? = null
 
     private val quarantinedTypos = ConcurrentHashMap<String, Int>()
+    private val styleSavePending = AtomicBoolean(false)
 
     /** Serialises database writes against [clearAll]'s wipe. */
     private val dbLock = Any()
@@ -169,6 +174,17 @@ class PersonalLearningEngine(
             }
         } catch (e: Exception) {
             // Graceful degradation
+        }
+
+        stateDir?.let { dir ->
+            runCatching {
+                BloomStyleVault.load(
+                    File(dir, BloomStateFiles.STYLE_V2),
+                    surfaceForms,
+                    trigramCache,
+                    styleProfile,
+                )
+            }
         }
     }
 
@@ -268,6 +284,73 @@ class PersonalLearningEngine(
         onUnigramCommitted(committedWord)
         if (!previousWord.isNullOrBlank()) {
             recordBigramTransition(previousWord, committedWord)
+        }
+    }
+
+    /**
+     * Records Bloom v2 style signals (surface casing, elongations, trigram transitions,
+     * contraction habits) alongside standard learning.
+     */
+    fun recordStyleSignals(
+        twoWordsBack: String?,
+        previousWord: String?,
+        rawWord: String,
+        atSentenceStart: Boolean = false,
+    ) {
+        if (!isEnabled || isIncognitoOrPassword) return
+        val trimmed = rawWord.trim()
+        if (!isLearnable(trimmed)) return
+
+        surfaceForms.recordSurfaceForm(trimmed, atSentenceStart = atSentenceStart)
+        if (atSentenceStart) {
+            styleProfile.recordSentenceStartCase(trimmed.firstOrNull()?.isUpperCase() == true)
+        }
+        val bareContraction = bareContractionFor(trimmed)
+        if (bareContraction != null) {
+            styleProfile.recordContractionChoice(bareContraction, usedApostrophe = true)
+        } else if (isBareContractionForm(trimmed)) {
+            styleProfile.recordContractionChoice(trimmed, usedApostrophe = false)
+        }
+        if (!twoWordsBack.isNullOrBlank() &&
+            !previousWord.isNullOrBlank() &&
+            isLearnable(twoWordsBack) &&
+            isLearnable(previousWord)
+        ) {
+            trigramCache.recordTransition(twoWordsBack, previousWord, trimmed)
+        }
+        scheduleStyleSave()
+    }
+
+    /** Records that the user sent [emojiGlyph] right after [previousWord]. */
+    fun onEmojiFollowedWord(
+        previousWord: String?,
+        emojiGlyph: String,
+    ) {
+        if (!isEnabled || isIncognitoOrPassword) return
+        val prev = previousWord?.trim().orEmpty()
+        if (!isLearnable(prev) || emojiGlyph.isBlank()) return
+        styleProfile.recordWordEmojiAffinity(prev, emojiGlyph)
+        scheduleStyleSave()
+    }
+
+    private fun scheduleStyleSave() {
+        val dir = stateDir ?: return
+        if (!styleSavePending.compareAndSet(false, true)) return
+        val generation = clearGeneration.get()
+        scope.launch {
+            styleSavePending.set(false)
+            if (generation != clearGeneration.get()) return@launch
+            synchronized(dbLock) {
+                if (generation != clearGeneration.get()) return@launch
+                runCatching {
+                    BloomStyleVault.save(
+                        File(dir, BloomStateFiles.STYLE_V2),
+                        surfaceForms,
+                        trigramCache,
+                        styleProfile,
+                    )
+                }
+            }
         }
     }
 
@@ -379,6 +462,9 @@ class PersonalLearningEngine(
         clearGeneration.incrementAndGet()
         lexicon.clear()
         bigramCache.clear()
+        surfaceForms.clear()
+        trigramCache.clear()
+        styleProfile.clear()
         quarantinedTypos.clear()
         onMemoryCleared?.invoke()
         scope.launch {

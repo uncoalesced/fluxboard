@@ -1,0 +1,48 @@
+{
+  "id": "preset_nord_mechanical",
+  "name": "Nord Mechanical",
+  "isLight": false,
+  "typeScale": "MEDIUM",
+  "category": "Retro",
+  "colors": {
+    "primary": "#FF88C0D0",
+    "primaryVariant": "#FF5E81AC",
+    "secondary": "#FF3B4252",
+    "background": "#FF242933",
+    "surface": "#FF2E3440",
+    "surfaceVariant": "#FF3B4252",
+    "error": "#FFDC2626",
+    "onPrimary": "#FF19212E",
+    "onSecondary": "#FFECEFF4",
+    "onBackground": "#FFECEFF4",
+    "onSurface": "#FFECEFF4",
+    "onSurfaceVariant": "#FFB4C0D2",
+    "onError": "#FFFFFFFF",
+    "accentText": "#FF88C0D0",
+    "onAccentText": "#FF19212E",
+    "outline": "#FF4C566A"
+  },
+  "keyStyle": {
+    "capStyle": "BEVEL_3D",
+    "cornerRadiusDp": 7.0,
+    "bevelDepthDp": 3.2,
+    "neonGlowRadiusDp": 0.0,
+    "borderEnabled": false,
+    "borderOpacity": 1.0,
+    "borderWidth": 1.0,
+    "hazeOpacity": 0.0,
+    "hazeRadius": 3.0,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0
+  },
+  "backgroundGradientAngle": 135.0,
+  "roleColors": {
+    "shiftBg": "#FF434C5E",
+    "backspaceBg": "#FFBF616A",
+    "enterBg": "#FF88C0D0",
+    "enterFg": "#FF19212E",
+    "toolbarSurface": "#FF292E39",
+    "toolbarAccent": "#FF88C0D0"
+  }
+}

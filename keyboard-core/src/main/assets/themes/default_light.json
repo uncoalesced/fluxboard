@@ -3,6 +3,7 @@
   "name": "Default Light",
   "isLight": true,
   "typeScale": "MEDIUM",
+  "category": "Essentials",
   "colors": {
     "primary": "#FFEF2D56",
     "primaryVariant": "#FFAD2F4A",
@@ -22,7 +23,24 @@
     "outline": "#FFDFE0DE"
   },
   "keyStyle": {
+    "capStyle": "ROUNDED",
+    "cornerRadiusDp": 8.0,
+    "bevelDepthDp": 0.0,
+    "neonGlowRadiusDp": 0.0,
+    "borderEnabled": false,
+    "borderOpacity": 1.0,
+    "borderWidth": 1.0,
     "hazeOpacity": 0.18,
-    "hazeRadius": 3.0
+    "hazeRadius": 3.0,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0
+  },
+  "backgroundGradientAngle": 135.0,
+  "roleColors": {
+    "enterBg": "#FFEF2D56",
+    "enterFg": "#FF000000",
+    "toolbarSurface": "#FFE7EAE6",
+    "toolbarAccent": "#FFEF2D56"
   }
 }

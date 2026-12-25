@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -19,6 +18,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -27,10 +27,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -45,7 +44,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.uncoalesced.stickykeys.keyboardcore.R
 import com.uncoalesced.stickykeys.keyboardcore.emoji.EMOTICONS
-import com.uncoalesced.stickykeys.keyboardcore.layout.KeyDefinition
 import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysTheme
 import com.uncoalesced.stickykeys.stickercore.domain.model.Sticker
 
@@ -87,15 +85,13 @@ internal fun EmojiPickerView(
     onStickerClick: (Sticker) -> Unit,
     onBackToKeyboard: () -> Unit,
     onBackspace: () -> Unit,
+    onOpenSearch: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val groups by viewModel.emojiGroups.collectAsState()
     val stickers by viewModel.stickers.collectAsState()
     val selectedTab by viewModel.selectedTab.collectAsState()
     val recent by viewModel.recentEmoji.collectAsState()
-    val query by viewModel.searchQuery.collectAsState()
-    val filtered by viewModel.filteredEmojiGroups.collectAsState()
-    var searchActive by remember { mutableStateOf(false) }
     // Remembered instances, not fresh ones per recomposition: the gesture machine
     // writes into them and a reallocated holder loses the press mid-gesture.
     val emojiBackspacePressed = remember { mutableStateOf(false) }
@@ -131,6 +127,7 @@ internal fun EmojiPickerView(
                         // expands the *touch* area to the minimum without changing the
                         // layout, which is what the guideline actually asks for.
                         .minimumInteractiveComponentSize()
+                        .clip(CircleShape)
                         .clickable(role = Role.Button, onClick = onBackToKeyboard)
                         .semantics { contentDescription = "Back to keyboard" },
                 contentAlignment = Alignment.Center,
@@ -143,136 +140,91 @@ internal fun EmojiPickerView(
                 )
             }
 
-            if (searchActive) {
-                // The query, drawn rather than edited. A focusable text field cannot work
-                // here: this *is* the keyboard, so there is nothing to type into it. The
-                // letter pad below feeds this string directly, which also keeps the whole
-                // feature off the typing path -- no autocorrect, no glide, no learning, and
-                // nothing that could reach the host editor.
-                Box(
-                    modifier =
-                        Modifier
-                            .weight(1f)
-                            .padding(horizontal = 6.dp)
-                            .background(
-                                StickyKeysTheme.colors.surfaceVariant,
-                                StickyKeysTheme.shapes.small,
-                            ).padding(horizontal = 10.dp, vertical = 6.dp)
-                            .semantics {
-                                contentDescription =
-                                    if (query.isEmpty()) SEARCH_HINT else "Searching $query"
-                            },
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    Text(
-                        text = query.ifEmpty { SEARCH_HINT },
-                        maxLines = 1,
-                        color =
-                            if (query.isEmpty()) {
-                                StickyKeysTheme.colors.onSurfaceVariant
-                            } else {
-                                StickyKeysTheme.colors.onSurface
-                            },
-                        style = StickyKeysTheme.typography.labelMedium,
-                    )
-                }
-            } else {
-                LazyRow(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    items(tabLabels.size) { index ->
-                        val label = tabLabels[index]
-                        val selected = index == selectedTab
-                        val iconRes = categoryIconFor(label)
-                        Box(
-                            modifier =
-                                Modifier
-                                    .size(34.dp)
-                                    .minimumInteractiveComponentSize()
-                                    .clickable { viewModel.selectTab(index) }
-                                    .background(
-                                        if (selected) {
-                                            StickyKeysTheme.colors.primary
-                                        } else {
-                                            Color.Transparent
-                                        },
-                                        StickyKeysTheme.shapes.small,
-                                    ).semantics {
-                                        role = Role.Tab
-                                        contentDescription = label
-                                        stateDescription =
-                                            if (selected) "Selected" else "Not selected"
+            LazyRow(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                items(tabLabels.size) { index ->
+                    val label = tabLabels[index]
+                    val selected = index == selectedTab
+                    val iconRes = categoryIconFor(label)
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(34.dp)
+                                .minimumInteractiveComponentSize()
+                                .clip(StickyKeysTheme.shapes.small)
+                                .background(
+                                    if (selected) {
+                                        StickyKeysTheme.colors.primary
+                                    } else {
+                                        Color.Transparent
                                     },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (iconRes != null) {
-                                Icon(
-                                    painter = painterResource(iconRes),
-                                    contentDescription = null,
-                                    tint =
-                                        if (selected) {
-                                            StickyKeysTheme.colors.onPrimary
-                                        } else {
-                                            StickyKeysTheme.colors.onSurfaceVariant
-                                        },
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            } else if (label == EMOTICONS_TAB_LABEL) {
-                                Text(
-                                    text = "^_^",
-                                    maxLines = 1,
-                                    color =
-                                        if (selected) {
-                                            StickyKeysTheme.colors.onPrimary
-                                        } else {
-                                            StickyKeysTheme.colors.onSurfaceVariant
-                                        },
-                                    style = StickyKeysTheme.typography.labelMedium,
-                                )
-                            } else {
-                                Text(
-                                    text = label,
-                                    maxLines = 1,
-                                    color =
-                                        if (selected) {
-                                            StickyKeysTheme.colors.onPrimary
-                                        } else {
-                                            StickyKeysTheme.colors.onSurfaceVariant
-                                        },
-                                    style = StickyKeysTheme.typography.labelMedium,
-                                )
-                            }
+                                    StickyKeysTheme.shapes.small,
+                                ).clickable { viewModel.selectTab(index) }
+                                .semantics {
+                                    role = Role.Tab
+                                    contentDescription = label
+                                    stateDescription =
+                                        if (selected) "Selected" else "Not selected"
+                                },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (iconRes != null) {
+                            Icon(
+                                painter = painterResource(iconRes),
+                                contentDescription = null,
+                                tint =
+                                    if (selected) {
+                                        StickyKeysTheme.colors.onPrimary
+                                    } else {
+                                        StickyKeysTheme.colors.onSurfaceVariant
+                                    },
+                                modifier = Modifier.size(20.dp),
+                            )
+                        } else if (label == EMOTICONS_TAB_LABEL) {
+                            Text(
+                                text = "^_^",
+                                maxLines = 1,
+                                color =
+                                    if (selected) {
+                                        StickyKeysTheme.colors.onPrimary
+                                    } else {
+                                        StickyKeysTheme.colors.onSurfaceVariant
+                                    },
+                                style = StickyKeysTheme.typography.labelMedium,
+                            )
+                        } else {
+                            Text(
+                                text = label,
+                                maxLines = 1,
+                                color =
+                                    if (selected) {
+                                        StickyKeysTheme.colors.onPrimary
+                                    } else {
+                                        StickyKeysTheme.colors.onSurfaceVariant
+                                    },
+                                style = StickyKeysTheme.typography.labelMedium,
+                            )
                         }
                     }
                 }
             }
 
-            // Search toggle, between the categories and the way out.
+            // Search trigger: opens the real typing keyboard below EmojiSearchOverlay.
             Box(
                 modifier =
                     Modifier
                         .size(34.dp)
                         .minimumInteractiveComponentSize()
-                        .clickable(role = Role.Button) {
-                            searchActive = !searchActive
-                            if (!searchActive) viewModel.onSearchQueryChanged("")
-                        }.semantics {
-                            contentDescription =
-                                if (searchActive) "Close emoji search" else "Search emoji"
-                        },
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button, onClick = onOpenSearch)
+                        .semantics { contentDescription = "Search emoji" },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    painter =
-                        painterResource(
-                            if (searchActive) {
-                                R.drawable.ic_key_search_close
-                            } else {
-                                R.drawable.ic_key_search
-                            },
-                        ),
+                    painter = painterResource(R.drawable.ic_key_search),
                     contentDescription = null,
                     tint = StickyKeysTheme.colors.onSurface,
                     modifier = Modifier.size(18.dp),
@@ -291,6 +243,7 @@ internal fun EmojiPickerView(
                     Modifier
                         .padding(start = 4.dp, end = 4.dp)
                         .minimumInteractiveComponentSize()
+                        .clip(StickyKeysTheme.shapes.small)
                         .background(
                             StickyKeysTheme.colors.surfaceVariant,
                             StickyKeysTheme.shapes.small,
@@ -323,54 +276,7 @@ internal fun EmojiPickerView(
             }
         }
 
-        if (searchActive) {
-            val results = filtered.firstOrNull()?.emoji.orEmpty()
-            if (results.isEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = if (query.isEmpty()) SEARCH_PROMPT else "Nothing matches $query",
-                        color = StickyKeysTheme.colors.onSurfaceVariant,
-                        style = StickyKeysTheme.typography.labelLarge,
-                    )
-                }
-            } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(EMOJI_CELL),
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                ) {
-                    items(items = results, key = { it.glyph }) { emoji ->
-                        Box(
-                            modifier =
-                                Modifier
-                                    .aspectRatio(1f)
-                                    .clickable(role = Role.Button) { onEmojiClick(emoji.glyph) }
-                                    .semantics { contentDescription = emoji.name },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = emoji.glyph,
-                                fontSize = 24.sp,
-                                textAlign = TextAlign.Center,
-                            )
-                        }
-                    }
-                }
-            }
-            EmojiSearchPad(
-                onLetter = { viewModel.onSearchQueryChanged(query + it) },
-                onDelete = { viewModel.onSearchQueryChanged(query.dropLast(1)) },
-                onClose = {
-                    searchActive = false
-                    viewModel.onSearchQueryChanged("")
-                },
-                onSearch = {
-                    searchActive = false
-                },
-            )
-        } else if (selectedTab == EmojiPickerViewModel.RECENT_TAB) {
+        if (selectedTab == EmojiPickerViewModel.RECENT_TAB) {
             if (recent.isEmpty()) {
                 Box(
                     modifier = Modifier.fillMaxWidth().weight(1f),
@@ -392,6 +298,7 @@ internal fun EmojiPickerView(
                             modifier =
                                 Modifier
                                     .aspectRatio(1f)
+                                    .clip(StickyKeysTheme.shapes.medium)
                                     .clickable(role = Role.Button) { onEmojiClick(glyph) }
                                     .semantics { contentDescription = "Recently used $glyph" },
                             contentAlignment = Alignment.Center,
@@ -416,6 +323,7 @@ internal fun EmojiPickerView(
                         modifier =
                             Modifier
                                 .height(EMOTICON_ROW)
+                                .clip(StickyKeysTheme.shapes.medium)
                                 .clickable(role = Role.Button) { onEmoticonClick(emoticon) }
                                 .semantics { contentDescription = "Emoticon $emoticon" },
                         contentAlignment = Alignment.Center,
@@ -451,6 +359,7 @@ internal fun EmojiPickerView(
                         modifier =
                             Modifier
                                 .aspectRatio(1f)
+                                .clip(StickyKeysTheme.shapes.medium)
                                 .clickable(role = Role.Button) { onEmojiClick(emoji.glyph) }
                                 .semantics { contentDescription = emoji.name },
                         contentAlignment = Alignment.Center,
@@ -519,155 +428,6 @@ internal fun EmojiPickerView(
         }
     }
 }
-
-/**
- * The keyboard that drives emoji search.
- *
- * This used to be a private keypad of its own: plain boxes with a text "del", ignoring the
- * active theme's key shapes, haze, sizing and press feedback. It looked like a different
- * product bolted into the middle of the keyboard, which is what it was.
- *
- * It now draws through [KeyboardRowsView], the same composable the typing keyboard uses, so
- * the keys are the user's keys. That was previously argued against on the grounds that it
- * would mean "teaching the typing path about a second destination for every keystroke". It
- * does not: [KeyboardRowsView] already takes its handler as a parameter, so this is a second
- * *caller* of a shared view rather than a second destination inside one path. Nothing in
- * `TypingKeyboardView` or `StickyKeysIME` is touched, and no keystroke here can reach the
- * editor -- the handler below only ever calls back into the picker's own query.
- *
- * The letters are the shipped a-z rather than the user's remapped layout, and that part of
- * the original reasoning still holds: search matches the English names in
- * `emoji_data.txt`, so a layout that moves or replaces the Latin letters would make the
- * feature unusable rather than personal.
- *
- * Deliberately no shift, no symbols page and no enter. Emoji names are lower-case English,
- * so each of those would be a key that draws like every other key and does nothing when
- * pressed, which is worse than not drawing it. Backspace is a real repeat key, so holding it
- * clears the query the way holding it anywhere else deletes.
- */
-@Composable
-private fun EmojiSearchPad(
-    onLetter: (String) -> Unit,
-    onDelete: () -> Unit,
-    onClose: () -> Unit = {},
-    onSearch: () -> Unit = {},
-    modifier: Modifier = Modifier,
-) {
-    // Hoisted and remembered for the same reason the typing keyboard hoists its handler: a
-    // lambda rebuilt per recomposition is a changed parameter on every key, which takes the
-    // whole grid out of skipping.
-    val letter = rememberUpdatedState(onLetter)
-    val delete = rememberUpdatedState(onDelete)
-    val close = rememberUpdatedState(onClose)
-    val search = rememberUpdatedState(onSearch)
-    val onKeyPress =
-        remember {
-            { output: String ->
-                when (output) {
-                    "DEL" -> delete.value()
-                    "SPACE" -> letter.value(" ")
-                    "CLOSE", "ABC" -> close.value()
-                    "SEARCH", "ENTER" -> search.value()
-                    else -> letter.value(output)
-                }
-            }
-        }
-    Box(modifier = modifier.fillMaxWidth().height(SEARCH_KEYBOARD_HEIGHT)) {
-        KeyboardRowsView(
-            keyRows = SEARCH_KEYBOARD_ROWS,
-            mode = KeyboardMode.LETTERS_LOWER,
-            palette = StickyKeysTheme.colors,
-            hasBackgroundImage = false,
-            onKeyPress = onKeyPress,
-            modifier = Modifier.fillMaxSize(),
-            // No glide. A swipe across a search pad has no word to decode against, and the
-            // decoder is gated on the typing field's privacy state, which does not apply here.
-            glide = null,
-        )
-    }
-}
-
-/**
- * The search keyboard's own rows: the shipped letters, balanced row centering, a backspace,
- * close/done key, space bar, and search action key.
- *
- * Built here with standard QWERTY proportions:
- * Row 1: 10 keys (weight 1f each)
- * Row 2: 0.5f spacer + 9 keys (weight 1f each) + 0.5f spacer
- * Row 3: 1.5f spacer + 7 keys (weight 1f each) + DEL (weight 1.5f)
- * Row 4: ABC/Close (weight 1.5f) + Space (weight 7f) + Enter/Search (weight 1.5f)
- */
-internal val SEARCH_KEYBOARD_ROWS =
-    KeyboardRows(
-        listOf(
-            "qwertyuiop".map {
-                KeyDefinition(
-                    id = "search_$it",
-                    output = it.toString(),
-                    weight = 1f,
-                )
-            },
-            listOf(
-                KeyDefinition(
-                    id = "search_spacer_r2_l",
-                    output = KeyboardLayouts.SPACER,
-                    weight = 0.5f,
-                ),
-            ) +
-                "asdfghjkl".map {
-                    KeyDefinition(
-                        id = "search_$it",
-                        output = it.toString(),
-                        weight = 1f,
-                    )
-                } +
-                listOf(
-                    KeyDefinition(
-                        id = "search_spacer_r2_r",
-                        output = KeyboardLayouts.SPACER,
-                        weight = 0.5f,
-                    ),
-                ),
-            listOf(
-                KeyDefinition(
-                    id = "search_spacer_r3_l",
-                    output = KeyboardLayouts.SPACER,
-                    weight = 1.5f,
-                ),
-            ) +
-                "zxcvbnm".map {
-                    KeyDefinition(
-                        id = "search_$it",
-                        output = it.toString(),
-                        weight = 1f,
-                    )
-                } +
-                listOf(KeyDefinition(id = "search_del", output = "DEL", weight = 1.5f)),
-            listOf(
-                KeyDefinition(
-                    id = "search_close",
-                    output = "CLOSE",
-                    displayLabel = "ABC",
-                    weight = 1.5f,
-                ),
-                KeyDefinition(
-                    id = "search_space",
-                    output = "SPACE",
-                    displayLabel = "space",
-                    weight = 7f,
-                ),
-                KeyDefinition(id = "search_enter", output = "ENTER", weight = 1.5f),
-            ),
-        ),
-    )
-
-/**
- * Four rows, sized comfortably at 192dp (48dp per row) matching standard Android touch target minimums.
- */
-internal val SEARCH_KEYBOARD_HEIGHT = 192.dp
-
-private const val SEARCH_HINT = "Search emoji"
-private const val SEARCH_PROMPT = "Type a name, like heart or cat"
 
 private const val STICKERS_TAB = "Stickers"
 
