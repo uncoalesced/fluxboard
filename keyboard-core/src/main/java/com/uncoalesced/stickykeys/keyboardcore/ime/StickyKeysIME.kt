@@ -29,6 +29,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.uncoalesced.stickykeys.keyboardcore.data.local.KeyboardPreferences
 import com.uncoalesced.stickykeys.keyboardcore.diagnostics.LatencyTracker
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.PredictionEngine
+import com.uncoalesced.stickykeys.keyboardcore.haptics.ProvideHapticIndication
 import com.uncoalesced.stickykeys.keyboardcore.voice.DeviceVoiceProfile
 import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceCommitTarget
 import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceDownloadBridge
@@ -260,6 +261,8 @@ class StickyKeysIME :
             decor.setViewTreeSavedStateRegistryOwner(this)
         }
 
+        // Wrapped once, outside composition: a new flow per recomposition would reset collectAsState().
+        val voiceState = voiceUiState.asStateFlow()
         val view =
             ComposeView(this).apply {
                 setContent {
@@ -280,18 +283,20 @@ class StickyKeysIME :
                         )[EmojiPickerViewModel::class.java]
 
                     CompositionLocalProvider(LocalUsageRecorder provides usageLog) {
-                        MainIMEView(
-                            keyboardController = this@StickyKeysIME,
-                            typingViewModel = typingViewModel,
-                            clipboardIMEViewModel = clipboardViewModel,
-                            emojiPickerViewModel = emojiPickerViewModel,
-                            fileManager = fileManager,
-                            onStickerClick = { stickerCommit.commit(this@StickyKeysIME, it) },
-                            voiceState = voiceUiState.asStateFlow(),
-                            onMicClick = ::onMicClick,
-                            onVoiceStopClick = ::onVoiceStopClick,
-                            onVoiceCancelClick = ::onVoiceCancelClick,
-                        )
+                        ProvideHapticIndication(hapticsManager) {
+                            MainIMEView(
+                                keyboardController = this@StickyKeysIME,
+                                typingViewModel = typingViewModel,
+                                clipboardIMEViewModel = clipboardViewModel,
+                                emojiPickerViewModel = emojiPickerViewModel,
+                                fileManager = fileManager,
+                                onStickerClick = { stickerCommit.commit(this@StickyKeysIME, it) },
+                                voiceState = voiceState,
+                                onMicClick = ::onMicClick,
+                                onVoiceStopClick = ::onVoiceStopClick,
+                                onVoiceCancelClick = ::onVoiceCancelClick,
+                            )
+                        }
                     }
                 }
             }
@@ -498,13 +503,23 @@ class StickyKeysIME :
         voiceUiState.value = VoiceSessionState.Idle
     }
 
+    private var voicePersonalizerInstance: VoicePersonalizer? = null
+
     private suspend fun ensureVoiceController(): VoiceSessionController {
         voiceControllerInstance?.let { return it }
-        val lexicon = predictionEngine.personalLearningEngine.lexicon
+        val learning = predictionEngine.personalLearningEngine
         val personalizer =
             withContext(Dispatchers.IO) {
-                VoicePersonalizer.fromAssets(assets, lexicon)
+                VoicePersonalizer.fromAssets(
+                    assets = assets,
+                    lexicon = learning.lexicon,
+                    bigramCache = learning.bigramCache,
+                    trigramCache = learning.trigramCache,
+                    surfaceForms = learning.surfaceForms,
+                    styleProfile = learning.styleProfile,
+                )
             }
+        voicePersonalizerInstance = personalizer
         val created =
             VoiceSessionController(
                 context = applicationContext,
@@ -619,12 +634,28 @@ class StickyKeysIME :
                     }
                     return@launch
                 }
+                val vm = typingViewModel()
+                hapticsManager.performVoiceStartHaptic()
+                val hotwordsFileTarget =
+                    java.io.File(applicationContext.cacheDir, "bloom_hotwords.txt")
                 controller.startSession(
                     manifest = voiceManifest,
                     spec = spec,
                     englishVariant = activeVariant,
                     isIncognitoOrSensitive = incognitoState.active.value,
                     commitTarget = VoiceCommitTarget(::setComposingText, ::finishComposingText),
+                    silenceTimeoutMs = keyboardPreferences.voiceAutoStopDelayMs.value,
+                    hotwordsProvider = {
+                        voicePersonalizerInstance?.writeHotwordsFile(hotwordsFileTarget)
+                    },
+                    onAutoStopHaptic = { hapticsManager.performVoiceStopHaptic() },
+                    onSegmentCommitted = { committed ->
+                        vm.onVoiceTextCommitted(
+                            text = committed,
+                            isSensitiveOrPrivate =
+                                incognitoState.active.value || vm.fieldKind.value.isSensitive,
+                        )
+                    },
                 )
             }
     }

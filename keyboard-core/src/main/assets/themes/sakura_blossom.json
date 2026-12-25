@@ -1,0 +1,50 @@
+{
+  "id": "preset_sakura_blossom",
+  "name": "Sakura Blossom",
+  "isLight": true,
+  "typeScale": "MEDIUM",
+  "category": "Pastel & Minimal",
+  "colors": {
+    "primary": "#FFD94F70",
+    "primaryVariant": "#FFB33655",
+    "secondary": "#FFFCDCE5",
+    "background": "#FFFFEEF3",
+    "surface": "#FFFFFAFC",
+    "surfaceVariant": "#FFFCDCE5",
+    "error": "#FFEF4444",
+    "onPrimary": "#FFFFFFFF",
+    "onSecondary": "#FF3B1A24",
+    "onBackground": "#FF3B1A24",
+    "onSurface": "#FF3B1A24",
+    "onSurfaceVariant": "#FF7C4D5C",
+    "onError": "#FFFFFFFF",
+    "accentText": "#FFD94F70",
+    "onAccentText": "#FFFFFFFF",
+    "outline": "#FFF0BECE"
+  },
+  "keyStyle": {
+    "capStyle": "ROUNDED",
+    "cornerRadiusDp": 13.0,
+    "bevelDepthDp": 0.0,
+    "neonGlowRadiusDp": 0.0,
+    "borderEnabled": false,
+    "borderOpacity": 1.0,
+    "borderWidth": 1.0,
+    "hazeOpacity": 0.0,
+    "hazeRadius": 3.0,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0
+  },
+  "backgroundGradientAngle": 135.0,
+  "backgroundGradientColors": [
+    "#FFFFEFF4",
+    "#FFFCE1EA"
+  ],
+  "roleColors": {
+    "enterBg": "#FFD94F70",
+    "enterFg": "#FFFFFFFF",
+    "toolbarSurface": "#FFFBE6ED",
+    "toolbarAccent": "#FFD94F70"
+  }
+}

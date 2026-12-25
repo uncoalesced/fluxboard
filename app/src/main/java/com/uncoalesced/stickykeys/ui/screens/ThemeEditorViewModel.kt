@@ -3,15 +3,25 @@ package com.uncoalesced.stickykeys.ui.screens
 
 import android.content.Context
 import android.net.Uri
-import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.uncoalesced.stickykeys.keyboardcore.data.local.KeyboardPreferences
+import com.uncoalesced.stickykeys.keyboardcore.theme.KeyRoleColors
 import com.uncoalesced.stickykeys.keyboardcore.theme.KeyStyle
 import com.uncoalesced.stickykeys.keyboardcore.theme.KeyboardTheme
+import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysColors
 import com.uncoalesced.stickykeys.keyboardcore.theme.ThemeManager
+import com.uncoalesced.stickykeys.keyboardcore.theme.TypeScale
+import com.uncoalesced.stickykeys.keyboardcore.theme.darkStickyKeysColors
+import com.uncoalesced.stickykeys.keyboardcore.theme.lightStickyKeysColors
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -37,9 +47,87 @@ class ThemeEditorViewModel
                 null,
             )
 
+        private val _draftTheme = MutableStateFlow<KeyboardTheme?>(null)
+        val draftTheme: StateFlow<KeyboardTheme?> = _draftTheme.asStateFlow()
+
+        private var sessionForkId: String? = null
+        private var sessionForkSourceId: String? = null
+        private var baselineTheme: KeyboardTheme? = null
+        private var persistJob: Job? = null
+
         fun setActiveTheme(themeId: String) {
+            sessionForkId = null
+            sessionForkSourceId = null
             viewModelScope.launch {
                 keyboardPreferences.setActiveThemeId(themeId)
+            }
+        }
+
+        fun beginEditing(theme: KeyboardTheme? = activeTheme.value) {
+            val base = theme ?: return
+            baselineTheme = base
+            if (base.id.startsWith("preset_")) {
+                if (sessionForkSourceId != base.id || sessionForkId == null) {
+                    sessionForkSourceId = base.id
+                    sessionForkId =
+                        "custom_${base.id.removePrefix("preset_")}_${System.currentTimeMillis()}"
+                }
+                _draftTheme.value =
+                    base.copy(
+                        id = sessionForkId!!,
+                        name = "Custom ${base.name}",
+                        category = "Custom",
+                    )
+            } else {
+                sessionForkId = base.id
+                sessionForkSourceId = base.id
+                _draftTheme.value = base
+            }
+        }
+
+        fun createNewCustomTheme(
+            isLight: Boolean = false,
+            onReady: () -> Unit = {},
+        ) {
+            val id = "custom_${System.currentTimeMillis()}"
+            val colors = if (isLight) lightStickyKeysColors() else darkStickyKeysColors()
+            val fresh =
+                KeyboardTheme(
+                    id = id,
+                    name = if (isLight) "My Light Theme" else "My Dark Theme",
+                    isLight = isLight,
+                    colors = colors,
+                    typeScale = TypeScale.MEDIUM,
+                    category = "Custom",
+                )
+            sessionForkId = id
+            sessionForkSourceId = id
+            baselineTheme = fresh
+            _draftTheme.value = fresh
+            viewModelScope.launch {
+                themeManager.saveCustomTheme(fresh)
+                onReady()
+            }
+        }
+
+        fun duplicateTheme(
+            source: KeyboardTheme,
+            onReady: () -> Unit = {},
+        ) {
+            val id = "custom_${System.currentTimeMillis()}"
+            val copy =
+                source.copy(
+                    id = id,
+                    name = "${source.name} Copy",
+                    category = "Custom",
+                )
+            sessionForkId = id
+            sessionForkSourceId = id
+            baselineTheme = copy
+            _draftTheme.value = copy
+            viewModelScope.launch {
+                themeManager.saveCustomTheme(copy)
+                onReady()
             }
         }
 
@@ -53,85 +141,125 @@ class ThemeEditorViewModel
             uri: Uri,
             context: Context,
         ) {
-            val theme = activeTheme.value ?: return
+            val current = _draftTheme.value ?: activeTheme.value ?: return
             viewModelScope.launch {
                 context.contentResolver.openInputStream(uri)?.use { inputStream ->
-                    val targetThemeId =
-                        if (theme.id.startsWith("preset_")) {
-                            "custom_" + UUID.randomUUID().toString()
-                        } else {
-                            theme.id
-                        }
-                    val imagePath =
-                        themeManager.saveThemeBackgroundImage(
-                            inputStream,
-                            targetThemeId,
-                        )
-                    val updatedTheme =
-                        theme.copy(
-                            id = targetThemeId,
+                    val targetId = resolveTargetCustomId(current)
+                    val imagePath = themeManager.saveThemeBackgroundImage(inputStream, targetId)
+                    val updated =
+                        current.copy(
+                            id = targetId,
                             name =
-                                if (theme.id.startsWith(
-                                        "preset_",
-                                    )
-                                ) {
-                                    "Custom ${theme.name}"
+                                if (current.id.startsWith("preset_")) {
+                                    "Custom ${current.name}"
                                 } else {
-                                    theme.name
+                                    current.name
                                 },
+                            category = "Custom",
                             backgroundImagePath = imagePath,
                         )
-                    themeManager.saveCustomTheme(updatedTheme)
+                    _draftTheme.value = updated
+                    themeManager.saveCustomTheme(updated)
                 }
             }
         }
 
-        /**
-         * Applies an edit to the active theme, forking a preset into a custom copy first.
-         *
-         * The fork id is derived from the preset rather than random. A random UUID per call
-         * looked fine for a one-shot edit but is wrong for anything continuous: dragging a
-         * slider fires this on every frame, and `activeTheme` only becomes the new custom
-         * theme once the manager has reloaded and the preference has propagated -- so every
-         * intervening frame still saw a preset and forked *again*. One drag could leave a
-         * dozen near-identical "Custom Ink" themes in the list. A derived id makes repeated
-         * edits converge on the same theme, which is what the user meant by dragging.
-         */
-        private fun mutateActiveTheme(transform: (KeyboardTheme) -> KeyboardTheme) {
-            val theme = activeTheme.value ?: return
-            viewModelScope.launch {
-                val isPreset = theme.id.startsWith("preset_")
-                val base =
-                    if (isPreset) {
-                        theme.copy(
-                            id = "custom_${theme.id}",
-                            name = "Custom ${theme.name}",
-                        )
-                    } else {
-                        theme
-                    }
-                themeManager.saveCustomTheme(transform(base))
-            }
+        fun updateActiveThemeOverlayOpacity(opacity: Float) =
+            mutateDraft { it.copy(imageOverlayOpacity = opacity.coerceIn(0f, 1f)) }
+
+        /** Per-key styling edits all route through here, keeping instant live preview + debounced save. */
+        fun updateKeyStyle(transform: (KeyStyle) -> KeyStyle) =
+            mutateDraft { it.copy(keyStyle = transform(it.keyStyle)) }
+
+        fun updateCoreColors(transform: (StickyKeysColors) -> StickyKeysColors) =
+            mutateDraft { it.copy(colors = transform(it.colors)) }
+
+        fun updateRoleColors(transform: (KeyRoleColors) -> KeyRoleColors) =
+            mutateDraft { it.copy(roleColors = transform(it.roleColors)) }
+
+        fun updateBackgroundGradient(
+            colors: List<Color>,
+            angleDegrees: Float,
+        ) = mutateDraft {
+            it.copy(
+                backgroundGradientColors = colors,
+                backgroundGradientAngle = angleDegrees,
+            )
         }
 
-        fun updateActiveThemeOverlayOpacity(opacity: Float) =
-            mutateActiveTheme { it.copy(imageOverlayOpacity = opacity) }
+        fun updateDraftName(name: String) = mutateDraft { it.copy(name = name) }
 
-        /** Per-key styling edits all route through here, so the fork rule lives in one place. */
-        fun updateKeyStyle(transform: (KeyStyle) -> KeyStyle) =
-            mutateActiveTheme { it.copy(keyStyle = transform(it.keyStyle)) }
+        fun updateDraftTypeScale(scale: TypeScale) = mutateDraft { it.copy(typeScale = scale) }
+
+        fun updateDraftIsLight(isLight: Boolean) =
+            mutateDraft {
+                it.copy(
+                    isLight = isLight,
+                    colors = it.colors.copy(isLight = isLight),
+                )
+            }
+
+        fun resetDraftToBaseline() {
+            val base = baselineTheme ?: return
+            val currentId = _draftTheme.value?.id ?: return
+            val restored =
+                if (currentId.startsWith("custom_")) {
+                    base.copy(id = currentId, category = "Custom")
+                } else {
+                    base
+                }
+            _draftTheme.value = restored
+            schedulePersist(restored)
+        }
 
         fun removeActiveThemeBackgroundImage() {
-            val theme = activeTheme.value ?: return
-            viewModelScope.launch {
-                val updatedTheme = theme.copy(backgroundImagePath = null)
-                themeManager.saveCustomTheme(updatedTheme)
-            }
+            mutateDraft { it.copy(backgroundImagePath = null) }
         }
 
         fun deleteCustomTheme(themeId: String) {
+            if (_draftTheme.value?.id == themeId) {
+                _draftTheme.value = null
+            }
             viewModelScope.launch {
                 themeManager.deleteCustomTheme(themeId)
             }
+        }
+
+        private fun mutateDraft(transform: (KeyboardTheme) -> KeyboardTheme) {
+            val seed = _draftTheme.value ?: activeTheme.value ?: return
+            val forked =
+                if (seed.id.startsWith("preset_")) {
+                    val customId = resolveTargetCustomId(seed)
+                    seed.copy(
+                        id = customId,
+                        name = "Custom ${seed.name}",
+                        category = "Custom",
+                    )
+                } else {
+                    seed
+                }
+            val updated = transform(forked)
+            _draftTheme.value = updated
+            schedulePersist(updated)
+        }
+
+        private fun resolveTargetCustomId(theme: KeyboardTheme): String {
+            if (!theme.id.startsWith("preset_")) return theme.id
+            if (sessionForkSourceId == theme.id && sessionForkId != null) {
+                return sessionForkId!!
+            }
+            val generated = "custom_${UUID.randomUUID()}"
+            sessionForkSourceId = theme.id
+            sessionForkId = generated
+            return generated
+        }
+
+        private fun schedulePersist(theme: KeyboardTheme) {
+            persistJob?.cancel()
+            persistJob =
+                viewModelScope.launch {
+                    delay(150L)
+                    themeManager.saveCustomTheme(theme)
+                }
         }
     }

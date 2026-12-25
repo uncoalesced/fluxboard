@@ -18,6 +18,7 @@ data class Emoji(
     val glyph: String,
     val version: String,
     val name: String,
+    val keywords: List<String> = emptyList(),
 )
 
 /** A Unicode emoji group, in the order emoji-test.txt lists them. */
@@ -115,7 +116,14 @@ internal fun parseEmojiData(
         if (parts.size < 3) return@forEach
         val glyph = parts[0]
         if (!isSupported(glyph)) return@forEach
-        current += Emoji(glyph = glyph, version = parts[1], name = parts[2])
+        val keywords =
+            parts
+                .getOrNull(3)
+                ?.split(',')
+                ?.map { it.trim().lowercase() }
+                ?.filter { it.isNotEmpty() }
+                .orEmpty()
+        current += Emoji(glyph = glyph, version = parts[1], name = parts[2], keywords = keywords)
     }
     flush()
     return groups

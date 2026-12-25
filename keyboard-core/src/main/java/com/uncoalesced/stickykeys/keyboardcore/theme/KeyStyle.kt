@@ -28,6 +28,16 @@ import org.json.JSONObject
  * recomposition work `KeyboardRecompositionTest` measures.
  */
 @Immutable
+enum class KeyCapStyle {
+    FLAT,
+    ROUNDED,
+    BEVEL_3D,
+    NEON_OUTLINE,
+    BORDERLESS,
+    GLASS_PILL,
+}
+
+@Immutable
 data class KeyStyle(
     /** Key fill. Null derives from `surface` / `surfaceVariant` as before. */
     val fillColor: Color? = null,
@@ -52,6 +62,14 @@ data class KeyStyle(
      * also blackening the keyboard.
      */
     val backgroundImageOpacity: Float = 1f,
+    /** Structural keycap presentation style. */
+    val capStyle: KeyCapStyle = KeyCapStyle.ROUNDED,
+    /** Corner radius for keycaps in dp. */
+    val cornerRadiusDp: Float = 8f,
+    /** Bottom/side mechanical lip depth for 3D keycaps in dp. */
+    val bevelDepthDp: Float = 0f,
+    /** Neon outer stroke glow spread in dp for glowing styles. */
+    val neonGlowRadiusDp: Float = 0f,
 ) {
     /** The fill actually drawn, given the palette value this key would otherwise have used. */
     fun resolveFill(fallback: Color): Color =
@@ -83,6 +101,10 @@ data class KeyStyle(
             put("hazeOpacity", hazeOpacity.toDouble())
             put("hazeRadius", hazeRadius.value.toDouble())
             put("backgroundImageOpacity", backgroundImageOpacity.toDouble())
+            put("capStyle", capStyle.name)
+            put("cornerRadiusDp", cornerRadiusDp.toDouble())
+            put("bevelDepthDp", bevelDepthDp.toDouble())
+            put("neonGlowRadiusDp", neonGlowRadiusDp.toDouble())
         }
 
     companion object {
@@ -93,6 +115,10 @@ data class KeyStyle(
             // A theme saved before this existed has no keyStyle object at all, and must load
             // as the untouched default rather than failing or producing a blank keyboard.
             if (json == null) return Default
+            val capStyleName = json.optString("capStyle", KeyCapStyle.ROUNDED.name)
+            val parsedCapStyle =
+                runCatching { KeyCapStyle.valueOf(capStyleName) }
+                    .getOrDefault(KeyCapStyle.ROUNDED)
             return KeyStyle(
                 fillColor = json.optColor("fillColor"),
                 fillOpacity = json.optDouble("fillOpacity", 1.0).toFloat(),
@@ -107,6 +133,11 @@ data class KeyStyle(
                 hazeRadius = json.optDouble("hazeRadius", 6.0).toFloat().dp,
                 backgroundImageOpacity =
                     json.optDouble("backgroundImageOpacity", 1.0).toFloat(),
+                capStyle = parsedCapStyle,
+                cornerRadiusDp = json.optDouble("cornerRadiusDp", 8.0).toFloat().coerceIn(0f, 22f),
+                bevelDepthDp = json.optDouble("bevelDepthDp", 0.0).toFloat().coerceIn(0f, 8f),
+                neonGlowRadiusDp =
+                    json.optDouble("neonGlowRadiusDp", 0.0).toFloat().coerceIn(0f, 16f),
             )
         }
 

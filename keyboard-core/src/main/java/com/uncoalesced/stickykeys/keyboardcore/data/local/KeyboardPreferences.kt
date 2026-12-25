@@ -225,6 +225,14 @@ class KeyboardPreferences
             MutableStateFlow(prefs.getBoolean("voice_wifi_only_downloads", true))
         val voiceWifiOnlyDownloads: StateFlow<Boolean> = _voiceWifiOnlyDownloads.asStateFlow()
 
+        private val _voiceAutoStopDelayMs =
+            MutableStateFlow(
+                prefs
+                    .getLong("voice_auto_stop_delay_ms", DEFAULT_VOICE_AUTO_STOP_DELAY_MS)
+                    .coerceIn(MIN_VOICE_AUTO_STOP_DELAY_MS, MAX_VOICE_AUTO_STOP_DELAY_MS),
+            )
+        val voiceAutoStopDelayMs: StateFlow<Long> = _voiceAutoStopDelayMs.asStateFlow()
+
         /** Turns glide typing on or off. */
         fun setGlideTyping(enabled: Boolean) {
             prefs.edit().putBoolean("glide_typing", enabled).apply()
@@ -493,6 +501,13 @@ class KeyboardPreferences
             _voiceWifiOnlyDownloads.value = wifiOnly
         }
 
+        fun setVoiceAutoStopDelayMs(delayMs: Long) {
+            val clamped =
+                delayMs.coerceIn(MIN_VOICE_AUTO_STOP_DELAY_MS, MAX_VOICE_AUTO_STOP_DELAY_MS)
+            prefs.edit().putLong("voice_auto_stop_delay_ms", clamped).apply()
+            _voiceAutoStopDelayMs.value = clamped
+        }
+
         companion object {
             /** One screenful of the picker grid; beyond that the tab stops being "recent". */
             const val MAX_RECENT_EMOJI = 32
@@ -534,5 +549,9 @@ class KeyboardPreferences
             /** Tuned on device; the gesture-bar inset alone leaves the bottom row flush. */
             const val DEFAULT_BOTTOM_PADDING_DP = 12
             const val MAX_BOTTOM_PADDING_DP = 48
+
+            const val DEFAULT_VOICE_AUTO_STOP_DELAY_MS = 1_800L
+            const val MIN_VOICE_AUTO_STOP_DELAY_MS = 1_000L
+            const val MAX_VOICE_AUTO_STOP_DELAY_MS = 4_000L
         }
     }

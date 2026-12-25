@@ -1,0 +1,48 @@
+{
+  "id": "preset_gameboy_dmg",
+  "name": "GameBoy DMG",
+  "isLight": true,
+  "typeScale": "MEDIUM",
+  "category": "Retro",
+  "colors": {
+    "primary": "#FF8B1D41",
+    "primaryVariant": "#FF66122E",
+    "secondary": "#FF9EA97E",
+    "background": "#FFC4CFA1",
+    "surface": "#FFD5DFB7",
+    "surfaceVariant": "#FF9EA97E",
+    "error": "#FFEF4444",
+    "onPrimary": "#FFFFFFFF",
+    "onSecondary": "#FF1E2B14",
+    "onBackground": "#FF1E2B14",
+    "onSurface": "#FF1E2B14",
+    "onSurfaceVariant": "#FF43542C",
+    "onError": "#FFFFFFFF",
+    "accentText": "#FF8B1D41",
+    "onAccentText": "#FFFFFFFF",
+    "outline": "#FF6E7A52"
+  },
+  "keyStyle": {
+    "capStyle": "BEVEL_3D",
+    "cornerRadiusDp": 5.0,
+    "bevelDepthDp": 4.0,
+    "neonGlowRadiusDp": 0.0,
+    "borderEnabled": false,
+    "borderOpacity": 1.0,
+    "borderWidth": 1.0,
+    "hazeOpacity": 0.0,
+    "hazeRadius": 3.0,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0
+  },
+  "backgroundGradientAngle": 135.0,
+  "roleColors": {
+    "shiftBg": "#FF87926A",
+    "backspaceBg": "#FF87926A",
+    "enterBg": "#FF8B1D41",
+    "enterFg": "#FFFFFFFF",
+    "toolbarSurface": "#FFB6C293",
+    "toolbarAccent": "#FF8B1D41"
+  }
+}

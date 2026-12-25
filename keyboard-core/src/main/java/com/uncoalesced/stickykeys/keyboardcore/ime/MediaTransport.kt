@@ -72,6 +72,20 @@ internal object MediaTransport {
         manager.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0))
     }
 
+    /** Adjusts media stream volume up or down with the platform volume HUD. */
+    fun adjustVolume(
+        context: Context,
+        raise: Boolean,
+    ) {
+        val manager = audioManager(context) ?: return
+        val direction = if (raise) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
+        manager.adjustStreamVolume(
+            AudioManager.STREAM_MUSIC,
+            direction,
+            AudioManager.FLAG_SHOW_UI,
+        )
+    }
+
     private fun audioManager(context: Context): AudioManager? =
         context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
 }

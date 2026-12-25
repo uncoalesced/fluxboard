@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -33,6 +35,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.uncoalesced.stickykeys.keyboardcore.haptics.LocalHapticsManager
 import com.uncoalesced.stickykeys.keyboardcore.theme.PRESS_COLOR_ANIM_MS
 import com.uncoalesced.stickykeys.keyboardcore.theme.PRESS_SCALE
 import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysTheme
@@ -63,6 +66,14 @@ internal fun StripChip(
     leadingIcon: Painter? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val haptics = LocalHapticsManager.current
+    LaunchedEffect(interaction, haptics) {
+        interaction.interactions.collect { event ->
+            if (event is PressInteraction.Press) {
+                haptics?.performSubtleTapHaptic()
+            }
+        }
+    }
     val pressed by interaction.collectIsPressedAsState()
     val scale by
         animateFloatAsState(

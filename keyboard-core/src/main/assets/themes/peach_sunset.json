@@ -1,0 +1,53 @@
+{
+  "id": "preset_peach_sunset",
+  "name": "Peach Sunset",
+  "isLight": true,
+  "typeScale": "MEDIUM",
+  "category": "Pastel & Minimal",
+  "colors": {
+    "primary": "#FFE05D44",
+    "primaryVariant": "#FFB8412A",
+    "secondary": "#FFFFD7C4",
+    "background": "#FFFFECE3",
+    "surface": "#FFFFFAF7",
+    "surfaceVariant": "#FFFFD7C4",
+    "error": "#FFEF4444",
+    "onPrimary": "#FFFFFFFF",
+    "onSecondary": "#FF3D1F18",
+    "onBackground": "#FF3D1F18",
+    "onSurface": "#FF3D1F18",
+    "onSurfaceVariant": "#FF7D5347",
+    "onError": "#FFFFFFFF",
+    "accentText": "#FFE05D44",
+    "onAccentText": "#FFFFFFFF",
+    "outline": "#FFF2BAA2"
+  },
+  "keyStyle": {
+    "capStyle": "GLASS_PILL",
+    "cornerRadiusDp": 16.0,
+    "bevelDepthDp": 0.0,
+    "neonGlowRadiusDp": 0.0,
+    "borderEnabled": false,
+    "borderOpacity": 1.0,
+    "borderWidth": 1.0,
+    "hazeOpacity": 0.0,
+    "hazeRadius": 3.0,
+    "fillOpacity": 0.86,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0
+  },
+  "backgroundGradientAngle": 135.0,
+  "backgroundGradientColors": [
+    "#FFFFE4D6",
+    "#FFFFD5C2",
+    "#FFFAC9D6"
+  ],
+  "roleColors": {
+    "enterBg": "#FFE05D44",
+    "enterFg": "#FFFFFFFF",
+    "spacebarBg": "#FFFFEDE4",
+    "spacebarGradientEnd": "#FFFCD9E2",
+    "toolbarSurface": "#FFFFE4D8",
+    "toolbarAccent": "#FFE05D44"
+  }
+}

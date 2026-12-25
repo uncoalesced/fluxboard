@@ -47,6 +47,13 @@ interface VoiceBackendFactory {
         threads: Int,
     ): SpeechRecognizerBackend
 
+    fun createRecognizer(
+        spec: VoiceModelSpec,
+        modelDir: File,
+        threads: Int,
+        hotwordsFile: String?,
+    ): SpeechRecognizerBackend = createRecognizer(spec, modelDir, threads)
+
     fun createVad(
         assets: AssetManager,
         vadAssetPath: String,
@@ -66,6 +73,13 @@ object SherpaVoiceBackendFactory : VoiceBackendFactory {
         spec: VoiceModelSpec,
         modelDir: File,
         threads: Int,
+    ): SpeechRecognizerBackend = createRecognizer(spec, modelDir, threads, null)
+
+    override fun createRecognizer(
+        spec: VoiceModelSpec,
+        modelDir: File,
+        threads: Int,
+        hotwordsFile: String?,
     ): SpeechRecognizerBackend {
         val tokensPath = File(modelDir, "tokens.txt").absolutePath
         val safeThreads = threads.coerceIn(1, 4)
@@ -104,12 +118,29 @@ object SherpaVoiceBackendFactory : VoiceBackendFactory {
                 }
             }
 
+        val validHotwords =
+            hotwordsFile?.takeIf {
+                spec.architecture == VoiceModelArchitecture.TRANSDUCER &&
+                    it.isNotBlank() &&
+                    File(it).let { f -> f.isFile && f.length() > 0L }
+            }
         val config =
-            OfflineRecognizerConfig(
-                featConfig = FeatureConfig(sampleRate = SAMPLE_RATE_HZ, featureDim = 80),
-                modelConfig = modelConfig,
-                decodingMethod = "greedy_search",
-            )
+            if (validHotwords != null) {
+                OfflineRecognizerConfig(
+                    featConfig = FeatureConfig(sampleRate = SAMPLE_RATE_HZ, featureDim = 80),
+                    modelConfig = modelConfig,
+                    decodingMethod = "modified_beam_search",
+                    maxActivePaths = 4,
+                    hotwordsFile = validHotwords,
+                    hotwordsScore = 1.5f,
+                )
+            } else {
+                OfflineRecognizerConfig(
+                    featConfig = FeatureConfig(sampleRate = SAMPLE_RATE_HZ, featureDim = 80),
+                    modelConfig = modelConfig,
+                    decodingMethod = "greedy_search",
+                )
+            }
         val recognizer = OfflineRecognizer(null, config)
         return SherpaSpeechRecognizer(recognizer)
     }
@@ -121,11 +152,11 @@ object SherpaVoiceBackendFactory : VoiceBackendFactory {
         val silero =
             SileroVadModelConfig(
                 model = vadAssetPath,
-                threshold = 0.5f,
-                minSilenceDuration = 0.35f,
-                minSpeechDuration = 0.25f,
+                threshold = VAD_THRESHOLD,
+                minSilenceDuration = VAD_MIN_SILENCE_S,
+                minSpeechDuration = VAD_MIN_SPEECH_S,
                 windowSize = VAD_WINDOW_SAMPLES,
-                maxSpeechDuration = 15.0f,
+                maxSpeechDuration = VAD_MAX_SPEECH_S,
             )
         val config =
             VadModelConfig(
@@ -140,6 +171,10 @@ object SherpaVoiceBackendFactory : VoiceBackendFactory {
 
     const val SAMPLE_RATE_HZ = 16_000
     const val VAD_WINDOW_SAMPLES = 512
+    const val VAD_THRESHOLD = 0.35f
+    const val VAD_MIN_SILENCE_S = 0.35f
+    const val VAD_MIN_SPEECH_S = 0.15f
+    const val VAD_MAX_SPEECH_S = 15.0f
 }
 
 private class SherpaSpeechRecognizer(

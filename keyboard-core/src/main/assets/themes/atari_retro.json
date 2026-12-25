@@ -1,0 +1,54 @@
+{
+  "id": "preset_atari_retro",
+  "name": "Atari Retro",
+  "isLight": false,
+  "typeScale": "MEDIUM",
+  "category": "Inspired",
+  "colors": {
+    "primary": "#FFF26B1D",
+    "primaryVariant": "#FFB84A0C",
+    "secondary": "#FF453E38",
+    "background": "#FF1E1C1A",
+    "surface": "#FF302C28",
+    "surfaceVariant": "#FF453E38",
+    "error": "#FFDC2626",
+    "onPrimary": "#FF120B06",
+    "onSecondary": "#FFF5EFE6",
+    "onBackground": "#FFF5EFE6",
+    "onSurface": "#FFF5EFE6",
+    "onSurfaceVariant": "#FFC7BEB2",
+    "onError": "#FFFFFFFF",
+    "accentText": "#FFF26B1D",
+    "onAccentText": "#FF120B06",
+    "outline": "#FF6B5B4D"
+  },
+  "keyStyle": {
+    "capStyle": "BEVEL_3D",
+    "cornerRadiusDp": 6.0,
+    "bevelDepthDp": 4.2,
+    "neonGlowRadiusDp": 0.0,
+    "borderEnabled": false,
+    "borderOpacity": 1.0,
+    "borderWidth": 1.0,
+    "hazeOpacity": 0.0,
+    "hazeRadius": 3.0,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0
+  },
+  "backgroundGradientAngle": 90.0,
+  "backgroundGradientColors": [
+    "#FF221F1D",
+    "#FF171514"
+  ],
+  "roleColors": {
+    "shiftBg": "#FF297882",
+    "backspaceBg": "#FFB8442C",
+    "enterBg": "#FFF26B1D",
+    "enterFg": "#FF120B06",
+    "spacebarBg": "#FFD9A326",
+    "modifierBg": "#FF4B453F",
+    "toolbarSurface": "#FF272421",
+    "toolbarAccent": "#FFF26B1D"
+  }
+}

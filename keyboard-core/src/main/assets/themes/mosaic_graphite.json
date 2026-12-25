@@ -1,0 +1,50 @@
+{
+  "id": "preset_mosaic_graphite",
+  "name": "Mosaic Graphite",
+  "isLight": false,
+  "typeScale": "MEDIUM",
+  "category": "Essentials",
+  "colors": {
+    "primary": "#FFEF2D56",
+    "primaryVariant": "#FF748E54",
+    "secondary": "#FF424542",
+    "background": "#FF1D1E1D",
+    "surface": "#FF333333",
+    "surfaceVariant": "#FF424542",
+    "error": "#FFDC2626",
+    "onPrimary": "#FF000000",
+    "onSecondary": "#FFFDFFFC",
+    "onBackground": "#FFFDFFFC",
+    "onSurface": "#FFFDFFFC",
+    "onSurfaceVariant": "#FFC8CCC7",
+    "onError": "#FFFFFFFF",
+    "accentText": "#FFF19143",
+    "onAccentText": "#FF000000",
+    "outline": "#FF5A6356"
+  },
+  "keyStyle": {
+    "capStyle": "BEVEL_3D",
+    "cornerRadiusDp": 9.0,
+    "bevelDepthDp": 2.8,
+    "neonGlowRadiusDp": 0.0,
+    "borderEnabled": false,
+    "borderOpacity": 1.0,
+    "borderWidth": 1.0,
+    "hazeOpacity": 0.0,
+    "hazeRadius": 3.0,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0
+  },
+  "backgroundGradientAngle": 135.0,
+  "roleColors": {
+    "shiftBg": "#FF3D3936",
+    "backspaceBg": "#FF44363A",
+    "enterBg": "#FF748E54",
+    "enterFg": "#FFFDFFFC",
+    "spacebarBg": "#FF3B3F3B",
+    "spacebarGradientEnd": "#FF484E46",
+    "toolbarSurface": "#FF282A28",
+    "toolbarAccent": "#FFEF2D56"
+  }
+}

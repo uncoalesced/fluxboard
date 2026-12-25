@@ -1,9 +1,68 @@
 // Engineered by uncoalesced
 package com.uncoalesced.stickykeys.keyboardcore.theme
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import org.json.JSONArray
 import org.json.JSONObject
+
+@Immutable
+data class BackgroundGradient(
+    val colors: List<Color> = emptyList(),
+    val angleDegrees: Float = 135f,
+)
+
+@Immutable
+data class KeyRoleColors(
+    val shiftBg: Color? = null,
+    val backspaceBg: Color? = null,
+    val enterBg: Color? = null,
+    val enterFg: Color? = null,
+    val spacebarBg: Color? = null,
+    val spacebarGradientEnd: Color? = null,
+    val modifierBg: Color? = null,
+    val toolbarSurface: Color? = null,
+    val toolbarAccent: Color? = null,
+) {
+    fun toJson(): JSONObject =
+        JSONObject().apply {
+            shiftBg?.let { put("shiftBg", hexOf(it)) }
+            backspaceBg?.let { put("backspaceBg", hexOf(it)) }
+            enterBg?.let { put("enterBg", hexOf(it)) }
+            enterFg?.let { put("enterFg", hexOf(it)) }
+            spacebarBg?.let { put("spacebarBg", hexOf(it)) }
+            spacebarGradientEnd?.let { put("spacebarGradientEnd", hexOf(it)) }
+            modifierBg?.let { put("modifierBg", hexOf(it)) }
+            toolbarSurface?.let { put("toolbarSurface", hexOf(it)) }
+            toolbarAccent?.let { put("toolbarAccent", hexOf(it)) }
+        }
+
+    companion object {
+        fun fromJson(json: JSONObject?): KeyRoleColors {
+            if (json == null) return KeyRoleColors()
+            return KeyRoleColors(
+                shiftBg = json.optHexColor("shiftBg"),
+                backspaceBg = json.optHexColor("backspaceBg"),
+                enterBg = json.optHexColor("enterBg"),
+                enterFg = json.optHexColor("enterFg"),
+                spacebarBg = json.optHexColor("spacebarBg"),
+                spacebarGradientEnd = json.optHexColor("spacebarGradientEnd"),
+                modifierBg = json.optHexColor("modifierBg"),
+                toolbarSurface = json.optHexColor("toolbarSurface"),
+                toolbarAccent = json.optHexColor("toolbarAccent"),
+            )
+        }
+
+        private fun JSONObject.optHexColor(key: String): Color? =
+            optString(key).takeIf { it.isNotEmpty() }?.let {
+                Color(android.graphics.Color.parseColor(it))
+            }
+
+        private fun hexOf(color: Color): String =
+            String.format("#%08X", (0xFFFFFFFF and color.toArgb().toLong()))
+    }
+}
 
 data class KeyboardTheme(
     val id: String,
@@ -15,6 +74,14 @@ data class KeyboardTheme(
     val imageOverlayOpacity: Float = 0.4f,
     /** Per-key presentation overrides. Defaults to the shipped look. */
     val keyStyle: KeyStyle = KeyStyle.Default,
+    /** Gallery grouping category (e.g., Essentials, Inspired, Neon, Retro, Pastel & Minimal). */
+    val category: String = "Essentials",
+    /** Optional procedural gradient stops rendered behind keys when no image is set. */
+    val backgroundGradientColors: List<Color> = emptyList(),
+    /** Gradient angle in degrees. */
+    val backgroundGradientAngle: Float = 135f,
+    /** Optional role-specific accents for enter, shift, spacebar, modifiers, and chrome. */
+    val roleColors: KeyRoleColors = KeyRoleColors(),
 ) {
     fun toJson(): JSONObject {
         val json = JSONObject()
@@ -22,10 +89,24 @@ data class KeyboardTheme(
         json.put("name", name)
         json.put("isLight", isLight)
         json.put("typeScale", typeScale.name)
+        json.put("category", category)
         if (backgroundImagePath != null) {
             json.put("backgroundImagePath", backgroundImagePath)
         }
         json.put("imageOverlayOpacity", imageOverlayOpacity.toDouble())
+        if (backgroundGradientColors.isNotEmpty()) {
+            json.put(
+                "backgroundGradientColors",
+                JSONArray().apply {
+                    backgroundGradientColors.forEach { put(colorToHex(it)) }
+                },
+            )
+        }
+        json.put("backgroundGradientAngle", backgroundGradientAngle.toDouble())
+        val roleJson = roleColors.toJson()
+        if (roleJson.length() > 0) {
+            json.put("roleColors", roleJson)
+        }
 
         val colorsJson = JSONObject()
         colorsJson.put("primary", colorToHex(colors.primary))
@@ -248,6 +329,26 @@ data class KeyboardTheme(
             // stored theme would then crash the IME on every show.
             val imageOverlayOpacity =
                 json.optDouble("imageOverlayOpacity", 0.4).toFloat().coerceIn(0f, 1f)
+            val category = json.optString("category", "Essentials").ifBlank { "Essentials" }
+            val gradientArray = json.optJSONArray("backgroundGradientColors")
+            val gradientColors =
+                if (gradientArray != null) {
+                    buildList {
+                        for (i in 0 until gradientArray.length()) {
+                            val raw = gradientArray.optString(i)
+                            if (raw.isNotEmpty()) {
+                                runCatching { hexToColor(raw) }.onSuccess(::add)
+                            }
+                        }
+                    }
+                } else {
+                    emptyList()
+                }
+            val gradientAngle =
+                json
+                    .optDouble("backgroundGradientAngle", 135.0)
+                    .toFloat()
+                    .let { if (it.isFinite()) it else 135f }
 
             return KeyboardTheme(
                 id = json.getString("id"),
@@ -261,6 +362,10 @@ data class KeyboardTheme(
                 // the shipped presets in assets/themes. Those must keep loading as the
                 // untouched default rather than as a blank keyboard.
                 keyStyle = KeyStyle.fromJson(json.optJSONObject("keyStyle")),
+                category = category,
+                backgroundGradientColors = gradientColors,
+                backgroundGradientAngle = gradientAngle,
+                roleColors = KeyRoleColors.fromJson(json.optJSONObject("roleColors")),
             )
         }
 

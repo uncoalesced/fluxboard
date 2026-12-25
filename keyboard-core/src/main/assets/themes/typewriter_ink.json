@@ -1,0 +1,47 @@
+{
+  "id": "preset_typewriter_ink",
+  "name": "Typewriter Ink",
+  "isLight": true,
+  "typeScale": "MEDIUM",
+  "category": "Retro",
+  "colors": {
+    "primary": "#FFB8860B",
+    "primaryVariant": "#FF8A6205",
+    "secondary": "#FFD6C8AB",
+    "background": "#FFE8DEC8",
+    "surface": "#FFF7F1E3",
+    "surfaceVariant": "#FFD6C8AB",
+    "error": "#FFEF4444",
+    "onPrimary": "#FFFFFFFF",
+    "onSecondary": "#FF241E18",
+    "onBackground": "#FF241E18",
+    "onSurface": "#FF241E18",
+    "onSurfaceVariant": "#FF5C5042",
+    "onError": "#FFFFFFFF",
+    "accentText": "#FFB8860B",
+    "onAccentText": "#FFFFFFFF",
+    "outline": "#FF9C8E74"
+  },
+  "keyStyle": {
+    "capStyle": "BEVEL_3D",
+    "cornerRadiusDp": 16.0,
+    "bevelDepthDp": 3.5,
+    "neonGlowRadiusDp": 0.0,
+    "borderEnabled": true,
+    "borderOpacity": 0.9,
+    "borderWidth": 1.0,
+    "hazeOpacity": 0.0,
+    "hazeRadius": 3.0,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0,
+    "borderColor": "#FF786B58"
+  },
+  "backgroundGradientAngle": 135.0,
+  "roleColors": {
+    "enterBg": "#FF2E2620",
+    "enterFg": "#FFF7F1E3",
+    "toolbarSurface": "#FFE0D4BA",
+    "toolbarAccent": "#FFB8860B"
+  }
+}

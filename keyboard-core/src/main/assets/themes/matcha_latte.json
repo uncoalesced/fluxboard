@@ -1,0 +1,50 @@
+{
+  "id": "preset_matcha_latte",
+  "name": "Matcha Latte",
+  "isLight": true,
+  "typeScale": "MEDIUM",
+  "category": "Pastel & Minimal",
+  "colors": {
+    "primary": "#FF4F772D",
+    "primaryVariant": "#FF38571E",
+    "secondary": "#FFD7E2C8",
+    "background": "#FFEAF0E1",
+    "surface": "#FFFBFDF8",
+    "surfaceVariant": "#FFD7E2C8",
+    "error": "#FFEF4444",
+    "onPrimary": "#FFFFFFFF",
+    "onSecondary": "#FF24331A",
+    "onBackground": "#FF24331A",
+    "onSurface": "#FF24331A",
+    "onSurfaceVariant": "#FF586E48",
+    "onError": "#FFFFFFFF",
+    "accentText": "#FF4F772D",
+    "onAccentText": "#FFFFFFFF",
+    "outline": "#FFBECDAC"
+  },
+  "keyStyle": {
+    "capStyle": "ROUNDED",
+    "cornerRadiusDp": 11.0,
+    "bevelDepthDp": 0.0,
+    "neonGlowRadiusDp": 0.0,
+    "borderEnabled": false,
+    "borderOpacity": 1.0,
+    "borderWidth": 1.0,
+    "hazeOpacity": 0.0,
+    "hazeRadius": 3.0,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0
+  },
+  "backgroundGradientAngle": 150.0,
+  "backgroundGradientColors": [
+    "#FFECF2E4",
+    "#FFDFEAD2"
+  ],
+  "roleColors": {
+    "enterBg": "#FF4F772D",
+    "enterFg": "#FFFFFFFF",
+    "toolbarSurface": "#FFE2EAD7",
+    "toolbarAccent": "#FF4F772D"
+  }
+}

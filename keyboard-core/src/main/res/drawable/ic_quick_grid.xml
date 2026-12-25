@@ -1,12 +1,17 @@
-<?xml version="1.0" encoding="utf-8"?>
 <!-- Engineered by uncoalesced -->
-<!-- Sticker / emoji grid. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M4,4 L9,4 L9,9 L4,9 Z M9.5,4 L14.5,4 L14.5,9 L9.5,9 Z M15,4 L20,4 L20,9 L15,9 Z M4,9.5 L9,9.5 L9,14.5 L4,14.5 Z M9.5,9.5 L14.5,9.5 L14.5,14.5 L9.5,14.5 Z M15,9.5 L20,9.5 L20,14.5 L15,14.5 Z M4,15 L9,15 L9,20 L4,20 Z M9.5,15 L14.5,15 L14.5,20 L9.5,20 Z M15,15 L20,15 L20,20 L15,20 Z" />
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.9"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M4.5,6.5 C4.5,5.4 5.4,4.5 6.5,4.5 H9 C10.1,4.5 11,5.4 11,6.5 V9 C11,10.1 10.1,11 9,11 H6.5 C5.4,11 4.5,10.1 4.5,9 Z M13,6.5 C13,5.4 13.9,4.5 15,4.5 H17.5 C18.6,4.5 19.5,5.4 19.5,6.5 V9 C19.5,10.1 18.6,11 17.5,11 H15 C13.9,11 13,10.1 13,9 Z M4.5,15 C4.5,13.9 5.4,13 6.5,13 H9 C10.1,13 11,13.9 11,15 V17.5 C11,18.6 10.1,19.5 9,19.5 H6.5 C5.4,19.5 4.5,18.6 4.5,17.5 Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M16.25,13 C18.04,13 19.5,14.46 19.5,16.25 C19.5,18.04 18.04,19.5 16.25,19.5 C14.46,19.5 13,18.04 13,16.25 C13,14.46 14.46,13 16.25,13 Z" />
 </vector>

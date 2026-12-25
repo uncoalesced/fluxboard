@@ -1,0 +1,48 @@
+{
+  "id": "preset_commodore_cream",
+  "name": "Commodore Cream",
+  "isLight": true,
+  "typeScale": "MEDIUM",
+  "category": "Retro",
+  "colors": {
+    "primary": "#FFD67C2B",
+    "primaryVariant": "#FFA85C1B",
+    "secondary": "#FFB8AE9C",
+    "background": "#FFD6CCB8",
+    "surface": "#FFE8E0D0",
+    "surfaceVariant": "#FFB8AE9C",
+    "error": "#FFEF4444",
+    "onPrimary": "#FFFFFFFF",
+    "onSecondary": "#FF2E2620",
+    "onBackground": "#FF2E2620",
+    "onSurface": "#FF2E2620",
+    "onSurfaceVariant": "#FF61554A",
+    "onError": "#FFFFFFFF",
+    "accentText": "#FFD67C2B",
+    "onAccentText": "#FFFFFFFF",
+    "outline": "#FF968B7D"
+  },
+  "keyStyle": {
+    "capStyle": "BEVEL_3D",
+    "cornerRadiusDp": 6.0,
+    "bevelDepthDp": 4.2,
+    "neonGlowRadiusDp": 0.0,
+    "borderEnabled": false,
+    "borderOpacity": 1.0,
+    "borderWidth": 1.0,
+    "hazeOpacity": 0.0,
+    "hazeRadius": 3.0,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0
+  },
+  "backgroundGradientAngle": 135.0,
+  "roleColors": {
+    "shiftBg": "#FFA69B88",
+    "backspaceBg": "#FFA69B88",
+    "enterBg": "#FF4B3D34",
+    "enterFg": "#FFF5EFE4",
+    "toolbarSurface": "#FFCEC3AF",
+    "toolbarAccent": "#FFD67C2B"
+  }
+}
