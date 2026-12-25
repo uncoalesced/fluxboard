@@ -87,7 +87,7 @@ After installing:
   <img src="assets/screenshots/themes-grid.png" alt="All 26 FluxBoard theme presets, each shown on the keyboard and labelled with its name" width="100%">
 </p>
 
-There are 26 presets, from GameBoy DMG and Atari Retro to Paper Minimal and AMOLED Dark. v1.0.0-beta-02 ships three of them (Default Dark, Default Light and AMOLED Dark). The other 23 and Theme Studio as pictured here arrive in the next release, and you can build them from source once they land on `main`.
+There are 26 presets, from GameBoy DMG and Atari Retro to Paper Minimal and AMOLED Dark. v1.0.0-beta-02 ships three of them (Default Dark, Default Light and AMOLED Dark). The other 23 and Theme Studio as pictured here are on `main` and arrive in the next release.
 
 ### Customize a theme
 
