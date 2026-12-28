@@ -109,7 +109,7 @@ fun AppNavGraph(
     // read back as they arrive. A second, manual decode broke URIs that carry %3A or %2F.
     LaunchedEffect(initialImageUri) {
         if (!initialImageUri.isNullOrEmpty()) {
-            navController.navigate("crop/${Uri.encode(initialImageUri)}")
+            navController.navigate("studio/${Uri.encode(initialImageUri)}")
             onInitialImageHandled()
         }
     }
@@ -263,14 +263,14 @@ fun AppNavGraph(
                         StickersLibraryScreen(
                             onImagePicked = { uri ->
                                 val encodedUri = Uri.encode(uri)
-                                navController.navigate("crop/$encodedUri")
+                                navController.navigate("studio/$encodedUri")
                             },
                             onVideoPicked = { uri ->
                                 val encodedUri = Uri.encode(uri)
                                 navController.navigate("trim_video/$encodedUri")
                             },
                             onStickerClick = { stickerId ->
-                                navController.navigate("edit/$stickerId")
+                                navController.navigate("studio_edit/$stickerId")
                             },
                         )
                     }
@@ -354,7 +354,26 @@ fun AppNavGraph(
                         )
                     }
 
-                    // Edit Flow
+                    // Unified Mini Sticker Editor (single screen with optional tool tabs)
+                    composable("studio/{uri}") { backStackEntry ->
+                        val uri = backStackEntry.arguments?.getString("uri") ?: ""
+                        com.uncoalesced.stickykeys.ui.screens.studio.StickerStudioScreen(
+                            sourceUriString = uri,
+                            onComplete = backToStickers,
+                            onCancel = backToStickers,
+                        )
+                    }
+
+                    composable("studio_edit/{stickerId}") { backStackEntry ->
+                        val stickerId = backStackEntry.arguments?.getString("stickerId") ?: ""
+                        com.uncoalesced.stickykeys.ui.screens.studio.StickerStudioScreen(
+                            stickerId = stickerId,
+                            onComplete = backToStickers,
+                            onCancel = backToStickers,
+                        )
+                    }
+
+                    // Legacy Edit Flow (retained for direct deep-link safety)
                     composable("edit/{stickerId}") { backStackEntry ->
                         val stickerId = backStackEntry.arguments?.getString("stickerId") ?: ""
                         com.uncoalesced.stickykeys.ui.screens.edit.EditStickerScreen(

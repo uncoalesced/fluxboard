@@ -47,8 +47,10 @@ Full notices and upstream URLs are recorded in [`THIRD_PARTY_NOTICES.txt`](../TH
 - **GammaCorpus v2 50k** (`rubenroy/GammaCorpus-v2-50k`) — Apache License 2.0.
 - **Formal Indian English Delta** (`dictionary-tools/build_en_in_dict.py`) — MIT License, Copyright (c) FluxBoard / uncoalesced contributors.
 
-### Optional Sticker Segmentation Models (`sticker-models-v1`)
+### Optional Sticker Segmentation Model
 
-- **U2NetP (Fast, 320px)** — Apache License 2.0 (`xuebinqin/U-2-Net`; ONNX via `danielgatis/rembg` v0.0.0, MIT).
-- **ISNet General INT8 QDQ (Balanced, 1024px)** — MIT License, Copyright (c) imgly GmbH (`xrds/isnet-general-onnx-int8`; upstream `xuebinqin/DIS`, Apache-2.0).
 - **BiRefNet-Lite FP16 (Studio, 512px)** — MIT License, Copyright (c) 2024 ZhengPeng; Copyright (c) 2026 Studio Ludens V.O.F. (`studioludens/birefnet-lite-512`).
+
+### Unified Mini Sticker Editor Adaptations
+
+- **ImageToolbox** — Apache License 2.0, Copyright (c) T8RIN (`https://github.com/T8RIN/ImageToolbox`). Patterns adapted for weight-based WebP export scaling (`AndroidWeightImageScaler`), MediaStore gallery saving (`SavingFolder`), zoomable preview canvas, and erase/restore touch-up controls.

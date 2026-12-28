@@ -30,6 +30,8 @@ import com.uncoalesced.stickykeys.keyboardcore.domain.policy.PolicyContext
 import com.uncoalesced.stickykeys.keyboardcore.domain.policy.PolicyDecision
 import com.uncoalesced.stickykeys.keyboardcore.domain.policy.UndoCoordinator
 import com.uncoalesced.stickykeys.keyboardcore.domain.policy.UndoEntry
+import com.uncoalesced.stickykeys.keyboardcore.emoji.EmojiRepository
+import com.uncoalesced.stickykeys.keyboardcore.emoji.EmojiSuggestionEngine
 import com.uncoalesced.stickykeys.keyboardcore.haptics.HapticsManager
 import com.uncoalesced.stickykeys.keyboardcore.layout.KeyboardLayoutConfig
 import com.uncoalesced.stickykeys.keyboardcore.layout.LayoutManager
@@ -64,9 +66,43 @@ class TypingViewModel
         private val usageLog: UsageRecorder,
         private val typingStats: TypingStatsStore,
         private val clipChipTracker: ClipChipTracker = ClipChipTracker(),
+        private val emojiRepository: EmojiRepository? = null,
     ) : ViewModel() {
         private val _suggestions = MutableStateFlow<List<String>>(emptyList())
         val suggestions: StateFlow<List<String>> = _suggestions
+
+        private val _emojiSuggestions = MutableStateFlow<List<String>>(emptyList())
+        val emojiSuggestions: StateFlow<List<String>> = _emojiSuggestions.asStateFlow()
+
+        private val emojiEngineMutex = kotlinx.coroutines.sync.Mutex()
+
+        @Volatile
+        private var emojiSuggestionEngine: EmojiSuggestionEngine? = null
+
+        internal fun attachEmojiSuggestionEngine(engine: EmojiSuggestionEngine) {
+            emojiSuggestionEngine = engine
+        }
+
+        private suspend fun ensureEmojiSuggestionEngine(): EmojiSuggestionEngine? {
+            emojiSuggestionEngine?.let { return it }
+            val repo = emojiRepository ?: return null
+            return emojiEngineMutex.lock().let {
+                try {
+                    emojiSuggestionEngine?.let { return it }
+                    val groups = repo.groups()
+                    kotlinx.coroutines
+                        .withContext(kotlinx.coroutines.Dispatchers.Default) {
+                            EmojiSuggestionEngine(groups)
+                        }.also { emojiSuggestionEngine = it }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                } finally {
+                    emojiEngineMutex.unlock()
+                }
+            }
+        }
 
         private val undoCoordinator = UndoCoordinator()
         private val autoCorrectPolicy = AutoCorrectPolicy()
@@ -376,6 +412,11 @@ class TypingViewModel
             return flow.value as? Boolean ?: false
         }
 
+        private fun isEmojiSuggestionsEnabled(): Boolean {
+            val flow: StateFlow<Any?> = keyboardPreferences.suggestEmojisEnabled
+            return flow.value as? Boolean ?: false
+        }
+
         /** Panel sizing, chosen by the user rather than fixed. See `ImePanelHeight`. */
         val keyboardHeightPercent: StateFlow<Int> = keyboardPreferences.keyboardHeightPercent
         val keyboardBottomPaddingDp: StateFlow<Int> = keyboardPreferences.keyboardBottomPaddingDp
@@ -628,6 +669,7 @@ class TypingViewModel
             twoWordsBack = null
             previousWord = null
             _suggestions.value = emptyList()
+            _emojiSuggestions.value = emptyList()
             lastOfferedWord = null
             lastOfferedWordForOverride = null
             lastOfferedCorrections = emptyList()
@@ -727,6 +769,7 @@ class TypingViewModel
                 generation++
                 decodeCoordinator.cancelActive()
                 _suggestions.value = emptyList()
+                _emojiSuggestions.value = emptyList()
             }
         }
 
@@ -1261,6 +1304,7 @@ class TypingViewModel
                 currentWordTouches.clear()
             }
             _suggestions.value = emptyList()
+            _emojiSuggestions.value = emptyList()
             clearUndoState()
             // A terminator opens a sentence only once a space follows it: "google.com", "3.5".
             appendTail(text)
@@ -1398,6 +1442,7 @@ class TypingViewModel
                         backspacedWord = null
                         if (previousWord == null || pastSentenceEnd()) {
                             _suggestions.value = emptyList()
+                            _emojiSuggestions.value = emptyList()
                         } else {
                             updateSuggestions()
                         }
@@ -1406,6 +1451,7 @@ class TypingViewModel
                         // While the word was still shrinking the ordinary prefix suggestions cover
                         // this already -- "hello" is among the completions of "hell".
                         _suggestions.value = listOfNotNull(backspacedWord)
+                        _emojiSuggestions.value = emptyList()
                     }
                 } else {
                     updateSuggestions()
@@ -1434,6 +1480,7 @@ class TypingViewModel
                 updateSuggestions()
             } else if (previousWord == null || pastSentenceEnd()) {
                 _suggestions.value = emptyList()
+                _emojiSuggestions.value = emptyList()
             } else {
                 updateSuggestions()
             }
@@ -1449,6 +1496,7 @@ class TypingViewModel
             backspacedWord = null
             currentWord = ""
             _suggestions.value = emptyList()
+            _emojiSuggestions.value = emptyList()
             _undoState.value =
                 undoCoordinator.extendSuffixOnSpace(::endsAWord)?.toUndoAction()
             // The space is what turns "Hello." into a sentence start, and "John" into a word
@@ -1482,6 +1530,7 @@ class TypingViewModel
             twoWordsBack = null
             previousWord = null
             _suggestions.value = emptyList()
+            _emojiSuggestions.value = emptyList()
             clearUndoState()
             // A new line, or a double-space full stop: either way nothing before it matters.
             textTail = ""
@@ -1727,6 +1776,7 @@ class TypingViewModel
             )
             currentWord = ""
             _suggestions.value = emptyList()
+            _emojiSuggestions.value = emptyList()
             if (!incognitoState.active.value) {
                 val learnSpatial =
                     !_fieldKind.value.isSensitive &&
@@ -1885,6 +1935,7 @@ class TypingViewModel
         fun onWordFinished(word: String) {
             currentWord = ""
             _suggestions.value = emptyList()
+            _emojiSuggestions.value = emptyList()
             if (word.isNotBlank()) {
                 learn(word)
             }
@@ -1908,6 +1959,7 @@ class TypingViewModel
                 currentWordTouches.clear()
             }
             _suggestions.value = emptyList()
+            _emojiSuggestions.value = emptyList()
         }
 
         /**
@@ -2016,6 +2068,7 @@ class TypingViewModel
             }
             currentWord = ""
             _suggestions.value = emptyList()
+            _emojiSuggestions.value = emptyList()
             // The tap replaced the word under the caret with the suggestion and a space, so it
             // ends a word the way the space bar does: a shift still armed from a sentence start
             // would otherwise capitalize the word after it.
@@ -2027,6 +2080,34 @@ class TypingViewModel
             // after a space bar press and the strip should say the same thing it would there.
             // Without this, taking a suggestion left the strip permanently blank until the next
             // keystroke -- which reads as the tap having broken something.
+            updateSuggestions()
+        }
+
+        /**
+         * Handles an explicit tap on an emoji suggestion chip in the suggestion strip.
+         *
+         * Emojis are strictly opt-in via tap and never auto-committed on Spacebar.
+         */
+        fun onEmojiSuggestionSelected(glyph: String) {
+            if (glyph.isBlank()) return
+            val replacedWord = currentWord
+            clearOfferedCorrections()
+            lastConsumedGlide = null
+            currentWord = ""
+            _suggestions.value = emptyList()
+            _emojiSuggestions.value = emptyList()
+            if (replacedWord.isNotBlank() &&
+                !incognitoState.active.value &&
+                !_fieldKind.value.isSensitive &&
+                !literalField
+            ) {
+                viewModelScope.launch {
+                    predictionEngine.learnEmojiAffinity(replacedWord, glyph)
+                }
+            }
+            setTail(textTail.dropLastWhile { !it.isWhitespace() } + glyph + " ")
+            atSentenceStart = capitalAfter(textTail)
+            publishAutoCapitalize()
             updateSuggestions()
         }
 
@@ -2049,6 +2130,7 @@ class TypingViewModel
                 suggestionJob?.cancel()
                 suggestionJob = null
                 _suggestions.value = emptyList()
+                _emojiSuggestions.value = emptyList()
                 return
             }
             // Captured before the lookup is dispatched and re-checked before the result is
@@ -2138,10 +2220,29 @@ class TypingViewModel
                         } else {
                             predictionEngine.getSuggestions(prefix, previousWord)
                         }
+                    val emojiResults =
+                        if (prefix.isNotBlank() &&
+                            isEmojiSuggestionsEnabled() &&
+                            !_fieldKind.value.isSensitive &&
+                            !literalField
+                        ) {
+                            ensureEmojiSuggestionEngine()
+                                ?.suggestFor(prefix, EmojiSuggestionEngine.DEFAULT_LIMIT)
+                                .orEmpty()
+                        } else {
+                            emptyList()
+                        }
                     if (token == generation && !_fieldKind.value.isSensitive && !literalField) {
                         _suggestions.value = results
+                        _emojiSuggestions.value =
+                            if (isEmojiSuggestionsEnabled()) {
+                                emojiResults
+                            } else {
+                                emptyList()
+                            }
                     } else if (_fieldKind.value.isSensitive || literalField) {
                         _suggestions.value = emptyList()
+                        _emojiSuggestions.value = emptyList()
                     }
                 }
         }

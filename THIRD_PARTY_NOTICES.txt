@@ -143,3 +143,17 @@ Manifest: sticker-core/src/main/assets/segmentation_manifest.json
 3.7 zxing-android-embedded 4.3.0 (com.journeyapps:zxing-android-embedded)
     License: Apache License 2.0
     Source: https://github.com/journeyapps/zxing-android-embedded
+
+
+4. Adapted Pure-Kotlin UI / Image Editor Patterns
+------------------------------------------------
+
+4.1 ImageToolbox (T8RIN)
+    License: Apache License 2.0
+    Copyright: Copyright (c) T8RIN
+    Source: https://github.com/T8RIN/ImageToolbox
+    Usage: Pure-Kotlin patterns adapted in :sticker-core and :app for the
+    unified mini sticker editor (weight-based WebP scaling modeled on
+    AndroidWeightImageScaler, MediaStore gallery export modeled on
+    SavingFolder, zoomable preview canvas, and erase/restore touch-up).
+    Zero new native libraries or Maven dependencies were added.

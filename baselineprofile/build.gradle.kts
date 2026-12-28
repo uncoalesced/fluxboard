@@ -19,7 +19,7 @@ android {
     defaultConfig {
         // Macrobenchmark needs API 28; profile capture without root needs 33.
         minSdk = 28
-        targetSdk = 36
+        targetSdk = 37
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The benchmark build types install the app under this id (see app/build.gradle.kts),
         // beside the user's own copy. The plugin does not pass it on connected devices.

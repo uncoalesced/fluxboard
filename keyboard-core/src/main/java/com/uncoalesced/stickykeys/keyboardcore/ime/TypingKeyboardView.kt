@@ -368,6 +368,17 @@ fun TypingKeyboardView(
             typingViewModel,
             keyboardController.phantomSpace,
         )
+    val onEmojiSuggestionTap =
+        remember(keyboardController, typingViewModel) {
+            { glyph: String ->
+                val span = currentWordSpan(keyboardController)
+                keyboardController.replaceTextBeforeCursor(span, "$glyph ")
+                if (keyboardController.allowsAutoSpace) {
+                    keyboardController.phantomSpace?.arm()
+                }
+                typingViewModel.onEmojiSuggestionSelected(glyph)
+            }
+        }
     val onClipChipTap =
         remember(keyboardController, typingViewModel) {
             { text: String ->
@@ -569,12 +580,14 @@ fun TypingKeyboardView(
                             SuggestionAndVoiceStrip(
                                 voiceState = voiceState,
                                 suggestionsState = typingViewModel.suggestions,
+                                emojiSuggestionsState = typingViewModel.emojiSuggestions,
                                 undoStateFlow = typingViewModel.undoState,
                                 incognito = incognito,
                                 fieldKind = fieldKind,
                                 shownClip = shownClip,
                                 clipPreview = clipPreview,
                                 onSuggestionTap = onSuggestionTap,
+                                onEmojiSuggestionTap = onEmojiSuggestionTap,
                                 onClipChipTap = onClipChipTap,
                                 onUndoTap = onUndoTap,
                                 onMicClick = onMicClick,
@@ -956,12 +969,14 @@ internal fun formatClipChipLabel(text: String): String = WS_RUN.replace(text, " 
 private fun SuggestionAndVoiceStrip(
     voiceState: StateFlow<VoiceSessionState>,
     suggestionsState: StateFlow<List<String>>,
+    emojiSuggestionsState: StateFlow<List<String>>,
     undoStateFlow: StateFlow<UndoAction?>,
     incognito: Boolean,
     fieldKind: FieldKind,
     shownClip: String?,
     clipPreview: String?,
     onSuggestionTap: (String) -> Unit,
+    onEmojiSuggestionTap: (String) -> Unit,
     onClipChipTap: (String) -> Unit,
     onUndoTap: (UndoAction) -> Unit,
     onMicClick: () -> Unit,
@@ -973,6 +988,7 @@ private fun SuggestionAndVoiceStrip(
     // ~30 Hz voice RMS emissions only recompose this strip and never TypingKeyboardView.
     val activeVoice by voiceState.collectAsState()
     val suggestions by suggestionsState.collectAsState()
+    val emojiSuggestions by emojiSuggestionsState.collectAsState()
     val activeUndo = undoStateFlow.collectAsState().value
     val allowVoice = !incognito && fieldKind != FieldKind.PIN
 
@@ -1008,7 +1024,7 @@ private fun SuggestionAndVoiceStrip(
                 )
             } else if (shownClip != null && clipPreview != null) {
                 val clipIcon = painterResource(R.drawable.ic_key_clipboard)
-                if (suggestions.isEmpty()) {
+                if (suggestions.isEmpty() && emojiSuggestions.isEmpty()) {
                     StripChip(
                         label = clipPreview,
                         description = "Paste from clipboard: $clipPreview",
@@ -1026,6 +1042,14 @@ private fun SuggestionAndVoiceStrip(
                             onClick = { onSuggestionTap(suggestion) },
                         )
                     }
+                    emojiSuggestions.take(1).forEach { glyph ->
+                        StripChip(
+                            label = glyph,
+                            description = "Insert emoji",
+                            color = StickyKeysTheme.colors.onSurface,
+                            onClick = { onEmojiSuggestionTap(glyph) },
+                        )
+                    }
                     StripChip(
                         label = clipPreview,
                         description = "Paste from clipboard: $clipPreview",
@@ -1036,12 +1060,21 @@ private fun SuggestionAndVoiceStrip(
                     )
                 }
             } else {
-                suggestions.forEach { suggestion ->
+                val wordLimit = if (emojiSuggestions.isNotEmpty()) 2 else 3
+                suggestions.take(wordLimit).forEach { suggestion ->
                     StripChip(
                         label = suggestion,
                         description = "Suggestion: $suggestion",
                         color = StickyKeysTheme.colors.onSurface,
                         onClick = { onSuggestionTap(suggestion) },
+                    )
+                }
+                emojiSuggestions.take(2).forEach { glyph ->
+                    StripChip(
+                        label = glyph,
+                        description = "Insert emoji",
+                        color = StickyKeysTheme.colors.onSurface,
+                        onClick = { onEmojiSuggestionTap(glyph) },
                     )
                 }
             }

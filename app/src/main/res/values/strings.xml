@@ -183,6 +183,8 @@
     <string name="settings_bloom_learning_summary">Adapts key touch targets to your personal glide trajectory on-device. 100% private.</string>
     <string name="settings_personalized_learning_title">Personalized learning</string>
     <string name="settings_personalized_learning_summary">Learn words and phrases privately on-device to improve predictions. Never leaves your phone.</string>
+    <string name="settings_suggest_emojis_title">Suggest emojis in autocorrect</string>
+    <string name="settings_suggest_emojis_summary">Show matching emoji chips in the suggestion strip as you type. Tap to insert.</string>
     <string name="settings_clear_learned_data">Clear learned data</string>
     <string name="settings_clear_learned_data_title">Clear learned data?</string>
     <string name="settings_clear_learned_data_message">Reset learned vocabulary and phrase patterns? This cannot be undone.</string>

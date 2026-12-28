@@ -70,6 +70,7 @@ class KeyboardSettingsViewModel
         val glideTyping = preferences.glideTypingEnabled
         val bloomTypeLearning = preferences.bloomTypeBiomechanicalLearning
         val personalizedLearning = preferences.personalizedLearningEnabled
+        val suggestEmojis = preferences.suggestEmojisEnabled
         val englishVariantOverride = preferences.englishVariantOverride
         val voiceOnboardingDone = preferences.voiceOnboardingDone
 
@@ -79,6 +80,8 @@ class KeyboardSettingsViewModel
             preferences.setBloomTypeBiomechanicalLearning(enabled)
 
         fun setPersonalizedLearning(enabled: Boolean) = preferences.setPersonalizedLearning(enabled)
+
+        fun setSuggestEmojis(enabled: Boolean) = preferences.setSuggestEmojis(enabled)
 
         fun setKeySizePercent(percent: Int) = preferences.setKeySizePercent(percent)
 

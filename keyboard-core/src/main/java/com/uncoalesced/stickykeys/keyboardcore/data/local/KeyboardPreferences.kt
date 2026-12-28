@@ -291,6 +291,16 @@ class KeyboardPreferences
             _personalizedLearningEnabled.value = enabled
         }
 
+        private val _suggestEmojisEnabled =
+            MutableStateFlow(prefs.getBoolean(KEY_SUGGEST_EMOJIS, true))
+        val suggestEmojisEnabled: StateFlow<Boolean> =
+            _suggestEmojisEnabled.asStateFlow()
+
+        fun setSuggestEmojis(enabled: Boolean) {
+            prefs.edit().putBoolean(KEY_SUGGEST_EMOJIS, enabled).apply()
+            _suggestEmojisEnabled.value = enabled
+        }
+
         private fun readKeySizePercent(): Int =
             prefs
                 .getInt("key_size_percent", DEFAULT_KEY_SIZE_PERCENT)
@@ -588,6 +598,8 @@ class KeyboardPreferences
             private const val EMOJI_SEPARATOR = "\u001F"
 
             private const val KEY_RECENT_EMOJI = "recent_emoji"
+
+            private const val KEY_SUGGEST_EMOJIS = "suggest_emojis_in_autocorrect"
 
             const val DEFAULT_KEY_SIZE_PERCENT = 100
 

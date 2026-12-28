@@ -43,6 +43,7 @@ internal class ImeViewModelFactory(
                 usageLog,
                 typingStats,
                 clipChip,
+                emojiRepository,
             ) as T
         } else if (modelClass.isAssignableFrom(ClipboardIMEViewModel::class.java)) {
             return ClipboardIMEViewModel(clipboardDao, clipChip) as T

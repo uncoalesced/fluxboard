@@ -392,6 +392,10 @@ private fun TypingSection(
         stringResource(R.string.settings_personalized_learning_title)
     val summaryPersonalizedLearning =
         stringResource(R.string.settings_personalized_learning_summary)
+    val labelSuggestEmojis =
+        stringResource(R.string.settings_suggest_emojis_title)
+    val summarySuggestEmojis =
+        stringResource(R.string.settings_suggest_emojis_summary)
     val labelDoubleSpace = stringResource(R.string.text_double_space_period)
     val summaryDoubleSpace = stringResource(R.string.text_double_space_period_summary)
     val labelEnglishVariant = stringResource(R.string.text_english_variant)
@@ -407,6 +411,7 @@ private fun TypingSection(
             labelGlideTyping,
             labelDoubleSpace,
             labelPersonalizedLearning,
+            labelSuggestEmojis,
             labelEnglishVariant,
             labelVoiceTyping,
             summaryVoiceTyping,
@@ -421,6 +426,7 @@ private fun TypingSection(
     val glideTyping by viewModel.glideTyping.collectAsStateWithLifecycle()
     val bloomTypeLearning by viewModel.bloomTypeLearning.collectAsStateWithLifecycle()
     val personalizedLearning by viewModel.personalizedLearning.collectAsStateWithLifecycle()
+    val suggestEmojis by viewModel.suggestEmojis.collectAsStateWithLifecycle()
     val englishVariantOverride by viewModel.englishVariantOverride.collectAsStateWithLifecycle()
     val keyboardIcon = ImageVector.vectorResource(R.drawable.ic_nav_keyboard)
 
@@ -517,6 +523,14 @@ private fun TypingSection(
                 summary = summaryPersonalizedLearning,
                 checked = personalizedLearning,
                 onCheckedChange = { viewModel.setPersonalizedLearning(it) },
+            )
+        }
+        if (matchesQuery(searchQuery, labelSuggestEmojis, summarySuggestEmojis)) {
+            SettingsSwitchRow(
+                title = labelSuggestEmojis,
+                summary = summarySuggestEmojis,
+                checked = suggestEmojis,
+                onCheckedChange = { viewModel.setSuggestEmojis(it) },
             )
         }
         if (matchesQuery(searchQuery, labelDoubleSpace, summaryDoubleSpace)) {
