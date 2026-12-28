@@ -9,9 +9,21 @@ import com.uncoalesced.stickykeys.keyboardcore.clipboard.ClipChipTracker
 import com.uncoalesced.stickykeys.keyboardcore.data.local.KeyboardPreferences
 import com.uncoalesced.stickykeys.keyboardcore.diagnostics.TypingStatsStore
 import com.uncoalesced.stickykeys.keyboardcore.diagnostics.UsageRecorder
+import com.uncoalesced.stickykeys.keyboardcore.domain.decoder.ContextSequence
+import com.uncoalesced.stickykeys.keyboardcore.domain.decoder.DecodeCoordinator
+import com.uncoalesced.stickykeys.keyboardcore.domain.decoder.DecodeRequest
+import com.uncoalesced.stickykeys.keyboardcore.domain.decoder.DecodeResponse
+import com.uncoalesced.stickykeys.keyboardcore.domain.decoder.DecoderEngine
+import com.uncoalesced.stickykeys.keyboardcore.domain.decoder.KotlinBloomDecoderEngine
+import com.uncoalesced.stickykeys.keyboardcore.domain.decoder.PrivacyMode
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.PredictionEngine
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.SmartKeyHitbox
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.TouchPoint
+import com.uncoalesced.stickykeys.keyboardcore.domain.policy.AutoCorrectPolicy
+import com.uncoalesced.stickykeys.keyboardcore.domain.policy.PolicyContext
+import com.uncoalesced.stickykeys.keyboardcore.domain.policy.PolicyDecision
+import com.uncoalesced.stickykeys.keyboardcore.domain.policy.UndoCoordinator
+import com.uncoalesced.stickykeys.keyboardcore.domain.policy.UndoEntry
 import com.uncoalesced.stickykeys.keyboardcore.haptics.HapticsManager
 import com.uncoalesced.stickykeys.keyboardcore.layout.KeyboardLayoutConfig
 import com.uncoalesced.stickykeys.keyboardcore.layout.LayoutManager
@@ -50,8 +62,163 @@ class TypingViewModel
         private val _suggestions = MutableStateFlow<List<String>>(emptyList())
         val suggestions: StateFlow<List<String>> = _suggestions
 
+        private val undoCoordinator = UndoCoordinator()
+        private val autoCorrectPolicy = AutoCorrectPolicy()
+        private val kotlinDecoderEngine: DecoderEngine =
+            KotlinBloomDecoderEngine(predictionEngine)
+        private val decodeCoordinator = DecodeCoordinator(kotlinEngine = kotlinDecoderEngine)
+
+        /**
+         * Hook invoked when a non-incognito autocorrection is undone or backspace-reverted.
+         */
+        var onAutocorrectRevertedHook:
+            ((original: String, corrected: String, priorWord: String?) -> Unit)? =
+            { orig, corr, prior ->
+                if (!incognitoState.active.value &&
+                    !_fieldKind.value.isSensitive &&
+                    !literalField
+                ) {
+                    predictionEngine.personalLearningEngine.onAutocorrectReverted(
+                        priorWord = prior,
+                        twoWordsBack = twoWordsBack,
+                        typed = orig,
+                        wrong = corr,
+                    )
+                }
+            }
+
+        /**
+         * Hook invoked when the user explicitly selects the verbatim chip over an offered fix.
+         */
+        var onVerbatimOverrideHook:
+            ((typed: String, offered: String, priorWord: String?) -> Unit)? =
+            { typed, offered, prior ->
+                if (!incognitoState.active.value &&
+                    !_fieldKind.value.isSensitive &&
+                    !literalField
+                ) {
+                    predictionEngine.personalLearningEngine.onVerbatimOverride(
+                        priorWord = prior,
+                        twoWordsBack = twoWordsBack,
+                        typed = typed,
+                        offeredCorrection = offered,
+                    )
+                }
+            }
+
+        private fun clearOfferedCorrections() {
+            lastOfferedWord = null
+            lastOfferedWordForOverride = null
+            lastOfferedCorrections = emptyList()
+            lastOfferedPriorWord = null
+            lastOfferedGeneration = -1
+        }
+
         private val _undoState = MutableStateFlow<UndoAction?>(null)
         val undoState: StateFlow<UndoAction?> = _undoState
+
+        private fun UndoEntry.toUndoAction(): UndoAction =
+            UndoAction(
+                original = original,
+                corrected = corrected,
+                priorWord = priorWord,
+                suffix = suffix,
+            )
+
+        private fun clearUndoState() {
+            undoCoordinator.clear()
+            clearOfferedCorrections()
+            _undoState.value = null
+        }
+
+        private fun recordUndoState(
+            original: String,
+            corrected: String,
+            priorWord: String?,
+            suffix: String,
+        ) {
+            val entry = undoCoordinator.record(original, corrected, priorWord, suffix)
+            _undoState.value = entry.toUndoAction()
+        }
+
+        private fun consumeUndoState(): UndoEntry? {
+            val entry = undoCoordinator.consume()
+            _undoState.value = null
+            return entry
+        }
+
+        /** Runtime toggle routing [decodeRequest] / [preemptiveWarm] to the native decoder. */
+        fun setUseNativeDecoder(enabled: Boolean) {
+            decodeCoordinator.useNativeDecoder = enabled
+        }
+
+        /** Cancels any in-flight request on the confined decode lane. */
+        fun cancelPendingDecode() {
+            decodeCoordinator.cancelActive()
+        }
+
+        /** Lightweight finger-down warm-up hint dispatched off Main on the decode lane. */
+        fun preemptiveWarm(firstChar: Char?) {
+            if (_fieldKind.value.isSensitive || literalField) return
+            val ctx =
+                ContextSequence(
+                    previousWord = previousWord,
+                    twoWordsBack = twoWordsBack,
+                    textBeforeCaret = textTail.ifEmpty { null },
+                    atSentenceStart = atSentenceStart,
+                )
+            viewModelScope.launch {
+                decodeCoordinator.preemptiveWarm(ctx, firstChar)
+            }
+        }
+
+        /** Runs an immutable [DecodeRequest] through the confined [DecodeCoordinator]. */
+        suspend fun decodeRequest(request: DecodeRequest): DecodeResponse {
+            val effectivePrivacy =
+                when {
+                    request.privacyMode == PrivacyMode.SENSITIVE_PASSWORD ||
+                        _fieldKind.value.isSensitive -> PrivacyMode.SENSITIVE_PASSWORD
+                    incognitoState.active.value -> PrivacyMode.INCOGNITO
+                    else -> request.privacyMode
+                }
+            return decodeCoordinator.decode(
+                request.copy(
+                    sessionId = _inputSession.value,
+                    generation = generation,
+                    privacyMode = effectivePrivacy,
+                ),
+            )
+        }
+
+        /** Evaluates [AutoCorrectPolicy] purely against live ViewModel gates. */
+        fun evaluateAutoCorrectPolicy(
+            response: DecodeResponse,
+            typedText: String,
+            isRevertedVerbatim: Boolean = false,
+            isComposingPreviewAllowed: Boolean = false,
+        ): PolicyDecision =
+            autoCorrectPolicy.evaluate(
+                response = response,
+                context =
+                    PolicyContext(
+                        autoCorrectEnabled = keyboardPreferences.autoCorrectEnabled.value,
+                        isSensitiveOrLiteral = _fieldKind.value.isSensitive || literalField,
+                        isRevertedVerbatim = isRevertedVerbatim,
+                        isComposingPreviewAllowed = isComposingPreviewAllowed,
+                        adaptiveThresholdOffset = predictionEngine.adaptiveThresholdOffset(),
+                        typedText = typedText,
+                    ),
+            )
+
+        /** Signals that the user chose [typed] verbatim over an offered correction [offered]. */
+        fun notifyVerbatimOverride(
+            typed: String,
+            offered: String,
+            priorWord: String? = previousWord,
+        ) {
+            if (incognitoState.active.value || _fieldKind.value.isSensitive || literalField) return
+            onVerbatimOverrideHook?.invoke(typed, offered, priorWord)
+        }
 
         private val _shouldAutoCapitalize = MutableStateFlow(false)
         val shouldAutoCapitalize: StateFlow<Boolean> = _shouldAutoCapitalize
@@ -334,7 +501,11 @@ class TypingViewModel
             twoWordsBack = null
             previousWord = null
             _suggestions.value = emptyList()
-            _undoState.value = null
+            lastOfferedWord = null
+            lastOfferedWordForOverride = null
+            lastOfferedCorrections = emptyList()
+            clearUndoState()
+            decodeCoordinator.cancelActive()
             synchronized(currentWordTouches) {
                 currentWordTouches.clear()
             }
@@ -398,6 +569,11 @@ class TypingViewModel
                 currentWordTouches.clear()
             }
             predictionEngine.clearReverts()
+            lastOfferedWord = null
+            lastOfferedWordForOverride = null
+            lastOfferedCorrections = emptyList()
+            clearUndoState()
+            decodeCoordinator.cancelActive()
             publishPrivacy()
         }
 
@@ -422,6 +598,7 @@ class TypingViewModel
             predictionEngine.personalLearningEngine.isIncognitoOrPassword = isPrivate
             if (effective.isSensitive) {
                 generation++
+                decodeCoordinator.cancelActive()
                 _suggestions.value = emptyList()
             }
         }
@@ -455,7 +632,7 @@ class TypingViewModel
             stroke: com.uncoalesced.stickykeys.keyboardcore.domain.engine.GlideStroke? = null,
         ) {
             currentWord = ""
-            _undoState.value = null
+            clearUndoState()
             generation++
             // The glide wrote the word and its own trailing space.
             appendTail("$word ")
@@ -690,7 +867,7 @@ class TypingViewModel
             if (text.isBlank()) return
             currentWord = ""
             backspacedWord = null
-            _undoState.value = null
+            clearUndoState()
             generation++
             appendTail("$text ")
             atSentenceStart = capitalAfter(textTail)
@@ -847,7 +1024,7 @@ class TypingViewModel
                     currentWordTouches.add(touchPoint ?: TouchPoint(char[0], 0f, 0f))
                 }
             }
-            _undoState.value = null // Typing clears undo state
+            clearUndoState() // Typing clears undo state
             generation++
             appendTail(char)
             atSentenceStart = capitalAfter(textTail)
@@ -905,7 +1082,7 @@ class TypingViewModel
                 currentWordTouches.clear()
             }
             _suggestions.value = emptyList()
-            _undoState.value = null
+            clearUndoState()
             // A terminator opens a sentence only once a space follows it: "google.com", "3.5".
             appendTail(text)
             atSentenceStart = capitalAfter(textTail)
@@ -941,7 +1118,7 @@ class TypingViewModel
          */
         internal fun canDeleteLocally(): Boolean =
             lastGlideCommit == null &&
-                _undoState.value == null &&
+                undoCoordinator.current() == null &&
                 currentWord.length >= 2 &&
                 textTail.isNotEmpty()
 
@@ -1093,16 +1270,8 @@ class TypingViewModel
             backspacedWord = null
             currentWord = ""
             _suggestions.value = emptyList()
-            val pendingUndo = _undoState.value
             _undoState.value =
-                if (pendingUndo != null &&
-                    pendingUndo.suffix.length == 1 &&
-                    endsAWord(pendingUndo.suffix)
-                ) {
-                    pendingUndo.copy(suffix = pendingUndo.suffix + " ")
-                } else {
-                    null
-                }
+                undoCoordinator.extendSuffixOnSpace(::endsAWord)?.toUndoAction()
             // The space is what turns "Hello." into a sentence start, and "John" into a word
             // start in a name field. It must never simply clear the flag: that was once why
             // the letter after a full stop was never capitalized.
@@ -1134,7 +1303,7 @@ class TypingViewModel
             twoWordsBack = null
             previousWord = null
             _suggestions.value = emptyList()
-            _undoState.value = null
+            clearUndoState()
             // A new line, or a double-space full stop: either way nothing before it matters.
             textTail = ""
             atSentenceStart = true
@@ -1165,9 +1334,10 @@ class TypingViewModel
                         predictionEngine.saveBloomTapProfileAsync()
                     }
                 }
+                val priorWordBeforeLearn = previousWord
                 learn(word)
                 if (offerCorrections && !_fieldKind.value.isSensitive && !literalField) {
-                    offerCorrectionsOrPredict(word)
+                    offerCorrectionsOrPredict(word, priorWordBeforeLearn)
                     return
                 }
                 // The word just became the context, so ask what usually follows it. This is the
@@ -1194,7 +1364,10 @@ class TypingViewModel
          * should still be one tap from either "help" or "hello". A tap replaces "helo " the way
          * a tapped glide alternative replaces the glided word; see [consumeOfferedWord].
          */
-        private fun offerCorrectionsOrPredict(word: String) {
+        private fun offerCorrectionsOrPredict(
+            word: String,
+            priorWord: String?,
+        ) {
             val token = generation
             viewModelScope.launch {
                 val offers = predictionEngine.getCorrectionOffers(word)
@@ -1202,16 +1375,23 @@ class TypingViewModel
                     return@launch
                 }
                 if (offers.isEmpty()) {
+                    clearOfferedCorrections()
                     updateSuggestions()
                     return@launch
                 }
                 _suggestions.value = offers.take(MAX_STRIP_SUGGESTIONS)
                 lastOfferedWord = word
+                lastOfferedWordForOverride = word
+                lastOfferedCorrections = offers
+                lastOfferedPriorWord = priorWord
                 lastOfferedGeneration = generation
             }
         }
 
         private var lastOfferedWord: String? = null
+        private var lastOfferedWordForOverride: String? = null
+        private var lastOfferedCorrections: List<String> = emptyList()
+        private var lastOfferedPriorWord: String? = null
         private var lastOfferedGeneration = -1
 
         /**
@@ -1226,7 +1406,11 @@ class TypingViewModel
         fun consumeOfferedWord(): String? {
             val word = lastOfferedWord ?: return null
             lastOfferedWord = null
-            return if (lastOfferedGeneration == generation) word else null
+            if (lastOfferedGeneration != generation) {
+                clearOfferedCorrections()
+                return null
+            }
+            return word
         }
 
         /**
@@ -1271,13 +1455,12 @@ class TypingViewModel
                 } else {
                     consumeWordTouches()
                 }
-            _undoState.value =
-                UndoAction(
-                    original = original,
-                    corrected = corrected,
-                    priorWord = previousWord,
-                    suffix = suffix,
-                )
+            recordUndoState(
+                original = original,
+                corrected = corrected,
+                priorWord = previousWord,
+                suffix = suffix,
+            )
             currentWord = ""
             _suggestions.value = emptyList()
             if (!incognitoState.active.value) {
@@ -1304,11 +1487,15 @@ class TypingViewModel
         fun onUndoApplied(original: String) {
             usageLog.onAutocorrectUndone()
             typingStats.recordAutocorrectUndone()
-            val undoneAction = _undoState.value
-            _undoState.value = null
+            val undoneAction = consumeUndoState()
             if (undoneAction != null) {
                 if (!incognitoState.active.value) {
                     predictionEngine.recordAutoCorrectReverted(original)
+                    onAutocorrectRevertedHook?.invoke(
+                        original,
+                        undoneAction.corrected,
+                        undoneAction.priorWord,
+                    )
                 } else {
                     predictionEngine.recordRevert(original)
                 }
@@ -1326,10 +1513,8 @@ class TypingViewModel
          * trigger wrote (`corrected + suffix`). Anything typed, deleted or moved since clears the
          * undo state or changes that ending, so a later backspace is never mistaken for one.
          */
-        fun autocorrectToRevert(textBeforeCursor: String): UndoAction? {
-            val undo = _undoState.value ?: return null
-            return if (textBeforeCursor.endsWith(undo.corrected + undo.suffix)) undo else null
-        }
+        fun autocorrectToRevert(textBeforeCursor: String): UndoAction? =
+            undoCoordinator.pendingToRevert(textBeforeCursor)?.toUndoAction()
 
         /**
          * A backspace took back a correction: the caller replaced `corrected + suffix` with
@@ -1344,8 +1529,7 @@ class TypingViewModel
             typingStats.recordBackspace()
             usageLog.onAutocorrectUndone()
             typingStats.recordAutocorrectUndone()
-            val undoneAction = _undoState.value
-            _undoState.value = null
+            val undoneAction = consumeUndoState()
             backspacedWord = null
             currentWord = original
             if (undoneAction != null) {
@@ -1376,6 +1560,13 @@ class TypingViewModel
             publishAutoCapitalize()
             if (!incognitoState.active.value) {
                 predictionEngine.recordAutoCorrectReverted(original)
+                if (undoneAction != null) {
+                    onAutocorrectRevertedHook?.invoke(
+                        original,
+                        undoneAction.corrected,
+                        undoneAction.priorWord,
+                    )
+                }
             } else {
                 predictionEngine.recordRevert(original)
             }
@@ -1465,7 +1656,7 @@ class TypingViewModel
                 currentWordTouches.clear()
             }
             backspacedWord = null
-            _undoState.value = null
+            clearUndoState()
             generation++
             setTail(remainingTextBeforeCursor)
             atSentenceStart = capitalAfter(remainingTextBeforeCursor)
@@ -1494,7 +1685,7 @@ class TypingViewModel
                 twoWordsBack = null
                 previousWord = null
                 generation++
-                _undoState.value = null
+                clearUndoState()
                 updateSuggestions()
                 return
             }
@@ -1506,7 +1697,7 @@ class TypingViewModel
             previousWord = precedingWord(textBeforeCursor)
             // Anything in flight was computed against text that has since moved.
             generation++
-            _undoState.value = null
+            clearUndoState()
             // Capitalization comes from the same source rather than being left at whatever the
             // last keystroke decided: a caret moved into the middle of a sentence must not
             // leave the board latched to upper case.
@@ -1517,8 +1708,28 @@ class TypingViewModel
         }
 
         fun onSuggestionSelected(suggestion: String) {
+            val pendingUndo = undoCoordinator.current()
+            val offersStillCurrent = lastOfferedGeneration == generation
+            val pendingOffers = lastOfferedCorrections
+            val offeredWord = lastOfferedWordForOverride
+            val offeredPriorWord = lastOfferedPriorWord
+            clearOfferedCorrections()
             val consumedGlide = lastConsumedGlide
             lastConsumedGlide = null
+            if (pendingUndo != null &&
+                suggestion.equals(pendingUndo.original, ignoreCase = true) &&
+                !suggestion.equals(pendingUndo.corrected, ignoreCase = true)
+            ) {
+                notifyVerbatimOverride(suggestion, pendingUndo.corrected, pendingUndo.priorWord)
+            } else if (offersStillCurrent && pendingOffers.isNotEmpty() && offeredWord != null) {
+                val rejectedOffer =
+                    pendingOffers.firstOrNull { !it.equals(suggestion, ignoreCase = true) }
+                if (rejectedOffer != null &&
+                    suggestion.equals(offeredWord, ignoreCase = true)
+                ) {
+                    notifyVerbatimOverride(suggestion, rejectedOffer, offeredPriorWord)
+                }
+            }
             if (consumedGlide != null) {
                 val (wrongWord, stroke) = consumedGlide
                 val trajectory =

@@ -1,0 +1,6780 @@
+{
+  "schemaVersion": 1,
+  "corpusName": "fluxboard_baseline_glide_v1",
+  "cases": [
+    {
+      "id": "gld_short_t_01",
+      "split": "tuning",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "ok",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 8.0,
+          "y": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 7.972,
+          "y": 0.022,
+          "uptimeMs": 1024
+        },
+        {
+          "x": 7.908,
+          "y": 0.093,
+          "uptimeMs": 1048
+        },
+        {
+          "x": 7.819,
+          "y": 0.201,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 7.713,
+          "y": 0.335,
+          "uptimeMs": 1096
+        },
+        {
+          "x": 7.601,
+          "y": 0.482,
+          "uptimeMs": 1120
+        },
+        {
+          "x": 7.491,
+          "y": 0.631,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 7.393,
+          "y": 0.769,
+          "uptimeMs": 1168
+        },
+        {
+          "x": 7.314,
+          "y": 0.885,
+          "uptimeMs": 1192
+        },
+        {
+          "x": 7.264,
+          "y": 0.966,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 7.25,
+          "y": 1.0,
+          "uptimeMs": 1240
+        },
+        {
+          "x": 7.25,
+          "y": 1.0,
+          "uptimeMs": 1264
+        }
+      ],
+      "tags": [
+        "short_glide"
+      ]
+    },
+    {
+      "id": "gld_short_t_02",
+      "split": "tuning",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "no",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 5.75,
+          "y": 2.0,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 5.819,
+          "y": 1.951,
+          "uptimeMs": 1024
+        },
+        {
+          "x": 5.996,
+          "y": 1.805,
+          "uptimeMs": 1048
+        },
+        {
+          "x": 6.252,
+          "y": 1.586,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 6.561,
+          "y": 1.317,
+          "uptimeMs": 1096
+        },
+        {
+          "x": 6.895,
+          "y": 1.022,
+          "uptimeMs": 1120
+        },
+        {
+          "x": 7.227,
+          "y": 0.725,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 7.53,
+          "y": 0.45,
+          "uptimeMs": 1168
+        },
+        {
+          "x": 7.778,
+          "y": 0.221,
+          "uptimeMs": 1192
+        },
+        {
+          "x": 7.943,
+          "y": 0.063,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 8.0,
+          "y": 0.0,
+          "uptimeMs": 1240
+        },
+        {
+          "x": 8.0,
+          "y": 0.0,
+          "uptimeMs": 1264
+        }
+      ],
+      "tags": [
+        "short_glide"
+      ]
+    },
+    {
+      "id": "gld_short_t_03",
+      "split": "tuning",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "hi",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 5.25,
+          "y": 1.0,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 5.304,
+          "y": 0.98,
+          "uptimeMs": 1024
+        },
+        {
+          "x": 5.441,
+          "y": 0.911,
+          "uptimeMs": 1048
+        },
+        {
+          "x": 5.64,
+          "y": 0.805,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 5.88,
+          "y": 0.673,
+          "uptimeMs": 1096
+        },
+        {
+          "x": 6.14,
+          "y": 0.526,
+          "uptimeMs": 1120
+        },
+        {
+          "x": 6.398,
+          "y": 0.377,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 6.634,
+          "y": 0.237,
+          "uptimeMs": 1168
+        },
+        {
+          "x": 6.827,
+          "y": 0.119,
+          "uptimeMs": 1192
+        },
+        {
+          "x": 6.956,
+          "y": 0.036,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 7.0,
+          "y": 0.0,
+          "uptimeMs": 1240
+        },
+        {
+          "x": 7.0,
+          "y": 0.0,
+          "uptimeMs": 1264
+        }
+      ],
+      "tags": [
+        "short_glide"
+      ]
+    },
+    {
+      "id": "gld_short_t_04",
+      "split": "tuning",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "in",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 7.0,
+          "y": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 6.957,
+          "y": 0.051,
+          "uptimeMs": 1024
+        },
+        {
+          "x": 6.855,
+          "y": 0.199,
+          "uptimeMs": 1048
+        },
+        {
+          "x": 6.709,
+          "y": 0.419,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 6.536,
+          "y": 0.689,
+          "uptimeMs": 1096
+        },
+        {
+          "x": 6.35,
+          "y": 0.984,
+          "uptimeMs": 1120
+        },
+        {
+          "x": 6.166,
+          "y": 1.281,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 5.999,
+          "y": 1.555,
+          "uptimeMs": 1168
+        },
+        {
+          "x": 5.865,
+          "y": 1.783,
+          "uptimeMs": 1192
+        },
+        {
+          "x": 5.777,
+          "y": 1.939,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 5.75,
+          "y": 2.0,
+          "uptimeMs": 1240
+        },
+        {
+          "x": 5.75,
+          "y": 2.0,
+          "uptimeMs": 1264
+        }
+      ],
+      "tags": [
+        "short_glide"
+      ]
+    },
+    {
+      "id": "gld_short_t_05",
+      "split": "tuning",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "on",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 8.0,
+          "y": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 7.931,
+          "y": 0.049,
+          "uptimeMs": 1024
+        },
+        {
+          "x": 7.754,
+          "y": 0.195,
+          "uptimeMs": 1048
+        },
+        {
+          "x": 7.498,
+          "y": 0.414,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 7.189,
+          "y": 0.683,
+          "uptimeMs": 1096
+        },
+        {
+          "x": 6.855,
+          "y": 0.978,
+          "uptimeMs": 1120
+        },
+        {
+          "x": 6.523,
+          "y": 1.275,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 6.22,
+          "y": 1.55,
+          "uptimeMs": 1168
+        },
+        {
+          "x": 5.972,
+          "y": 1.779,
+          "uptimeMs": 1192
+        },
+        {
+          "x": 5.807,
+          "y": 1.937,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 5.75,
+          "y": 2.0,
+          "uptimeMs": 1240
+        },
+        {
+          "x": 5.75,
+          "y": 2.0,
+          "uptimeMs": 1264
+        }
+      ],
+      "tags": [
+        "short_glide"
+      ]
+    },
+    {
+      "id": "gld_short_t_06",
+      "split": "tuning",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "to",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 4.0,
+          "y": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 4.112,
+          "y": 0.009,
+          "uptimeMs": 1024
+        },
+        {
+          "x": 4.416,
+          "y": 0.018,
+          "uptimeMs": 1048
+        },
+        {
+          "x": 4.864,
+          "y": 0.024,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 5.408,
+          "y": 0.029,
+          "uptimeMs": 1096
+        },
+        {
+          "x": 6.0,
+          "y": 0.03,
+          "uptimeMs": 1120
+        },
+        {
+          "x": 6.592,
+          "y": 0.029,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 7.136,
+          "y": 0.024,
+          "uptimeMs": 1168
+        },
+        {
+          "x": 7.584,
+          "y": 0.018,
+          "uptimeMs": 1192
+        },
+        {
+          "x": 7.888,
+          "y": 0.009,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 8.0,
+          "y": 0.0,
+          "uptimeMs": 1240
+        },
+        {
+          "x": 8.0,
+          "y": 0.0,
+          "uptimeMs": 1264
+        }
+      ],
+      "tags": [
+        "short_glide"
+      ]
+    },
+    {
+      "id": "gld_short_h_01",
+      "split": "held_out",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "it",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 7.025,
+          "y": 0.067,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 6.942,
+          "y": 0.056,
+          "uptimeMs": 1024
+        },
+        {
+          "x": 6.715,
+          "y": 0.042,
+          "uptimeMs": 1048
+        },
+        {
+          "x": 6.382,
+          "y": 0.028,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 5.976,
+          "y": 0.015,
+          "uptimeMs": 1096
+        },
+        {
+          "x": 5.535,
+          "y": 0.003,
+          "uptimeMs": 1120
+        },
+        {
+          "x": 5.094,
+          "y": -0.005,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 4.689,
+          "y": -0.01,
+          "uptimeMs": 1168
+        },
+        {
+          "x": 4.355,
+          "y": -0.011,
+          "uptimeMs": 1192
+        },
+        {
+          "x": 4.128,
+          "y": -0.008,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 4.044,
+          "y": -0.001,
+          "uptimeMs": 1240
+        },
+        {
+          "x": 4.044,
+          "y": -0.001,
+          "uptimeMs": 1264
+        }
+      ],
+      "tags": [
+        "short_glide"
+      ]
+    },
+    {
+      "id": "gld_short_h_02",
+      "split": "held_out",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "is",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 7.07,
+          "y": 0.045,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 6.904,
+          "y": 0.061,
+          "uptimeMs": 1024
+        },
+        {
+          "x": 6.458,
+          "y": 0.12,
+          "uptimeMs": 1048
+        },
+        {
+          "x": 5.8,
+          "y": 0.213,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 5.002,
+          "y": 0.33,
+          "uptimeMs": 1096
+        },
+        {
+          "x": 4.135,
+          "y": 0.46,
+          "uptimeMs": 1120
+        },
+        {
+          "x": 3.268,
+          "y": 0.593,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 2.471,
+          "y": 0.719,
+          "uptimeMs": 1168
+        },
+        {
+          "x": 1.816,
+          "y": 0.825,
+          "uptimeMs": 1192
+        },
+        {
+          "x": 1.372,
+          "y": 0.901,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 1.209,
+          "y": 0.935,
+          "uptimeMs": 1240
+        },
+        {
+          "x": 1.209,
+          "y": 0.935,
+          "uptimeMs": 1264
+        }
+      ],
+      "tags": [
+        "short_glide"
+      ]
+    },
+    {
+      "id": "gld_short_h_03",
+      "split": "held_out",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "we",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 1.011,
+          "y": -0.033,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 1.037,
+          "y": -0.024,
+          "uptimeMs": 1024
+        },
+        {
+          "x": 1.107,
+          "y": -0.017,
+          "uptimeMs": 1048
+        },
+        {
+          "x": 1.211,
+          "y": -0.012,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 1.337,
+          "y": -0.01,
+          "uptimeMs": 1096
+        },
+        {
+          "x": 1.473,
+          "y": -0.011,
+          "uptimeMs": 1120
+        },
+        {
+          "x": 1.61,
+          "y": -0.015,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 1.735,
+          "y": -0.021,
+          "uptimeMs": 1168
+        },
+        {
+          "x": 1.839,
+          "y": -0.03,
+          "uptimeMs": 1192
+        },
+        {
+          "x": 1.909,
+          "y": -0.039,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 1.935,
+          "y": -0.049,
+          "uptimeMs": 1240
+        },
+        {
+          "x": 1.935,
+          "y": -0.049,
+          "uptimeMs": 1264
+        }
+      ],
+      "tags": [
+        "short_glide"
+      ]
+    },
+    {
+      "id": "gld_short_h_04",
+      "split": "held_out",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "me",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 6.686,
+          "y": 1.93,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 6.559,
+          "y": 1.868,
+          "uptimeMs": 1024
+        },
+        {
+          "x": 6.206,
+          "y": 1.716,
+          "uptimeMs": 1048
+        },
+        {
+          "x": 5.685,
+          "y": 1.497,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 5.05,
+          "y": 1.234,
+          "uptimeMs": 1096
+        },
+        {
+          "x": 4.358,
+          "y": 0.951,
+          "uptimeMs": 1120
+        },
+        {
+          "x": 3.665,
+          "y": 0.671,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 3.027,
+          "y": 0.416,
+          "uptimeMs": 1168
+        },
+        {
+          "x": 2.5,
+          "y": 0.209,
+          "uptimeMs": 1192
+        },
+        {
+          "x": 2.141,
+          "y": 0.072,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 2.007,
+          "y": 0.028,
+          "uptimeMs": 1240
+        },
+        {
+          "x": 2.007,
+          "y": 0.028,
+          "uptimeMs": 1264
+        }
+      ],
+      "tags": [
+        "short_glide"
+      ]
+    },
+    {
+      "id": "gld_short_h_05",
+      "split": "held_out",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "up",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 5.956,
+          "y": -0.021,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 6.043,
+          "y": -0.009,
+          "uptimeMs": 1024
+        },
+        {
+          "x": 6.279,
+          "y": 0.006,
+          "uptimeMs": 1048
+        },
+        {
+          "x": 6.628,
+          "y": 0.023,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 7.051,
+          "y": 0.04,
+          "uptimeMs": 1096
+        },
+        {
+          "x": 7.512,
+          "y": 0.055,
+          "uptimeMs": 1120
+        },
+        {
+          "x": 7.972,
+          "y": 0.067,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 8.396,
+          "y": 0.075,
+          "uptimeMs": 1168
+        },
+        {
+          "x": 8.745,
+          "y": 0.078,
+          "uptimeMs": 1192
+        },
+        {
+          "x": 8.982,
+          "y": 0.077,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 9.069,
+          "y": 0.07,
+          "uptimeMs": 1240
+        },
+        {
+          "x": 9.069,
+          "y": 0.07,
+          "uptimeMs": 1264
+        }
+      ],
+      "tags": [
+        "short_glide"
+      ]
+    },
+    {
+      "id": "gld_short_h_06",
+      "split": "held_out",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "of",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 8.041,
+          "y": 0.054,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 7.906,
+          "y": 0.072,
+          "uptimeMs": 1024
+        },
+        {
+          "x": 7.542,
+          "y": 0.138,
+          "uptimeMs": 1048
+        },
+        {
+          "x": 7.008,
+          "y": 0.24,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 6.359,
+          "y": 0.368,
+          "uptimeMs": 1096
+        },
+        {
+          "x": 5.654,
+          "y": 0.511,
+          "uptimeMs": 1120
+        },
+        {
+          "x": 4.949,
+          "y": 0.656,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 4.303,
+          "y": 0.792,
+          "uptimeMs": 1168
+        },
+        {
+          "x": 3.77,
+          "y": 0.908,
+          "uptimeMs": 1192
+        },
+        {
+          "x": 3.41,
+          "y": 0.99,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 3.279,
+          "y": 1.026,
+          "uptimeMs": 1240
+        },
+        {
+          "x": 3.279,
+          "y": 1.026,
+          "uptimeMs": 1264
+        }
+      ],
+      "tags": [
+        "short_glide"
+      ]
+    },
+    {
+      "id": "gld_med_t_01",
+      "split": "tuning",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "hello",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 5.25,
+          "y": 1.0,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 5.014,
+          "y": 0.912,
+          "uptimeMs": 1018
+        },
+        {
+          "x": 4.415,
+          "y": 0.716,
+          "uptimeMs": 1036
+        },
+        {
+          "x": 3.634,
+          "y": 0.471,
+          "uptimeMs": 1054
+        },
+        {
+          "x": 2.85,
+          "y": 0.234,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 2.245,
+          "y": 0.06,
+          "uptimeMs": 1090
+        },
+        {
+          "x": 2.0,
+          "y": -0.0,
+          "uptimeMs": 1108
+        },
+        {
+          "x": 2.0,
+          "y": 0.0,
+          "uptimeMs": 1126
+        },
+        {
+          "x": 2.465,
+          "y": 0.059,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 3.624,
+          "y": 0.234,
+          "uptimeMs": 1162
+        },
+        {
+          "x": 5.13,
+          "y": 0.47,
+          "uptimeMs": 1180
+        },
+        {
+          "x": 6.634,
+          "y": 0.715,
+          "uptimeMs": 1198
+        },
+        {
+          "x": 7.789,
+          "y": 0.911,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 8.25,
+          "y": 1.0,
+          "uptimeMs": 1234
+        },
+        {
+          "x": 8.25,
+          "y": 1.0,
+          "uptimeMs": 1252
+        },
+        {
+          "x": 8.246,
+          "y": 0.922,
+          "uptimeMs": 1270
+        },
+        {
+          "x": 8.21,
+          "y": 0.734,
+          "uptimeMs": 1288
+        },
+        {
+          "x": 8.154,
+          "y": 0.493,
+          "uptimeMs": 1306
+        },
+        {
+          "x": 8.09,
+          "y": 0.253,
+          "uptimeMs": 1324
+        },
+        {
+          "x": 8.033,
+          "y": 0.07,
+          "uptimeMs": 1342
+        },
+        {
+          "x": 8.0,
+          "y": -0.0,
+          "uptimeMs": 1360
+        },
+        {
+          "x": 8.0,
+          "y": 0.0,
+          "uptimeMs": 1378
+        }
+      ],
+      "tags": [
+        "medium_glide"
+      ]
+    },
+    {
+      "id": "gld_med_t_02",
+      "split": "tuning",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "world",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 1.0,
+          "y": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 1.519,
+          "y": 0.015,
+          "uptimeMs": 1018
+        },
+        {
+          "x": 2.815,
+          "y": 0.026,
+          "uptimeMs": 1036
+        },
+        {
+          "x": 4.5,
+          "y": 0.03,
+          "uptimeMs": 1054
+        },
+        {
+          "x": 6.185,
+          "y": 0.026,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 7.481,
+          "y": 0.015,
+          "uptimeMs": 1090
+        },
+        {
+          "x": 8.0,
+          "y": 0.0,
+          "uptimeMs": 1108
+        },
+        {
+          "x": 8.0,
+          "y": 0.0,
+          "uptimeMs": 1126
+        },
+        {
+          "x": 7.63,
+          "y": 0.015,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 6.704,
+          "y": 0.026,
+          "uptimeMs": 1162
+        },
+        {
+          "x": 5.5,
+          "y": 0.03,
+          "uptimeMs": 1180
+        },
+        {
+          "x": 4.296,
+          "y": 0.026,
+          "uptimeMs": 1198
+        },
+        {
+          "x": 3.37,
+          "y": 0.015,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 3.0,
+          "y": 0.0,
+          "uptimeMs": 1234
+        },
+        {
+          "x": 3.0,
+          "y": 0.0,
+          "uptimeMs": 1252
+        },
+        {
+          "x": 3.386,
+          "y": 0.089,
+          "uptimeMs": 1270
+        },
+        {
+          "x": 4.356,
+          "y": 0.285,
+          "uptimeMs": 1288
+        },
+        {
+          "x": 5.619,
+          "y": 0.529,
+          "uptimeMs": 1306
+        },
+        {
+          "x": 6.884,
+          "y": 0.766,
+          "uptimeMs": 1324
+        },
+        {
+          "x": 7.858,
+          "y": 0.941,
+          "uptimeMs": 1342
+        },
+        {
+          "x": 8.25,
+          "y": 1.0,
+          "uptimeMs": 1360
+        },
+        {
+          "x": 8.25,
+          "y": 1.0,
+          "uptimeMs": 1378
+        },
+        {
+          "x": 7.806,
+          "y": 1.015,
+          "uptimeMs": 1396
+        },
+        {
+          "x": 6.694,
+          "y": 1.026,
+          "uptimeMs": 1414
+        },
+        {
+          "x": 5.25,
+          "y": 1.03,
+          "uptimeMs": 1432
+        },
+        {
+          "x": 3.806,
+          "y": 1.026,
+          "uptimeMs": 1450
+        },
+        {
+          "x": 2.694,
+          "y": 1.015,
+          "uptimeMs": 1468
+        },
+        {
+          "x": 2.25,
+          "y": 1.0,
+          "uptimeMs": 1486
+        },
+        {
+          "x": 2.25,
+          "y": 1.0,
+          "uptimeMs": 1504
+        }
+      ],
+      "tags": [
+        "medium_glide"
+      ]
+    },
+    {
+      "id": "gld_med_t_03",
+      "split": "tuning",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "good",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 4.25,
+          "y": 1.0,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 4.532,
+          "y": 0.94,
+          "uptimeMs": 1018
+        },
+        {
+          "x": 5.229,
+          "y": 0.766,
+          "uptimeMs": 1036
+        },
+        {
+          "x": 6.133,
+          "y": 0.529,
+          "uptimeMs": 1054
+        },
+        {
+          "x": 7.034,
+          "y": 0.284,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 7.726,
+          "y": 0.089,
+          "uptimeMs": 1090
+        },
+        {
+          "x": 8.0,
+          "y": 0.0,
+          "uptimeMs": 1108
+        },
+        {
+          "x": 8.0,
+          "y": 0.0,
+          "uptimeMs": 1126
+        },
+        {
+          "x": 7.577,
+          "y": 0.089,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 6.514,
+          "y": 0.285,
+          "uptimeMs": 1162
+        },
+        {
+          "x": 5.13,
+          "y": 0.53,
+          "uptimeMs": 1180
+        },
+        {
+          "x": 3.745,
+          "y": 0.766,
+          "uptimeMs": 1198
+        },
+        {
+          "x": 2.678,
+          "y": 0.941,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 2.25,
+          "y": 1.0,
+          "uptimeMs": 1234
+        },
+        {
+          "x": 2.25,
+          "y": 1.0,
+          "uptimeMs": 1252
+        }
+      ],
+      "tags": [
+        "medium_glide"
+      ]
+    },
+    {
+      "id": "gld_med_t_04",
+      "split": "tuning",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "time",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 4.0,
+          "y": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 4.222,
+          "y": 0.015,
+          "uptimeMs": 1018
+        },
+        {
+          "x": 4.778,
+          "y": 0.026,
+          "uptimeMs": 1036
+        },
+        {
+          "x": 5.5,
+          "y": 0.03,
+          "uptimeMs": 1054
+        },
+        {
+          "x": 6.222,
+          "y": 0.026,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 6.778,
+          "y": 0.015,
+          "uptimeMs": 1090
+        },
+        {
+          "x": 7.0,
+          "y": 0.0,
+          "uptimeMs": 1108
+        },
+        {
+          "x": 7.0,
+          "y": 0.0,
+          "uptimeMs": 1126
+        },
+        {
+          "x": 6.996,
+          "y": 0.15,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 6.961,
+          "y": 0.522,
+          "uptimeMs": 1162
+        },
+        {
+          "x": 6.905,
+          "y": 1.004,
+          "uptimeMs": 1180
+        },
+        {
+          "x": 6.841,
+          "y": 1.485,
+          "uptimeMs": 1198
+        },
+        {
+          "x": 6.783,
+          "y": 1.854,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 6.75,
+          "y": 2.0,
+          "uptimeMs": 1234
+        },
+        {
+          "x": 6.75,
+          "y": 2.0,
+          "uptimeMs": 1252
+        },
+        {
+          "x": 6.404,
+          "y": 1.838,
+          "uptimeMs": 1270
+        },
+        {
+          "x": 5.529,
+          "y": 1.458,
+          "uptimeMs": 1288
+        },
+        {
+          "x": 4.387,
+          "y": 0.972,
+          "uptimeMs": 1306
+        },
+        {
+          "x": 3.242,
+          "y": 0.495,
+          "uptimeMs": 1324
+        },
+        {
+          "x": 2.358,
+          "y": 0.134,
+          "uptimeMs": 1342
+        },
+        {
+          "x": 2.0,
+          "y": -0.0,
+          "uptimeMs": 1360
+        },
+        {
+          "x": 2.0,
+          "y": 0.0,
+          "uptimeMs": 1378
+        }
+      ],
+      "tags": [
+        "medium_glide"
+      ]
+    },
+    {
+      "id": "gld_med_t_05",
+      "split": "tuning",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "work",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 1.0,
+          "y": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 1.519,
+          "y": 0.015,
+          "uptimeMs": 1018
+        },
+        {
+          "x": 2.815,
+          "y": 0.026,
+          "uptimeMs": 1036
+        },
+        {
+          "x": 4.5,
+          "y": 0.03,
+          "uptimeMs": 1054
+        },
+        {
+          "x": 6.185,
+          "y": 0.026,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 7.481,
+          "y": 0.015,
+          "uptimeMs": 1090
+        },
+        {
+          "x": 8.0,
+          "y": 0.0,
+          "uptimeMs": 1108
+        },
+        {
+          "x": 8.0,
+          "y": 0.0,
+          "uptimeMs": 1126
+        },
+        {
+          "x": 7.63,
+          "y": 0.015,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 6.704,
+          "y": 0.026,
+          "uptimeMs": 1162
+        },
+        {
+          "x": 5.5,
+          "y": 0.03,
+          "uptimeMs": 1180
+        },
+        {
+          "x": 4.296,
+          "y": 0.026,
+          "uptimeMs": 1198
+        },
+        {
+          "x": 3.37,
+          "y": 0.015,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 3.0,
+          "y": 0.0,
+          "uptimeMs": 1234
+        },
+        {
+          "x": 3.0,
+          "y": 0.0,
+          "uptimeMs": 1252
+        },
+        {
+          "x": 3.311,
+          "y": 0.089,
+          "uptimeMs": 1270
+        },
+        {
+          "x": 4.096,
+          "y": 0.285,
+          "uptimeMs": 1288
+        },
+        {
+          "x": 5.118,
+          "y": 0.529,
+          "uptimeMs": 1306
+        },
+        {
+          "x": 6.142,
+          "y": 0.766,
+          "uptimeMs": 1324
+        },
+        {
+          "x": 6.932,
+          "y": 0.941,
+          "uptimeMs": 1342
+        },
+        {
+          "x": 7.25,
+          "y": 1.0,
+          "uptimeMs": 1360
+        },
+        {
+          "x": 7.25,
+          "y": 1.0,
+          "uptimeMs": 1378
+        }
+      ],
+      "tags": [
+        "medium_glide"
+      ]
+    },
+    {
+      "id": "gld_med_t_06",
+      "split": "tuning",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "home",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 5.25,
+          "y": 1.0,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 5.459,
+          "y": 0.94,
+          "uptimeMs": 1018
+        },
+        {
+          "x": 5.972,
+          "y": 0.765,
+          "uptimeMs": 1036
+        },
+        {
+          "x": 6.635,
+          "y": 0.528,
+          "uptimeMs": 1054
+        },
+        {
+          "x": 7.296,
+          "y": 0.284,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 7.801,
+          "y": 0.088,
+          "uptimeMs": 1090
+        },
+        {
+          "x": 8.0,
+          "y": 0.0,
+          "uptimeMs": 1108
+        },
+        {
+          "x": 8.0,
+          "y": 0.0,
+          "uptimeMs": 1126
+        },
+        {
+          "x": 7.92,
+          "y": 0.156,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 7.698,
+          "y": 0.532,
+          "uptimeMs": 1162
+        },
+        {
+          "x": 7.4,
+          "y": 1.016,
+          "uptimeMs": 1180
+        },
+        {
+          "x": 7.096,
+          "y": 1.495,
+          "uptimeMs": 1198
+        },
+        {
+          "x": 6.855,
+          "y": 1.86,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 6.75,
+          "y": 2.0,
+          "uptimeMs": 1234
+        },
+        {
+          "x": 6.75,
+          "y": 2.0,
+          "uptimeMs": 1252
+        },
+        {
+          "x": 6.404,
+          "y": 1.838,
+          "uptimeMs": 1270
+        },
+        {
+          "x": 5.529,
+          "y": 1.458,
+          "uptimeMs": 1288
+        },
+        {
+          "x": 4.387,
+          "y": 0.972,
+          "uptimeMs": 1306
+        },
+        {
+          "x": 3.242,
+          "y": 0.495,
+          "uptimeMs": 1324
+        },
+        {
+          "x": 2.358,
+          "y": 0.134,
+          "uptimeMs": 1342
+        },
+        {
+          "x": 2.0,
+          "y": -0.0,
+          "uptimeMs": 1360
+        },
+        {
+          "x": 2.0,
+          "y": 0.0,
+          "uptimeMs": 1378
+        }
+      ],
+      "tags": [
+        "medium_glide"
+      ]
+    },
+    {
+      "id": "gld_med_h_01",
+      "split": "held_out",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "back",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 4.67,
+          "y": 1.921,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 4.349,
+          "y": 1.839,
+          "uptimeMs": 1018
+        },
+        {
+          "x": 3.54,
+          "y": 1.66,
+          "uptimeMs": 1036
+        },
+        {
+          "x": 2.487,
+          "y": 1.438,
+          "uptimeMs": 1054
+        },
+        {
+          "x": 1.433,
+          "y": 1.224,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 0.62,
+          "y": 1.067,
+          "uptimeMs": 1090
+        },
+        {
+          "x": 0.292,
+          "y": 1.015,
+          "uptimeMs": 1108
+        },
+        {
+          "x": 0.292,
+          "y": 1.015,
+          "uptimeMs": 1126
+        },
+        {
+          "x": 0.483,
+          "y": 1.079,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 0.95,
+          "y": 1.265,
+          "uptimeMs": 1162
+        },
+        {
+          "x": 1.552,
+          "y": 1.515,
+          "uptimeMs": 1180
+        },
+        {
+          "x": 2.151,
+          "y": 1.773,
+          "uptimeMs": 1198
+        },
+        {
+          "x": 2.609,
+          "y": 1.978,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 2.788,
+          "y": 2.07,
+          "uptimeMs": 1234
+        },
+        {
+          "x": 2.788,
+          "y": 2.07,
+          "uptimeMs": 1252
+        },
+        {
+          "x": 3.116,
+          "y": 2.001,
+          "uptimeMs": 1270
+        },
+        {
+          "x": 3.93,
+          "y": 1.803,
+          "uptimeMs": 1288
+        },
+        {
+          "x": 4.986,
+          "y": 1.535,
+          "uptimeMs": 1306
+        },
+        {
+          "x": 6.04,
+          "y": 1.26,
+          "uptimeMs": 1324
+        },
+        {
+          "x": 6.849,
+          "y": 1.04,
+          "uptimeMs": 1342
+        },
+        {
+          "x": 7.17,
+          "y": 0.942,
+          "uptimeMs": 1360
+        },
+        {
+          "x": 7.17,
+          "y": 0.942,
+          "uptimeMs": 1378
+        }
+      ],
+      "tags": [
+        "medium_glide"
+      ]
+    },
+    {
+      "id": "gld_med_h_02",
+      "split": "held_out",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "play",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 8.982,
+          "y": -0.039,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 8.921,
+          "y": 0.036,
+          "uptimeMs": 1018
+        },
+        {
+          "x": 8.79,
+          "y": 0.237,
+          "uptimeMs": 1036
+        },
+        {
+          "x": 8.629,
+          "y": 0.504,
+          "uptimeMs": 1054
+        },
+        {
+          "x": 8.474,
+          "y": 0.775,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 8.362,
+          "y": 0.988,
+          "uptimeMs": 1090
+        },
+        {
+          "x": 8.326,
+          "y": 1.078,
+          "uptimeMs": 1108
+        },
+        {
+          "x": 8.326,
+          "y": 1.078,
+          "uptimeMs": 1126
+        },
+        {
+          "x": 7.724,
+          "y": 1.087,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 6.217,
+          "y": 1.082,
+          "uptimeMs": 1162
+        },
+        {
+          "x": 4.259,
+          "y": 1.065,
+          "uptimeMs": 1180
+        },
+        {
+          "x": 2.3,
+          "y": 1.04,
+          "uptimeMs": 1198
+        },
+        {
+          "x": 0.794,
+          "y": 1.013,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 0.192,
+          "y": 0.991,
+          "uptimeMs": 1234
+        },
+        {
+          "x": 0.192,
+          "y": 0.991,
+          "uptimeMs": 1252
+        },
+        {
+          "x": 0.55,
+          "y": 0.927,
+          "uptimeMs": 1270
+        },
+        {
+          "x": 1.439,
+          "y": 0.741,
+          "uptimeMs": 1288
+        },
+        {
+          "x": 2.593,
+          "y": 0.488,
+          "uptimeMs": 1306
+        },
+        {
+          "x": 3.745,
+          "y": 0.228,
+          "uptimeMs": 1324
+        },
+        {
+          "x": 4.63,
+          "y": 0.02,
+          "uptimeMs": 1342
+        },
+        {
+          "x": 4.981,
+          "y": -0.073,
+          "uptimeMs": 1360
+        },
+        {
+          "x": 4.981,
+          "y": -0.073,
+          "uptimeMs": 1378
+        }
+      ],
+      "tags": [
+        "medium_glide"
+      ]
+    },
+    {
+      "id": "gld_med_h_03",
+      "split": "held_out",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "note",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 5.821,
+          "y": 2.049,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 5.992,
+          "y": 1.912,
+          "uptimeMs": 1018
+        },
+        {
+          "x": 6.403,
+          "y": 1.549,
+          "uptimeMs": 1036
+        },
+        {
+          "x": 6.929,
+          "y": 1.069,
+          "uptimeMs": 1054
+        },
+        {
+          "x": 7.45,
+          "y": 0.584,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 7.846,
+          "y": 0.204,
+          "uptimeMs": 1090
+        },
+        {
+          "x": 7.997,
+          "y": 0.045,
+          "uptimeMs": 1108
+        },
+        {
+          "x": 7.997,
+          "y": 0.045,
+          "uptimeMs": 1126
+        },
+        {
+          "x": 7.695,
+          "y": 0.051,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 6.942,
+          "y": 0.039,
+          "uptimeMs": 1162
+        },
+        {
+          "x": 5.964,
+          "y": 0.014,
+          "uptimeMs": 1180
+        },
+        {
+          "x": 4.985,
+          "y": -0.019,
+          "uptimeMs": 1198
+        },
+        {
+          "x": 4.233,
+          "y": -0.053,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 3.932,
+          "y": -0.077,
+          "uptimeMs": 1234
+        },
+        {
+          "x": 3.932,
+          "y": -0.077,
+          "uptimeMs": 1252
+        },
+        {
+          "x": 3.794,
+          "y": -0.086,
+          "uptimeMs": 1270
+        },
+        {
+          "x": 3.448,
+          "y": -0.082,
+          "uptimeMs": 1288
+        },
+        {
+          "x": 3.0,
+          "y": -0.067,
+          "uptimeMs": 1306
+        },
+        {
+          "x": 2.552,
+          "y": -0.044,
+          "uptimeMs": 1324
+        },
+        {
+          "x": 2.208,
+          "y": -0.019,
+          "uptimeMs": 1342
+        },
+        {
+          "x": 2.07,
+          "y": 0.002,
+          "uptimeMs": 1360
+        },
+        {
+          "x": 2.07,
+          "y": 0.002,
+          "uptimeMs": 1378
+        }
+      ],
+      "tags": [
+        "medium_glide"
+      ]
+    },
+    {
+      "id": "gld_med_h_04",
+      "split": "held_out",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "text",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 4.054,
+          "y": 0.077,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 3.897,
+          "y": 0.053,
+          "uptimeMs": 1018
+        },
+        {
+          "x": 3.503,
+          "y": 0.02,
+          "uptimeMs": 1036
+        },
+        {
+          "x": 2.99,
+          "y": -0.014,
+          "uptimeMs": 1054
+        },
+        {
+          "x": 2.476,
+          "y": -0.039,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 2.081,
+          "y": -0.05,
+          "uptimeMs": 1090
+        },
+        {
+          "x": 1.922,
+          "y": -0.044,
+          "uptimeMs": 1108
+        },
+        {
+          "x": 1.922,
+          "y": -0.044,
+          "uptimeMs": 1126
+        },
+        {
+          "x": 1.926,
+          "y": 0.105,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 1.909,
+          "y": 0.475,
+          "uptimeMs": 1162
+        },
+        {
+          "x": 1.878,
+          "y": 0.955,
+          "uptimeMs": 1180
+        },
+        {
+          "x": 1.838,
+          "y": 1.435,
+          "uptimeMs": 1198
+        },
+        {
+          "x": 1.799,
+          "y": 1.803,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 1.773,
+          "y": 1.95,
+          "uptimeMs": 1234
+        },
+        {
+          "x": 1.773,
+          "y": 1.95,
+          "uptimeMs": 1252
+        },
+        {
+          "x": 1.952,
+          "y": 1.823,
+          "uptimeMs": 1270
+        },
+        {
+          "x": 2.381,
+          "y": 1.484,
+          "uptimeMs": 1288
+        },
+        {
+          "x": 2.933,
+          "y": 1.036,
+          "uptimeMs": 1306
+        },
+        {
+          "x": 3.48,
+          "y": 0.581,
+          "uptimeMs": 1324
+        },
+        {
+          "x": 3.895,
+          "y": 0.225,
+          "uptimeMs": 1342
+        },
+        {
+          "x": 4.055,
+          "y": 0.075,
+          "uptimeMs": 1360
+        },
+        {
+          "x": 4.055,
+          "y": 0.075,
+          "uptimeMs": 1378
+        }
+      ],
+      "tags": [
+        "medium_glide"
+      ]
+    },
+    {
+      "id": "gld_med_h_05",
+      "split": "held_out",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "love",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 8.207,
+          "y": 1.009,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 8.204,
+          "y": 0.925,
+          "uptimeMs": 1018
+        },
+        {
+          "x": 8.169,
+          "y": 0.722,
+          "uptimeMs": 1036
+        },
+        {
+          "x": 8.114,
+          "y": 0.459,
+          "uptimeMs": 1054
+        },
+        {
+          "x": 8.051,
+          "y": 0.198,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 7.996,
+          "y": -0.001,
+          "uptimeMs": 1090
+        },
+        {
+          "x": 7.963,
+          "y": -0.079,
+          "uptimeMs": 1108
+        },
+        {
+          "x": 7.963,
+          "y": -0.079,
+          "uptimeMs": 1126
+        },
+        {
+          "x": 7.663,
+          "y": 0.092,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 6.903,
+          "y": 0.493,
+          "uptimeMs": 1162
+        },
+        {
+          "x": 5.91,
+          "y": 1.007,
+          "uptimeMs": 1180
+        },
+        {
+          "x": 4.913,
+          "y": 1.513,
+          "uptimeMs": 1198
+        },
+        {
+          "x": 4.143,
+          "y": 1.895,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 3.83,
+          "y": 2.039,
+          "uptimeMs": 1234
+        },
+        {
+          "x": 3.83,
+          "y": 2.039,
+          "uptimeMs": 1252
+        },
+        {
+          "x": 3.702,
+          "y": 1.881,
+          "uptimeMs": 1270
+        },
+        {
+          "x": 3.363,
+          "y": 1.506,
+          "uptimeMs": 1288
+        },
+        {
+          "x": 2.916,
+          "y": 1.026,
+          "uptimeMs": 1306
+        },
+        {
+          "x": 2.462,
+          "y": 0.551,
+          "uptimeMs": 1324
+        },
+        {
+          "x": 2.107,
+          "y": 0.192,
+          "uptimeMs": 1342
+        },
+        {
+          "x": 1.958,
+          "y": 0.055,
+          "uptimeMs": 1360
+        },
+        {
+          "x": 1.958,
+          "y": 0.055,
+          "uptimeMs": 1378
+        }
+      ],
+      "tags": [
+        "medium_glide"
+      ]
+    },
+    {
+      "id": "gld_med_h_06",
+      "split": "held_out",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "from",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 3.174,
+          "y": 0.93,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 3.18,
+          "y": 0.858,
+          "uptimeMs": 1018
+        },
+        {
+          "x": 3.17,
+          "y": 0.682,
+          "uptimeMs": 1036
+        },
+        {
+          "x": 3.146,
+          "y": 0.454,
+          "uptimeMs": 1054
+        },
+        {
+          "x": 3.114,
+          "y": 0.226,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 3.082,
+          "y": 0.052,
+          "uptimeMs": 1090
+        },
+        {
+          "x": 3.059,
+          "y": -0.016,
+          "uptimeMs": 1108
+        },
+        {
+          "x": 3.059,
+          "y": -0.016,
+          "uptimeMs": 1126
+        },
+        {
+          "x": 3.426,
+          "y": -0.024,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 4.345,
+          "y": -0.017,
+          "uptimeMs": 1162
+        },
+        {
+          "x": 5.539,
+          "y": 0.002,
+          "uptimeMs": 1180
+        },
+        {
+          "x": 6.733,
+          "y": 0.029,
+          "uptimeMs": 1198
+        },
+        {
+          "x": 7.651,
+          "y": 0.057,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 8.018,
+          "y": 0.08,
+          "uptimeMs": 1234
+        },
+        {
+          "x": 8.018,
+          "y": 0.08,
+          "uptimeMs": 1252
+        },
+        {
+          "x": 7.906,
+          "y": 0.211,
+          "uptimeMs": 1270
+        },
+        {
+          "x": 7.648,
+          "y": 0.554,
+          "uptimeMs": 1288
+        },
+        {
+          "x": 7.321,
+          "y": 1.006,
+          "uptimeMs": 1306
+        },
+        {
+          "x": 7.001,
+          "y": 1.463,
+          "uptimeMs": 1324
+        },
+        {
+          "x": 6.761,
+          "y": 1.819,
+          "uptimeMs": 1342
+        },
+        {
+          "x": 6.673,
+          "y": 1.967,
+          "uptimeMs": 1360
+        },
+        {
+          "x": 6.673,
+          "y": 1.967,
+          "uptimeMs": 1378
+        }
+      ],
+      "tags": [
+        "medium_glide"
+      ]
+    },
+    {
+      "id": "gld_long_t_01",
+      "split": "tuning",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "dictionary",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 2.25,
+          "y": 1.0,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 2.605,
+          "y": 0.941,
+          "uptimeMs": 1018
+        },
+        {
+          "x": 3.487,
+          "y": 0.766,
+          "uptimeMs": 1036
+        },
+        {
+          "x": 4.631,
+          "y": 0.529,
+          "uptimeMs": 1054
+        },
+        {
+          "x": 5.774,
+          "y": 0.285,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 6.651,
+          "y": 0.089,
+          "uptimeMs": 1090
+        },
+        {
+          "x": 7.0,
+          "y": 0.0,
+          "uptimeMs": 1108
+        },
+        {
+          "x": 7.0,
+          "y": 0.0,
+          "uptimeMs": 1126
+        },
+        {
+          "x": 6.692,
+          "y": 0.162,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 5.909,
+          "y": 0.542,
+          "uptimeMs": 1162
+        },
+        {
+          "x": 4.888,
+          "y": 1.027,
+          "uptimeMs": 1180
+        },
+        {
+          "x": 3.863,
+          "y": 1.505,
+          "uptimeMs": 1198
+        },
+        {
+          "x": 3.071,
+          "y": 1.865,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 2.75,
+          "y": 2.0,
+          "uptimeMs": 1234
+        },
+        {
+          "x": 2.75,
+          "y": 2.0,
+          "uptimeMs": 1252
+        },
+        {
+          "x": 2.855,
+          "y": 1.86,
+          "uptimeMs": 1270
+        },
+        {
+          "x": 3.096,
+          "y": 1.495,
+          "uptimeMs": 1288
+        },
+        {
+          "x": 3.4,
+          "y": 1.016,
+          "uptimeMs": 1306
+        },
+        {
+          "x": 3.698,
+          "y": 0.532,
+          "uptimeMs": 1324
+        },
+        {
+          "x": 3.92,
+          "y": 0.156,
+          "uptimeMs": 1342
+        },
+        {
+          "x": 4.0,
+          "y": 0.0,
+          "uptimeMs": 1360
+        },
+        {
+          "x": 4.0,
+          "y": 0.0,
+          "uptimeMs": 1378
+        },
+        {
+          "x": 4.222,
+          "y": -0.015,
+          "uptimeMs": 1396
+        },
+        {
+          "x": 4.778,
+          "y": -0.026,
+          "uptimeMs": 1414
+        },
+        {
+          "x": 5.5,
+          "y": -0.03,
+          "uptimeMs": 1432
+        },
+        {
+          "x": 6.222,
+          "y": -0.026,
+          "uptimeMs": 1450
+        },
+        {
+          "x": 6.778,
+          "y": -0.015,
+          "uptimeMs": 1468
+        },
+        {
+          "x": 7.0,
+          "y": -0.0,
+          "uptimeMs": 1486
+        },
+        {
+          "x": 7.0,
+          "y": 0.0,
+          "uptimeMs": 1504
+        },
+        {
+          "x": 7.074,
+          "y": 0.015,
+          "uptimeMs": 1522
+        },
+        {
+          "x": 7.259,
+          "y": 0.026,
+          "uptimeMs": 1540
+        },
+        {
+          "x": 7.5,
+          "y": 0.03,
+          "uptimeMs": 1558
+        },
+        {
+          "x": 7.741,
+          "y": 0.026,
+          "uptimeMs": 1576
+        },
+        {
+          "x": 7.926,
+          "y": 0.015,
+          "uptimeMs": 1594
+        },
+        {
+          "x": 8.0,
+          "y": 0.0,
+          "uptimeMs": 1612
+        },
+        {
+          "x": 8.0,
+          "y": 0.0,
+          "uptimeMs": 1630
+        },
+        {
+          "x": 7.843,
+          "y": 0.159,
+          "uptimeMs": 1648
+        },
+        {
+          "x": 7.434,
+          "y": 0.538,
+          "uptimeMs": 1666
+        },
+        {
+          "x": 6.895,
+          "y": 1.022,
+          "uptimeMs": 1684
+        },
+        {
+          "x": 6.351,
+          "y": 1.501,
+          "uptimeMs": 1702
+        },
+        {
+          "x": 5.927,
+          "y": 1.863,
+          "uptimeMs": 1720
+        },
+        {
+          "x": 5.75,
+          "y": 2.0,
+          "uptimeMs": 1738
+        },
+        {
+          "x": 5.75,
+          "y": 2.0,
+          "uptimeMs": 1756
+        },
+        {
+          "x": 5.345,
+          "y": 1.911,
+          "uptimeMs": 1774
+        },
+        {
+          "x": 4.329,
+          "y": 1.715,
+          "uptimeMs": 1792
+        },
+        {
+          "x": 3.005,
+          "y": 1.47,
+          "uptimeMs": 1810
+        },
+        {
+          "x": 1.681,
+          "y": 1.234,
+          "uptimeMs": 1828
+        },
+        {
+          "x": 0.66,
+          "y": 1.059,
+          "uptimeMs": 1846
+        },
+        {
+          "x": 0.25,
+          "y": 1.0,
+          "uptimeMs": 1864
+        },
+        {
+          "x": 0.25,
+          "y": 1.0,
+          "uptimeMs": 1882
+        },
+        {
+          "x": 0.449,
+          "y": 0.912,
+          "uptimeMs": 1900
+        },
+        {
+          "x": 0.954,
+          "y": 0.716,
+          "uptimeMs": 1918
+        },
+        {
+          "x": 1.615,
+          "y": 0.472,
+          "uptimeMs": 1936
+        },
+        {
+          "x": 2.278,
+          "y": 0.235,
+          "uptimeMs": 1954
+        },
+        {
+          "x": 2.791,
+          "y": 0.06,
+          "uptimeMs": 1972
+        },
+        {
+          "x": 3.0,
+          "y": -0.0,
+          "uptimeMs": 1990
+        },
+        {
+          "x": 3.0,
+          "y": 0.0,
+          "uptimeMs": 2008
+        },
+        {
+          "x": 3.148,
+          "y": 0.015,
+          "uptimeMs": 2026
+        },
+        {
+          "x": 3.519,
+          "y": 0.026,
+          "uptimeMs": 2044
+        },
+        {
+          "x": 4.0,
+          "y": 0.03,
+          "uptimeMs": 2062
+        },
+        {
+          "x": 4.481,
+          "y": 0.026,
+          "uptimeMs": 2080
+        },
+        {
+          "x": 4.852,
+          "y": 0.015,
+          "uptimeMs": 2098
+        },
+        {
+          "x": 5.0,
+          "y": 0.0,
+          "uptimeMs": 2116
+        },
+        {
+          "x": 5.0,
+          "y": 0.0,
+          "uptimeMs": 2134
+        }
+      ],
+      "tags": [
+        "long_glide"
+      ]
+    },
+    {
+      "id": "gld_long_t_02",
+      "split": "tuning",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "keyboard",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 7.25,
+          "y": 1.0,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 6.864,
+          "y": 0.911,
+          "uptimeMs": 1018
+        },
+        {
+          "x": 5.894,
+          "y": 0.715,
+          "uptimeMs": 1036
+        },
+        {
+          "x": 4.631,
+          "y": 0.471,
+          "uptimeMs": 1054
+        },
+        {
+          "x": 3.366,
+          "y": 0.234,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 2.392,
+          "y": 0.059,
+          "uptimeMs": 1090
+        },
+        {
+          "x": 2.0,
+          "y": -0.0,
+          "uptimeMs": 1108
+        },
+        {
+          "x": 2.0,
+          "y": 0.0,
+          "uptimeMs": 1126
+        },
+        {
+          "x": 2.222,
+          "y": -0.015,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 2.778,
+          "y": -0.026,
+          "uptimeMs": 1162
+        },
+        {
+          "x": 3.5,
+          "y": -0.03,
+          "uptimeMs": 1180
+        },
+        {
+          "x": 4.222,
+          "y": -0.026,
+          "uptimeMs": 1198
+        },
+        {
+          "x": 4.778,
+          "y": -0.015,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 5.0,
+          "y": -0.0,
+          "uptimeMs": 1234
+        },
+        {
+          "x": 5.0,
+          "y": 0.0,
+          "uptimeMs": 1252
+        },
+        {
+          "x": 4.967,
+          "y": 0.146,
+          "uptimeMs": 1270
+        },
+        {
+          "x": 4.909,
+          "y": 0.515,
+          "uptimeMs": 1288
+        },
+        {
+          "x": 4.845,
+          "y": 0.996,
+          "uptimeMs": 1306
+        },
+        {
+          "x": 4.789,
+          "y": 1.478,
+          "uptimeMs": 1324
+        },
+        {
+          "x": 4.754,
+          "y": 1.85,
+          "uptimeMs": 1342
+        },
+        {
+          "x": 4.75,
+          "y": 2.0,
+          "uptimeMs": 1360
+        },
+        {
+          "x": 4.75,
+          "y": 2.0,
+          "uptimeMs": 1378
+        },
+        {
+          "x": 4.983,
+          "y": 1.839,
+          "uptimeMs": 1396
+        },
+        {
+          "x": 5.579,
+          "y": 1.459,
+          "uptimeMs": 1414
+        },
+        {
+          "x": 6.359,
+          "y": 0.974,
+          "uptimeMs": 1432
+        },
+        {
+          "x": 7.144,
+          "y": 0.496,
+          "uptimeMs": 1450
+        },
+        {
+          "x": 7.751,
+          "y": 0.135,
+          "uptimeMs": 1468
+        },
+        {
+          "x": 8.0,
+          "y": -0.0,
+          "uptimeMs": 1486
+        },
+        {
+          "x": 8.0,
+          "y": 0.0,
+          "uptimeMs": 1504
+        },
+        {
+          "x": 7.424,
+          "y": 0.059,
+          "uptimeMs": 1522
+        },
+        {
+          "x": 5.987,
+          "y": 0.233,
+          "uptimeMs": 1540
+        },
+        {
+          "x": 4.121,
+          "y": 0.47,
+          "uptimeMs": 1558
+        },
+        {
+          "x": 2.256,
+          "y": 0.715,
+          "uptimeMs": 1576
+        },
+        {
+          "x": 0.822,
+          "y": 0.911,
+          "uptimeMs": 1594
+        },
+        {
+          "x": 0.25,
+          "y": 1.0,
+          "uptimeMs": 1612
+        },
+        {
+          "x": 0.25,
+          "y": 1.0,
+          "uptimeMs": 1630
+        },
+        {
+          "x": 0.449,
+          "y": 0.912,
+          "uptimeMs": 1648
+        },
+        {
+          "x": 0.954,
+          "y": 0.716,
+          "uptimeMs": 1666
+        },
+        {
+          "x": 1.615,
+          "y": 0.472,
+          "uptimeMs": 1684
+        },
+        {
+          "x": 2.278,
+          "y": 0.235,
+          "uptimeMs": 1702
+        },
+        {
+          "x": 2.791,
+          "y": 0.06,
+          "uptimeMs": 1720
+        },
+        {
+          "x": 3.0,
+          "y": -0.0,
+          "uptimeMs": 1738
+        },
+        {
+          "x": 3.0,
+          "y": 0.0,
+          "uptimeMs": 1756
+        },
+        {
+          "x": 2.932,
+          "y": 0.065,
+          "uptimeMs": 1774
+        },
+        {
+          "x": 2.785,
+          "y": 0.244,
+          "uptimeMs": 1792
+        },
+        {
+          "x": 2.601,
+          "y": 0.482,
+          "uptimeMs": 1810
+        },
+        {
+          "x": 2.424,
+          "y": 0.725,
+          "uptimeMs": 1828
+        },
+        {
+          "x": 2.294,
+          "y": 0.917,
+          "uptimeMs": 1846
+        },
+        {
+          "x": 2.25,
+          "y": 1.0,
+          "uptimeMs": 1864
+        },
+        {
+          "x": 2.25,
+          "y": 1.0,
+          "uptimeMs": 1882
+        }
+      ],
+      "tags": [
+        "long_glide"
+      ]
+    },
+    {
+      "id": "gld_long_t_03",
+      "split": "tuning",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "architecture",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 0.25,
+          "y": 1.0,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 0.459,
+          "y": 0.94,
+          "uptimeMs": 1018
+        },
+        {
+          "x": 0.972,
+          "y": 0.765,
+          "uptimeMs": 1036
+        },
+        {
+          "x": 1.635,
+          "y": 0.528,
+          "uptimeMs": 1054
+        },
+        {
+          "x": 2.296,
+          "y": 0.284,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 2.801,
+          "y": 0.088,
+          "uptimeMs": 1090
+        },
+        {
+          "x": 3.0,
+          "y": 0.0,
+          "uptimeMs": 1108
+        },
+        {
+          "x": 3.0,
+          "y": 0.0,
+          "uptimeMs": 1126
+        },
+        {
+          "x": 2.996,
+          "y": 0.15,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 2.961,
+          "y": 0.522,
+          "uptimeMs": 1162
+        },
+        {
+          "x": 2.905,
+          "y": 1.004,
+          "uptimeMs": 1180
+        },
+        {
+          "x": 2.841,
+          "y": 1.485,
+          "uptimeMs": 1198
+        },
+        {
+          "x": 2.783,
+          "y": 1.854,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 2.75,
+          "y": 2.0,
+          "uptimeMs": 1234
+        },
+        {
+          "x": 2.75,
+          "y": 2.0,
+          "uptimeMs": 1252
+        },
+        {
+          "x": 2.941,
+          "y": 1.94,
+          "uptimeMs": 1270
+        },
+        {
+          "x": 3.408,
+          "y": 1.765,
+          "uptimeMs": 1288
+        },
+        {
+          "x": 4.011,
+          "y": 1.528,
+          "uptimeMs": 1306
+        },
+        {
+          "x": 4.612,
+          "y": 1.283,
+          "uptimeMs": 1324
+        },
+        {
+          "x": 5.07,
+          "y": 1.088,
+          "uptimeMs": 1342
+        },
+        {
+          "x": 5.25,
+          "y": 1.0,
+          "uptimeMs": 1360
+        },
+        {
+          "x": 5.25,
+          "y": 1.0,
+          "uptimeMs": 1378
+        },
+        {
+          "x": 5.372,
+          "y": 0.913,
+          "uptimeMs": 1396
+        },
+        {
+          "x": 5.691,
+          "y": 0.718,
+          "uptimeMs": 1414
+        },
+        {
+          "x": 6.11,
+          "y": 0.474,
+          "uptimeMs": 1432
+        },
+        {
+          "x": 6.533,
+          "y": 0.237,
+          "uptimeMs": 1450
+        },
+        {
+          "x": 6.863,
+          "y": 0.061,
+          "uptimeMs": 1468
+        },
+        {
+          "x": 7.0,
+          "y": -0.0,
+          "uptimeMs": 1486
+        },
+        {
+          "x": 7.0,
+          "y": 0.0,
+          "uptimeMs": 1504
+        },
+        {
+          "x": 6.778,
+          "y": -0.015,
+          "uptimeMs": 1522
+        },
+        {
+          "x": 6.222,
+          "y": -0.026,
+          "uptimeMs": 1540
+        },
+        {
+          "x": 5.5,
+          "y": -0.03,
+          "uptimeMs": 1558
+        },
+        {
+          "x": 4.778,
+          "y": -0.026,
+          "uptimeMs": 1576
+        },
+        {
+          "x": 4.222,
+          "y": -0.015,
+          "uptimeMs": 1594
+        },
+        {
+          "x": 4.0,
+          "y": -0.0,
+          "uptimeMs": 1612
+        },
+        {
+          "x": 4.0,
+          "y": 0.0,
+          "uptimeMs": 1630
+        },
+        {
+          "x": 3.852,
+          "y": 0.015,
+          "uptimeMs": 1648
+        },
+        {
+          "x": 3.481,
+          "y": 0.026,
+          "uptimeMs": 1666
+        },
+        {
+          "x": 3.0,
+          "y": 0.03,
+          "uptimeMs": 1684
+        },
+        {
+          "x": 2.519,
+          "y": 0.026,
+          "uptimeMs": 1702
+        },
+        {
+          "x": 2.148,
+          "y": 0.015,
+          "uptimeMs": 1720
+        },
+        {
+          "x": 2.0,
+          "y": 0.0,
+          "uptimeMs": 1738
+        },
+        {
+          "x": 2.0,
+          "y": 0.0,
+          "uptimeMs": 1756
+        },
+        {
+          "x": 2.042,
+          "y": 0.153,
+          "uptimeMs": 1774
+        },
+        {
+          "x": 2.17,
+          "y": 0.528,
+          "uptimeMs": 1792
+        },
+        {
+          "x": 2.347,
+          "y": 1.011,
+          "uptimeMs": 1810
+        },
+        {
+          "x": 2.531,
+          "y": 1.491,
+          "uptimeMs": 1828
+        },
+        {
+          "x": 2.68,
+          "y": 1.857,
+          "uptimeMs": 1846
+        },
+        {
+          "x": 2.75,
+          "y": 2.0,
+          "uptimeMs": 1864
+        },
+        {
+          "x": 2.75,
+          "y": 2.0,
+          "uptimeMs": 1882
+        },
+        {
+          "x": 2.83,
+          "y": 1.844,
+          "uptimeMs": 1900
+        },
+        {
+          "x": 3.052,
+          "y": 1.468,
+          "uptimeMs": 1918
+        },
+        {
+          "x": 3.35,
+          "y": 0.984,
+          "uptimeMs": 1936
+        },
+        {
+          "x": 3.654,
+          "y": 0.505,
+          "uptimeMs": 1954
+        },
+        {
+          "x": 3.895,
+          "y": 0.14,
+          "uptimeMs": 1972
+        },
+        {
+          "x": 4.0,
+          "y": -0.0,
+          "uptimeMs": 1990
+        },
+        {
+          "x": 4.0,
+          "y": 0.0,
+          "uptimeMs": 2008
+        },
+        {
+          "x": 4.148,
+          "y": 0.015,
+          "uptimeMs": 2026
+        },
+        {
+          "x": 4.519,
+          "y": 0.026,
+          "uptimeMs": 2044
+        },
+        {
+          "x": 5.0,
+          "y": 0.03,
+          "uptimeMs": 2062
+        },
+        {
+          "x": 5.481,
+          "y": 0.026,
+          "uptimeMs": 2080
+        },
+        {
+          "x": 5.852,
+          "y": 0.015,
+          "uptimeMs": 2098
+        },
+        {
+          "x": 6.0,
+          "y": 0.0,
+          "uptimeMs": 2116
+        },
+        {
+          "x": 6.0,
+          "y": 0.0,
+          "uptimeMs": 2134
+        },
+        {
+          "x": 5.778,
+          "y": 0.015,
+          "uptimeMs": 2152
+        },
+        {
+          "x": 5.222,
+          "y": 0.026,
+          "uptimeMs": 2170
+        },
+        {
+          "x": 4.5,
+          "y": 0.03,
+          "uptimeMs": 2188
+        },
+        {
+          "x": 3.778,
+          "y": 0.026,
+          "uptimeMs": 2206
+        },
+        {
+          "x": 3.222,
+          "y": 0.015,
+          "uptimeMs": 2224
+        },
+        {
+          "x": 3.0,
+          "y": 0.0,
+          "uptimeMs": 2242
+        },
+        {
+          "x": 3.0,
+          "y": 0.0,
+          "uptimeMs": 2260
+        },
+        {
+          "x": 2.926,
+          "y": -0.015,
+          "uptimeMs": 2278
+        },
+        {
+          "x": 2.741,
+          "y": -0.026,
+          "uptimeMs": 2296
+        },
+        {
+          "x": 2.5,
+          "y": -0.03,
+          "uptimeMs": 2314
+        },
+        {
+          "x": 2.259,
+          "y": -0.026,
+          "uptimeMs": 2332
+        },
+        {
+          "x": 2.074,
+          "y": -0.015,
+          "uptimeMs": 2350
+        },
+        {
+          "x": 2.0,
+          "y": -0.0,
+          "uptimeMs": 2368
+        },
+        {
+          "x": 2.0,
+          "y": 0.0,
+          "uptimeMs": 2386
+        }
+      ],
+      "tags": [
+        "long_glide"
+      ]
+    },
+    {
+      "id": "gld_long_t_04",
+      "split": "tuning",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "notification",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 5.75,
+          "y": 2.0,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 5.927,
+          "y": 1.863,
+          "uptimeMs": 1018
+        },
+        {
+          "x": 6.351,
+          "y": 1.501,
+          "uptimeMs": 1036
+        },
+        {
+          "x": 6.895,
+          "y": 1.022,
+          "uptimeMs": 1054
+        },
+        {
+          "x": 7.434,
+          "y": 0.538,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 7.843,
+          "y": 0.159,
+          "uptimeMs": 1090
+        },
+        {
+          "x": 8.0,
+          "y": 0.0,
+          "uptimeMs": 1108
+        },
+        {
+          "x": 8.0,
+          "y": 0.0,
+          "uptimeMs": 1126
+        },
+        {
+          "x": 7.704,
+          "y": 0.015,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 6.963,
+          "y": 0.026,
+          "uptimeMs": 1162
+        },
+        {
+          "x": 6.0,
+          "y": 0.03,
+          "uptimeMs": 1180
+        },
+        {
+          "x": 5.037,
+          "y": 0.026,
+          "uptimeMs": 1198
+        },
+        {
+          "x": 4.296,
+          "y": 0.015,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 4.0,
+          "y": 0.0,
+          "uptimeMs": 1234
+        },
+        {
+          "x": 4.0,
+          "y": 0.0,
+          "uptimeMs": 1252
+        },
+        {
+          "x": 4.222,
+          "y": 0.015,
+          "uptimeMs": 1270
+        },
+        {
+          "x": 4.778,
+          "y": 0.026,
+          "uptimeMs": 1288
+        },
+        {
+          "x": 5.5,
+          "y": 0.03,
+          "uptimeMs": 1306
+        },
+        {
+          "x": 6.222,
+          "y": 0.026,
+          "uptimeMs": 1324
+        },
+        {
+          "x": 6.778,
+          "y": 0.015,
+          "uptimeMs": 1342
+        },
+        {
+          "x": 7.0,
+          "y": 0.0,
+          "uptimeMs": 1360
+        },
+        {
+          "x": 7.0,
+          "y": 0.0,
+          "uptimeMs": 1378
+        },
+        {
+          "x": 6.726,
+          "y": 0.089,
+          "uptimeMs": 1396
+        },
+        {
+          "x": 6.034,
+          "y": 0.284,
+          "uptimeMs": 1414
+        },
+        {
+          "x": 5.133,
+          "y": 0.529,
+          "uptimeMs": 1432
+        },
+        {
+          "x": 4.229,
+          "y": 0.766,
+          "uptimeMs": 1450
+        },
+        {
+          "x": 3.532,
+          "y": 0.94,
+          "uptimeMs": 1468
+        },
+        {
+          "x": 3.25,
+          "y": 1.0,
+          "uptimeMs": 1486
+        },
+        {
+          "x": 3.25,
+          "y": 1.0,
+          "uptimeMs": 1504
+        },
+        {
+          "x": 3.532,
+          "y": 0.94,
+          "uptimeMs": 1522
+        },
+        {
+          "x": 4.229,
+          "y": 0.766,
+          "uptimeMs": 1540
+        },
+        {
+          "x": 5.133,
+          "y": 0.529,
+          "uptimeMs": 1558
+        },
+        {
+          "x": 6.034,
+          "y": 0.284,
+          "uptimeMs": 1576
+        },
+        {
+          "x": 6.726,
+          "y": 0.089,
+          "uptimeMs": 1594
+        },
+        {
+          "x": 7.0,
+          "y": 0.0,
+          "uptimeMs": 1612
+        },
+        {
+          "x": 7.0,
+          "y": 0.0,
+          "uptimeMs": 1630
+        },
+        {
+          "x": 6.692,
+          "y": 0.162,
+          "uptimeMs": 1648
+        },
+        {
+          "x": 5.909,
+          "y": 0.542,
+          "uptimeMs": 1666
+        },
+        {
+          "x": 4.888,
+          "y": 1.027,
+          "uptimeMs": 1684
+        },
+        {
+          "x": 3.863,
+          "y": 1.505,
+          "uptimeMs": 1702
+        },
+        {
+          "x": 3.071,
+          "y": 1.865,
+          "uptimeMs": 1720
+        },
+        {
+          "x": 2.75,
+          "y": 2.0,
+          "uptimeMs": 1738
+        },
+        {
+          "x": 2.75,
+          "y": 2.0,
+          "uptimeMs": 1756
+        },
+        {
+          "x": 2.57,
+          "y": 1.912,
+          "uptimeMs": 1774
+        },
+        {
+          "x": 2.112,
+          "y": 1.717,
+          "uptimeMs": 1792
+        },
+        {
+          "x": 1.511,
+          "y": 1.472,
+          "uptimeMs": 1810
+        },
+        {
+          "x": 0.908,
+          "y": 1.235,
+          "uptimeMs": 1828
+        },
+        {
+          "x": 0.441,
+          "y": 1.06,
+          "uptimeMs": 1846
+        },
+        {
+          "x": 0.25,
+          "y": 1.0,
+          "uptimeMs": 1864
+        },
+        {
+          "x": 0.25,
+          "y": 1.0,
+          "uptimeMs": 1882
+        },
+        {
+          "x": 0.524,
+          "y": 0.911,
+          "uptimeMs": 1900
+        },
+        {
+          "x": 1.216,
+          "y": 0.716,
+          "uptimeMs": 1918
+        },
+        {
+          "x": 2.117,
+          "y": 0.471,
+          "uptimeMs": 1936
+        },
+        {
+          "x": 3.021,
+          "y": 0.234,
+          "uptimeMs": 1954
+        },
+        {
+          "x": 3.718,
+          "y": 0.06,
+          "uptimeMs": 1972
+        },
+        {
+          "x": 4.0,
+          "y": -0.0,
+          "uptimeMs": 1990
+        },
+        {
+          "x": 4.0,
+          "y": 0.0,
+          "uptimeMs": 2008
+        },
+        {
+          "x": 4.222,
+          "y": 0.015,
+          "uptimeMs": 2026
+        },
+        {
+          "x": 4.778,
+          "y": 0.026,
+          "uptimeMs": 2044
+        },
+        {
+          "x": 5.5,
+          "y": 0.03,
+          "uptimeMs": 2062
+        },
+        {
+          "x": 6.222,
+          "y": 0.026,
+          "uptimeMs": 2080
+        },
+        {
+          "x": 6.778,
+          "y": 0.015,
+          "uptimeMs": 2098
+        },
+        {
+          "x": 7.0,
+          "y": 0.0,
+          "uptimeMs": 2116
+        },
+        {
+          "x": 7.0,
+          "y": 0.0,
+          "uptimeMs": 2134
+        },
+        {
+          "x": 7.074,
+          "y": -0.015,
+          "uptimeMs": 2152
+        },
+        {
+          "x": 7.259,
+          "y": -0.026,
+          "uptimeMs": 2170
+        },
+        {
+          "x": 7.5,
+          "y": -0.03,
+          "uptimeMs": 2188
+        },
+        {
+          "x": 7.741,
+          "y": -0.026,
+          "uptimeMs": 2206
+        },
+        {
+          "x": 7.926,
+          "y": -0.015,
+          "uptimeMs": 2224
+        },
+        {
+          "x": 8.0,
+          "y": -0.0,
+          "uptimeMs": 2242
+        },
+        {
+          "x": 8.0,
+          "y": 0.0,
+          "uptimeMs": 2260
+        },
+        {
+          "x": 7.823,
+          "y": 0.137,
+          "uptimeMs": 2278
+        },
+        {
+          "x": 7.399,
+          "y": 0.499,
+          "uptimeMs": 2296
+        },
+        {
+          "x": 6.855,
+          "y": 0.978,
+          "uptimeMs": 2314
+        },
+        {
+          "x": 6.316,
+          "y": 1.462,
+          "uptimeMs": 2332
+        },
+        {
+          "x": 5.907,
+          "y": 1.841,
+          "uptimeMs": 2350
+        },
+        {
+          "x": 5.75,
+          "y": 2.0,
+          "uptimeMs": 2368
+        },
+        {
+          "x": 5.75,
+          "y": 2.0,
+          "uptimeMs": 2386
+        }
+      ],
+      "tags": [
+        "long_glide"
+      ]
+    },
+    {
+      "id": "gld_long_t_05",
+      "split": "tuning",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "performance",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 9.0,
+          "y": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 8.481,
+          "y": -0.015,
+          "uptimeMs": 1018
+        },
+        {
+          "x": 7.185,
+          "y": -0.026,
+          "uptimeMs": 1036
+        },
+        {
+          "x": 5.5,
+          "y": -0.03,
+          "uptimeMs": 1054
+        },
+        {
+          "x": 3.815,
+          "y": -0.026,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 2.519,
+          "y": -0.015,
+          "uptimeMs": 1090
+        },
+        {
+          "x": 2.0,
+          "y": -0.0,
+          "uptimeMs": 1108
+        },
+        {
+          "x": 2.0,
+          "y": 0.0,
+          "uptimeMs": 1126
+        },
+        {
+          "x": 2.074,
+          "y": -0.015,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 2.259,
+          "y": -0.026,
+          "uptimeMs": 1162
+        },
+        {
+          "x": 2.5,
+          "y": -0.03,
+          "uptimeMs": 1180
+        },
+        {
+          "x": 2.741,
+          "y": -0.026,
+          "uptimeMs": 1198
+        },
+        {
+          "x": 2.926,
+          "y": -0.015,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 3.0,
+          "y": -0.0,
+          "uptimeMs": 1234
+        },
+        {
+          "x": 3.0,
+          "y": 0.0,
+          "uptimeMs": 1252
+        },
+        {
+          "x": 3.004,
+          "y": 0.078,
+          "uptimeMs": 1270
+        },
+        {
+          "x": 3.04,
+          "y": 0.266,
+          "uptimeMs": 1288
+        },
+        {
+          "x": 3.096,
+          "y": 0.507,
+          "uptimeMs": 1306
+        },
+        {
+          "x": 3.16,
+          "y": 0.747,
+          "uptimeMs": 1324
+        },
+        {
+          "x": 3.217,
+          "y": 0.93,
+          "uptimeMs": 1342
+        },
+        {
+          "x": 3.25,
+          "y": 1.0,
+          "uptimeMs": 1360
+        },
+        {
+          "x": 3.25,
+          "y": 1.0,
+          "uptimeMs": 1378
+        },
+        {
+          "x": 3.599,
+          "y": 0.911,
+          "uptimeMs": 1396
+        },
+        {
+          "x": 4.476,
+          "y": 0.715,
+          "uptimeMs": 1414
+        },
+        {
+          "x": 5.619,
+          "y": 0.471,
+          "uptimeMs": 1432
+        },
+        {
+          "x": 6.763,
+          "y": 0.234,
+          "uptimeMs": 1450
+        },
+        {
+          "x": 7.645,
+          "y": 0.059,
+          "uptimeMs": 1468
+        },
+        {
+          "x": 8.0,
+          "y": -0.0,
+          "uptimeMs": 1486
+        },
+        {
+          "x": 8.0,
+          "y": 0.0,
+          "uptimeMs": 1504
+        },
+        {
+          "x": 7.63,
+          "y": -0.015,
+          "uptimeMs": 1522
+        },
+        {
+          "x": 6.704,
+          "y": -0.026,
+          "uptimeMs": 1540
+        },
+        {
+          "x": 5.5,
+          "y": -0.03,
+          "uptimeMs": 1558
+        },
+        {
+          "x": 4.296,
+          "y": -0.026,
+          "uptimeMs": 1576
+        },
+        {
+          "x": 3.37,
+          "y": -0.015,
+          "uptimeMs": 1594
+        },
+        {
+          "x": 3.0,
+          "y": -0.0,
+          "uptimeMs": 1612
+        },
+        {
+          "x": 3.0,
+          "y": 0.0,
+          "uptimeMs": 1630
+        },
+        {
+          "x": 3.285,
+          "y": 0.135,
+          "uptimeMs": 1648
+        },
+        {
+          "x": 3.984,
+          "y": 0.496,
+          "uptimeMs": 1666
+        },
+        {
+          "x": 4.889,
+          "y": 0.974,
+          "uptimeMs": 1684
+        },
+        {
+          "x": 5.79,
+          "y": 1.459,
+          "uptimeMs": 1702
+        },
+        {
+          "x": 6.479,
+          "y": 1.839,
+          "uptimeMs": 1720
+        },
+        {
+          "x": 6.75,
+          "y": 2.0,
+          "uptimeMs": 1738
+        },
+        {
+          "x": 6.75,
+          "y": 2.0,
+          "uptimeMs": 1756
+        },
+        {
+          "x": 6.271,
+          "y": 1.911,
+          "uptimeMs": 1774
+        },
+        {
+          "x": 5.069,
+          "y": 1.715,
+          "uptimeMs": 1792
+        },
+        {
+          "x": 3.505,
+          "y": 1.47,
+          "uptimeMs": 1810
+        },
+        {
+          "x": 1.939,
+          "y": 1.234,
+          "uptimeMs": 1828
+        },
+        {
+          "x": 0.734,
+          "y": 1.059,
+          "uptimeMs": 1846
+        },
+        {
+          "x": 0.25,
+          "y": 1.0,
+          "uptimeMs": 1864
+        },
+        {
+          "x": 0.25,
+          "y": 1.0,
+          "uptimeMs": 1882
+        },
+        {
+          "x": 0.66,
+          "y": 1.059,
+          "uptimeMs": 1900
+        },
+        {
+          "x": 1.681,
+          "y": 1.234,
+          "uptimeMs": 1918
+        },
+        {
+          "x": 3.005,
+          "y": 1.47,
+          "uptimeMs": 1936
+        },
+        {
+          "x": 4.329,
+          "y": 1.715,
+          "uptimeMs": 1954
+        },
+        {
+          "x": 5.345,
+          "y": 1.911,
+          "uptimeMs": 1972
+        },
+        {
+          "x": 5.75,
+          "y": 2.0,
+          "uptimeMs": 1990
+        },
+        {
+          "x": 5.75,
+          "y": 2.0,
+          "uptimeMs": 2008
+        },
+        {
+          "x": 5.528,
+          "y": 1.985,
+          "uptimeMs": 2026
+        },
+        {
+          "x": 4.972,
+          "y": 1.974,
+          "uptimeMs": 2044
+        },
+        {
+          "x": 4.25,
+          "y": 1.97,
+          "uptimeMs": 2062
+        },
+        {
+          "x": 3.528,
+          "y": 1.974,
+          "uptimeMs": 2080
+        },
+        {
+          "x": 2.972,
+          "y": 1.985,
+          "uptimeMs": 2098
+        },
+        {
+          "x": 2.75,
+          "y": 2.0,
+          "uptimeMs": 2116
+        },
+        {
+          "x": 2.75,
+          "y": 2.0,
+          "uptimeMs": 2134
+        },
+        {
+          "x": 2.68,
+          "y": 1.857,
+          "uptimeMs": 2152
+        },
+        {
+          "x": 2.531,
+          "y": 1.491,
+          "uptimeMs": 2170
+        },
+        {
+          "x": 2.347,
+          "y": 1.011,
+          "uptimeMs": 2188
+        },
+        {
+          "x": 2.17,
+          "y": 0.528,
+          "uptimeMs": 2206
+        },
+        {
+          "x": 2.042,
+          "y": 0.153,
+          "uptimeMs": 2224
+        },
+        {
+          "x": 2.0,
+          "y": 0.0,
+          "uptimeMs": 2242
+        },
+        {
+          "x": 2.0,
+          "y": 0.0,
+          "uptimeMs": 2260
+        }
+      ],
+      "tags": [
+        "long_glide"
+      ]
+    },
+    {
+      "id": "gld_long_t_06",
+      "split": "tuning",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "experience",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 2.0,
+          "y": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 1.967,
+          "y": 0.146,
+          "uptimeMs": 1018
+        },
+        {
+          "x": 1.909,
+          "y": 0.515,
+          "uptimeMs": 1036
+        },
+        {
+          "x": 1.845,
+          "y": 0.996,
+          "uptimeMs": 1054
+        },
+        {
+          "x": 1.789,
+          "y": 1.478,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 1.754,
+          "y": 1.85,
+          "uptimeMs": 1090
+        },
+        {
+          "x": 1.75,
+          "y": 2.0,
+          "uptimeMs": 1108
+        },
+        {
+          "x": 1.75,
+          "y": 2.0,
+          "uptimeMs": 1126
+        },
+        {
+          "x": 2.283,
+          "y": 1.837,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 3.623,
+          "y": 1.456,
+          "uptimeMs": 1162
+        },
+        {
+          "x": 5.367,
+          "y": 0.971,
+          "uptimeMs": 1180
+        },
+        {
+          "x": 7.113,
+          "y": 0.493,
+          "uptimeMs": 1198
+        },
+        {
+          "x": 8.459,
+          "y": 0.134,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 9.0,
+          "y": -0.0,
+          "uptimeMs": 1234
+        },
+        {
+          "x": 9.0,
+          "y": 0.0,
+          "uptimeMs": 1252
+        },
+        {
+          "x": 8.481,
+          "y": -0.015,
+          "uptimeMs": 1270
+        },
+        {
+          "x": 7.185,
+          "y": -0.026,
+          "uptimeMs": 1288
+        },
+        {
+          "x": 5.5,
+          "y": -0.03,
+          "uptimeMs": 1306
+        },
+        {
+          "x": 3.815,
+          "y": -0.026,
+          "uptimeMs": 1324
+        },
+        {
+          "x": 2.519,
+          "y": -0.015,
+          "uptimeMs": 1342
+        },
+        {
+          "x": 2.0,
+          "y": -0.0,
+          "uptimeMs": 1360
+        },
+        {
+          "x": 2.0,
+          "y": 0.0,
+          "uptimeMs": 1378
+        },
+        {
+          "x": 2.074,
+          "y": -0.015,
+          "uptimeMs": 1396
+        },
+        {
+          "x": 2.259,
+          "y": -0.026,
+          "uptimeMs": 1414
+        },
+        {
+          "x": 2.5,
+          "y": -0.03,
+          "uptimeMs": 1432
+        },
+        {
+          "x": 2.741,
+          "y": -0.026,
+          "uptimeMs": 1450
+        },
+        {
+          "x": 2.926,
+          "y": -0.015,
+          "uptimeMs": 1468
+        },
+        {
+          "x": 3.0,
+          "y": -0.0,
+          "uptimeMs": 1486
+        },
+        {
+          "x": 3.0,
+          "y": 0.0,
+          "uptimeMs": 1504
+        },
+        {
+          "x": 3.296,
+          "y": 0.015,
+          "uptimeMs": 1522
+        },
+        {
+          "x": 4.037,
+          "y": 0.026,
+          "uptimeMs": 1540
+        },
+        {
+          "x": 5.0,
+          "y": 0.03,
+          "uptimeMs": 1558
+        },
+        {
+          "x": 5.963,
+          "y": 0.026,
+          "uptimeMs": 1576
+        },
+        {
+          "x": 6.704,
+          "y": 0.015,
+          "uptimeMs": 1594
+        },
+        {
+          "x": 7.0,
+          "y": 0.0,
+          "uptimeMs": 1612
+        },
+        {
+          "x": 7.0,
+          "y": 0.0,
+          "uptimeMs": 1630
+        },
+        {
+          "x": 6.63,
+          "y": 0.015,
+          "uptimeMs": 1648
+        },
+        {
+          "x": 5.704,
+          "y": 0.026,
+          "uptimeMs": 1666
+        },
+        {
+          "x": 4.5,
+          "y": 0.03,
+          "uptimeMs": 1684
+        },
+        {
+          "x": 3.296,
+          "y": 0.026,
+          "uptimeMs": 1702
+        },
+        {
+          "x": 2.37,
+          "y": 0.015,
+          "uptimeMs": 1720
+        },
+        {
+          "x": 2.0,
+          "y": 0.0,
+          "uptimeMs": 1738
+        },
+        {
+          "x": 2.0,
+          "y": 0.0,
+          "uptimeMs": 1756
+        },
+        {
+          "x": 2.271,
+          "y": 0.161,
+          "uptimeMs": 1774
+        },
+        {
+          "x": 2.96,
+          "y": 0.541,
+          "uptimeMs": 1792
+        },
+        {
+          "x": 3.861,
+          "y": 1.026,
+          "uptimeMs": 1810
+        },
+        {
+          "x": 4.766,
+          "y": 1.504,
+          "uptimeMs": 1828
+        },
+        {
+          "x": 5.465,
+          "y": 1.865,
+          "uptimeMs": 1846
+        },
+        {
+          "x": 5.75,
+          "y": 2.0,
+          "uptimeMs": 1864
+        },
+        {
+          "x": 5.75,
+          "y": 2.0,
+          "uptimeMs": 1882
+        },
+        {
+          "x": 5.528,
+          "y": 2.015,
+          "uptimeMs": 1900
+        },
+        {
+          "x": 4.972,
+          "y": 2.026,
+          "uptimeMs": 1918
+        },
+        {
+          "x": 4.25,
+          "y": 2.03,
+          "uptimeMs": 1936
+        },
+        {
+          "x": 3.528,
+          "y": 2.026,
+          "uptimeMs": 1954
+        },
+        {
+          "x": 2.972,
+          "y": 2.015,
+          "uptimeMs": 1972
+        },
+        {
+          "x": 2.75,
+          "y": 2.0,
+          "uptimeMs": 1990
+        },
+        {
+          "x": 2.75,
+          "y": 2.0,
+          "uptimeMs": 2008
+        },
+        {
+          "x": 2.708,
+          "y": 1.847,
+          "uptimeMs": 2026
+        },
+        {
+          "x": 2.58,
+          "y": 1.472,
+          "uptimeMs": 2044
+        },
+        {
+          "x": 2.403,
+          "y": 0.989,
+          "uptimeMs": 2062
+        },
+        {
+          "x": 2.219,
+          "y": 0.509,
+          "uptimeMs": 2080
+        },
+        {
+          "x": 2.07,
+          "y": 0.143,
+          "uptimeMs": 2098
+        },
+        {
+          "x": 2.0,
+          "y": -0.0,
+          "uptimeMs": 2116
+        },
+        {
+          "x": 2.0,
+          "y": 0.0,
+          "uptimeMs": 2134
+        }
+      ],
+      "tags": [
+        "long_glide"
+      ]
+    },
+    {
+      "id": "gld_long_h_01",
+      "split": "held_out",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "application",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 0.272,
+          "y": 1.08,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 0.915,
+          "y": 1.013,
+          "uptimeMs": 1018
+        },
+        {
+          "x": 2.518,
+          "y": 0.818,
+          "uptimeMs": 1036
+        },
+        {
+          "x": 4.601,
+          "y": 0.555,
+          "uptimeMs": 1054
+        },
+        {
+          "x": 6.683,
+          "y": 0.284,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 8.283,
+          "y": 0.068,
+          "uptimeMs": 1090
+        },
+        {
+          "x": 8.922,
+          "y": -0.029,
+          "uptimeMs": 1108
+        },
+        {
+          "x": 8.922,
+          "y": -0.029,
+          "uptimeMs": 1126
+        },
+        {
+          "x": 8.889,
+          "y": 0.051,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 8.784,
+          "y": 0.236,
+          "uptimeMs": 1162
+        },
+        {
+          "x": 8.639,
+          "y": 0.471,
+          "uptimeMs": 1180
+        },
+        {
+          "x": 8.487,
+          "y": 0.701,
+          "uptimeMs": 1198
+        },
+        {
+          "x": 8.363,
+          "y": 0.874,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 8.305,
+          "y": 0.938,
+          "uptimeMs": 1234
+        },
+        {
+          "x": 8.305,
+          "y": 0.938,
+          "uptimeMs": 1252
+        },
+        {
+          "x": 8.218,
+          "y": 0.861,
+          "uptimeMs": 1270
+        },
+        {
+          "x": 7.987,
+          "y": 0.691,
+          "uptimeMs": 1288
+        },
+        {
+          "x": 7.681,
+          "y": 0.478,
+          "uptimeMs": 1306
+        },
+        {
+          "x": 7.37,
+          "y": 0.271,
+          "uptimeMs": 1324
+        },
+        {
+          "x": 7.127,
+          "y": 0.119,
+          "uptimeMs": 1342
+        },
+        {
+          "x": 7.023,
+          "y": 0.067,
+          "uptimeMs": 1360
+        },
+        {
+          "x": 7.023,
+          "y": 0.067,
+          "uptimeMs": 1378
+        },
+        {
+          "x": 6.707,
+          "y": 0.225,
+          "uptimeMs": 1396
+        },
+        {
+          "x": 5.906,
+          "y": 0.597,
+          "uptimeMs": 1414
+        },
+        {
+          "x": 4.86,
+          "y": 1.071,
+          "uptimeMs": 1432
+        },
+        {
+          "x": 3.811,
+          "y": 1.538,
+          "uptimeMs": 1450
+        },
+        {
+          "x": 3.0,
+          "y": 1.89,
+          "uptimeMs": 1468
+        },
+        {
+          "x": 2.672,
+          "y": 2.021,
+          "uptimeMs": 1486
+        },
+        {
+          "x": 2.672,
+          "y": 2.021,
+          "uptimeMs": 1504
+        },
+        {
+          "x": 2.503,
+          "y": 1.926,
+          "uptimeMs": 1522
+        },
+        {
+          "x": 2.069,
+          "y": 1.712,
+          "uptimeMs": 1540
+        },
+        {
+          "x": 1.501,
+          "y": 1.444,
+          "uptimeMs": 1558
+        },
+        {
+          "x": 0.929,
+          "y": 1.182,
+          "uptimeMs": 1576
+        },
+        {
+          "x": 0.486,
+          "y": 0.988,
+          "uptimeMs": 1594
+        },
+        {
+          "x": 0.304,
+          "y": 0.92,
+          "uptimeMs": 1612
+        },
+        {
+          "x": 0.304,
+          "y": 0.92,
+          "uptimeMs": 1630
+        },
+        {
+          "x": 0.576,
+          "y": 0.839,
+          "uptimeMs": 1648
+        },
+        {
+          "x": 1.263,
+          "y": 0.663,
+          "uptimeMs": 1666
+        },
+        {
+          "x": 2.157,
+          "y": 0.445,
+          "uptimeMs": 1684
+        },
+        {
+          "x": 3.054,
+          "y": 0.234,
+          "uptimeMs": 1702
+        },
+        {
+          "x": 3.745,
+          "y": 0.079,
+          "uptimeMs": 1720
+        },
+        {
+          "x": 4.024,
+          "y": 0.027,
+          "uptimeMs": 1738
+        },
+        {
+          "x": 4.024,
+          "y": 0.027,
+          "uptimeMs": 1756
+        },
+        {
+          "x": 4.239,
+          "y": 0.045,
+          "uptimeMs": 1774
+        },
+        {
+          "x": 4.775,
+          "y": 0.063,
+          "uptimeMs": 1792
+        },
+        {
+          "x": 5.473,
+          "y": 0.075,
+          "uptimeMs": 1810
+        },
+        {
+          "x": 6.17,
+          "y": 0.08,
+          "uptimeMs": 1828
+        },
+        {
+          "x": 6.707,
+          "y": 0.076,
+          "uptimeMs": 1846
+        },
+        {
+          "x": 6.922,
+          "y": 0.063,
+          "uptimeMs": 1864
+        },
+        {
+          "x": 6.922,
+          "y": 0.063,
+          "uptimeMs": 1882
+        },
+        {
+          "x": 7.004,
+          "y": 0.039,
+          "uptimeMs": 1900
+        },
+        {
+          "x": 7.212,
+          "y": 0.004,
+          "uptimeMs": 1918
+        },
+        {
+          "x": 7.484,
+          "y": -0.031,
+          "uptimeMs": 1936
+        },
+        {
+          "x": 7.757,
+          "y": -0.058,
+          "uptimeMs": 1954
+        },
+        {
+          "x": 7.968,
+          "y": -0.071,
+          "uptimeMs": 1972
+        },
+        {
+          "x": 8.053,
+          "y": -0.066,
+          "uptimeMs": 1990
+        },
+        {
+          "x": 8.053,
+          "y": -0.066,
+          "uptimeMs": 2008
+        },
+        {
+          "x": 7.875,
+          "y": 0.074,
+          "uptimeMs": 2026
+        },
+        {
+          "x": 7.445,
+          "y": 0.444,
+          "uptimeMs": 2044
+        },
+        {
+          "x": 6.894,
+          "y": 0.933,
+          "uptimeMs": 2062
+        },
+        {
+          "x": 6.349,
+          "y": 1.428,
+          "uptimeMs": 2080
+        },
+        {
+          "x": 5.934,
+          "y": 1.815,
+          "uptimeMs": 2098
+        },
+        {
+          "x": 5.775,
+          "y": 1.977,
+          "uptimeMs": 2116
+        },
+        {
+          "x": 5.775,
+          "y": 1.977,
+          "uptimeMs": 2134
+        }
+      ],
+      "tags": [
+        "long_glide"
+      ]
+    },
+    {
+      "id": "gld_long_h_02",
+      "split": "held_out",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "development",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 2.182,
+          "y": 1.026,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 2.183,
+          "y": 0.942,
+          "uptimeMs": 1018
+        },
+        {
+          "x": 2.16,
+          "y": 0.735,
+          "uptimeMs": 1036
+        },
+        {
+          "x": 2.119,
+          "y": 0.468,
+          "uptimeMs": 1054
+        },
+        {
+          "x": 2.071,
+          "y": 0.203,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 2.026,
+          "y": -0.001,
+          "uptimeMs": 1090
+        },
+        {
+          "x": 1.998,
+          "y": -0.08,
+          "uptimeMs": 1108
+        },
+        {
+          "x": 1.998,
+          "y": -0.08,
+          "uptimeMs": 1126
+        },
+        {
+          "x": 2.144,
+          "y": 0.066,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 2.49,
+          "y": 0.448,
+          "uptimeMs": 1162
+        },
+        {
+          "x": 2.932,
+          "y": 0.952,
+          "uptimeMs": 1180
+        },
+        {
+          "x": 3.368,
+          "y": 1.461,
+          "uptimeMs": 1198
+        },
+        {
+          "x": 3.697,
+          "y": 1.857,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 3.82,
+          "y": 2.023,
+          "uptimeMs": 1234
+        },
+        {
+          "x": 3.82,
+          "y": 2.023,
+          "uptimeMs": 1252
+        },
+        {
+          "x": 3.691,
+          "y": 1.867,
+          "uptimeMs": 1270
+        },
+        {
+          "x": 3.35,
+          "y": 1.497,
+          "uptimeMs": 1288
+        },
+        {
+          "x": 2.898,
+          "y": 1.024,
+          "uptimeMs": 1306
+        },
+        {
+          "x": 2.44,
+          "y": 0.555,
+          "uptimeMs": 1324
+        },
+        {
+          "x": 2.083,
+          "y": 0.201,
+          "uptimeMs": 1342
+        },
+        {
+          "x": 1.932,
+          "y": 0.066,
+          "uptimeMs": 1360
+        },
+        {
+          "x": 1.932,
+          "y": 0.066,
+          "uptimeMs": 1378
+        },
+        {
+          "x": 2.402,
+          "y": 0.116,
+          "uptimeMs": 1396
+        },
+        {
+          "x": 3.573,
+          "y": 0.266,
+          "uptimeMs": 1414
+        },
+        {
+          "x": 5.094,
+          "y": 0.472,
+          "uptimeMs": 1432
+        },
+        {
+          "x": 6.613,
+          "y": 0.685,
+          "uptimeMs": 1450
+        },
+        {
+          "x": 7.781,
+          "y": 0.858,
+          "uptimeMs": 1468
+        },
+        {
+          "x": 8.247,
+          "y": 0.937,
+          "uptimeMs": 1486
+        },
+        {
+          "x": 8.247,
+          "y": 0.937,
+          "uptimeMs": 1504
+        },
+        {
+          "x": 8.249,
+          "y": 0.863,
+          "uptimeMs": 1522
+        },
+        {
+          "x": 8.227,
+          "y": 0.682,
+          "uptimeMs": 1540
+        },
+        {
+          "x": 8.188,
+          "y": 0.449,
+          "uptimeMs": 1558
+        },
+        {
+          "x": 8.142,
+          "y": 0.218,
+          "uptimeMs": 1576
+        },
+        {
+          "x": 8.099,
+          "y": 0.041,
+          "uptimeMs": 1594
+        },
+        {
+          "x": 8.071,
+          "y": -0.028,
+          "uptimeMs": 1612
+        },
+        {
+          "x": 8.071,
+          "y": -0.028,
+          "uptimeMs": 1630
+        },
+        {
+          "x": 8.137,
+          "y": -0.035,
+          "uptimeMs": 1648
+        },
+        {
+          "x": 8.298,
+          "y": -0.025,
+          "uptimeMs": 1666
+        },
+        {
+          "x": 8.505,
+          "y": -0.004,
+          "uptimeMs": 1684
+        },
+        {
+          "x": 8.712,
+          "y": 0.026,
+          "uptimeMs": 1702
+        },
+        {
+          "x": 8.871,
+          "y": 0.057,
+          "uptimeMs": 1720
+        },
+        {
+          "x": 8.933,
+          "y": 0.08,
+          "uptimeMs": 1738
+        },
+        {
+          "x": 8.933,
+          "y": 0.08,
+          "uptimeMs": 1756
+        },
+        {
+          "x": 8.761,
+          "y": 0.209,
+          "uptimeMs": 1774
+        },
+        {
+          "x": 8.349,
+          "y": 0.553,
+          "uptimeMs": 1792
+        },
+        {
+          "x": 7.82,
+          "y": 1.007,
+          "uptimeMs": 1810
+        },
+        {
+          "x": 7.296,
+          "y": 1.467,
+          "uptimeMs": 1828
+        },
+        {
+          "x": 6.898,
+          "y": 1.827,
+          "uptimeMs": 1846
+        },
+        {
+          "x": 6.746,
+          "y": 1.979,
+          "uptimeMs": 1864
+        },
+        {
+          "x": 6.746,
+          "y": 1.979,
+          "uptimeMs": 1882
+        },
+        {
+          "x": 6.394,
+          "y": 1.841,
+          "uptimeMs": 1900
+        },
+        {
+          "x": 5.524,
+          "y": 1.472,
+          "uptimeMs": 1918
+        },
+        {
+          "x": 4.397,
+          "y": 0.983,
+          "uptimeMs": 1936
+        },
+        {
+          "x": 3.273,
+          "y": 0.487,
+          "uptimeMs": 1954
+        },
+        {
+          "x": 2.412,
+          "y": 0.098,
+          "uptimeMs": 1972
+        },
+        {
+          "x": 2.071,
+          "y": -0.067,
+          "uptimeMs": 1990
+        },
+        {
+          "x": 2.071,
+          "y": -0.067,
+          "uptimeMs": 2008
+        },
+        {
+          "x": 2.331,
+          "y": 0.104,
+          "uptimeMs": 2026
+        },
+        {
+          "x": 2.995,
+          "y": 0.507,
+          "uptimeMs": 2044
+        },
+        {
+          "x": 3.862,
+          "y": 1.023,
+          "uptimeMs": 2062
+        },
+        {
+          "x": 4.734,
+          "y": 1.533,
+          "uptimeMs": 2080
+        },
+        {
+          "x": 5.408,
+          "y": 1.917,
+          "uptimeMs": 2098
+        },
+        {
+          "x": 5.683,
+          "y": 2.062,
+          "uptimeMs": 2116
+        },
+        {
+          "x": 5.683,
+          "y": 2.062,
+          "uptimeMs": 2134
+        },
+        {
+          "x": 5.547,
+          "y": 1.921,
+          "uptimeMs": 2152
+        },
+        {
+          "x": 5.226,
+          "y": 1.552,
+          "uptimeMs": 2170
+        },
+        {
+          "x": 4.816,
+          "y": 1.065,
+          "uptimeMs": 2188
+        },
+        {
+          "x": 4.413,
+          "y": 0.573,
+          "uptimeMs": 2206
+        },
+        {
+          "x": 4.108,
+          "y": 0.189,
+          "uptimeMs": 2224
+        },
+        {
+          "x": 3.995,
+          "y": 0.029,
+          "uptimeMs": 2242
+        },
+        {
+          "x": 3.995,
+          "y": 0.029,
+          "uptimeMs": 2260
+        }
+      ],
+      "tags": [
+        "long_glide"
+      ]
+    },
+    {
+      "id": "gld_long_h_03",
+      "split": "held_out",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "understand",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 5.942,
+          "y": -0.06,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 5.919,
+          "y": 0.089,
+          "uptimeMs": 1018
+        },
+        {
+          "x": 5.886,
+          "y": 0.464,
+          "uptimeMs": 1036
+        },
+        {
+          "x": 5.855,
+          "y": 0.952,
+          "uptimeMs": 1054
+        },
+        {
+          "x": 5.831,
+          "y": 1.441,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 5.82,
+          "y": 1.817,
+          "uptimeMs": 1090
+        },
+        {
+          "x": 5.827,
+          "y": 1.968,
+          "uptimeMs": 1108
+        },
+        {
+          "x": 5.827,
+          "y": 1.968,
+          "uptimeMs": 1126
+        },
+        {
+          "x": 5.557,
+          "y": 1.917,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 4.888,
+          "y": 1.763,
+          "uptimeMs": 1162
+        },
+        {
+          "x": 4.022,
+          "y": 1.553,
+          "uptimeMs": 1180
+        },
+        {
+          "x": 3.157,
+          "y": 1.335,
+          "uptimeMs": 1198
+        },
+        {
+          "x": 2.494,
+          "y": 1.16,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 2.231,
+          "y": 1.08,
+          "uptimeMs": 1234
+        },
+        {
+          "x": 2.231,
+          "y": 1.08,
+          "uptimeMs": 1252
+        },
+        {
+          "x": 2.224,
+          "y": 0.995,
+          "uptimeMs": 1270
+        },
+        {
+          "x": 2.181,
+          "y": 0.789,
+          "uptimeMs": 1288
+        },
+        {
+          "x": 2.116,
+          "y": 0.524,
+          "uptimeMs": 1306
+        },
+        {
+          "x": 2.042,
+          "y": 0.261,
+          "uptimeMs": 1324
+        },
+        {
+          "x": 1.978,
+          "y": 0.061,
+          "uptimeMs": 1342
+        },
+        {
+          "x": 1.942,
+          "y": -0.016,
+          "uptimeMs": 1360
+        },
+        {
+          "x": 1.942,
+          "y": -0.016,
+          "uptimeMs": 1378
+        },
+        {
+          "x": 2.025,
+          "y": -0.035,
+          "uptimeMs": 1396
+        },
+        {
+          "x": 2.235,
+          "y": -0.056,
+          "uptimeMs": 1414
+        },
+        {
+          "x": 2.508,
+          "y": -0.073,
+          "uptimeMs": 1432
+        },
+        {
+          "x": 2.781,
+          "y": -0.082,
+          "uptimeMs": 1450
+        },
+        {
+          "x": 2.992,
+          "y": -0.081,
+          "uptimeMs": 1468
+        },
+        {
+          "x": 3.076,
+          "y": -0.07,
+          "uptimeMs": 1486
+        },
+        {
+          "x": 3.076,
+          "y": -0.07,
+          "uptimeMs": 1504
+        },
+        {
+          "x": 2.932,
+          "y": 0.001,
+          "uptimeMs": 1522
+        },
+        {
+          "x": 2.585,
+          "y": 0.201,
+          "uptimeMs": 1540
+        },
+        {
+          "x": 2.139,
+          "y": 0.469,
+          "uptimeMs": 1558
+        },
+        {
+          "x": 1.697,
+          "y": 0.744,
+          "uptimeMs": 1576
+        },
+        {
+          "x": 1.361,
+          "y": 0.962,
+          "uptimeMs": 1594
+        },
+        {
+          "x": 1.232,
+          "y": 1.059,
+          "uptimeMs": 1612
+        },
+        {
+          "x": 1.232,
+          "y": 1.059,
+          "uptimeMs": 1630
+        },
+        {
+          "x": 1.428,
+          "y": 0.969,
+          "uptimeMs": 1648
+        },
+        {
+          "x": 1.925,
+          "y": 0.769,
+          "uptimeMs": 1666
+        },
+        {
+          "x": 2.576,
+          "y": 0.518,
+          "uptimeMs": 1684
+        },
+        {
+          "x": 3.23,
+          "y": 0.275,
+          "uptimeMs": 1702
+        },
+        {
+          "x": 3.735,
+          "y": 0.096,
+          "uptimeMs": 1720
+        },
+        {
+          "x": 3.941,
+          "y": 0.034,
+          "uptimeMs": 1738
+        },
+        {
+          "x": 3.941,
+          "y": 0.034,
+          "uptimeMs": 1756
+        },
+        {
+          "x": 3.67,
+          "y": 0.085,
+          "uptimeMs": 1774
+        },
+        {
+          "x": 2.998,
+          "y": 0.238,
+          "uptimeMs": 1792
+        },
+        {
+          "x": 2.126,
+          "y": 0.448,
+          "uptimeMs": 1810
+        },
+        {
+          "x": 1.257,
+          "y": 0.665,
+          "uptimeMs": 1828
+        },
+        {
+          "x": 0.59,
+          "y": 0.84,
+          "uptimeMs": 1846
+        },
+        {
+          "x": 0.326,
+          "y": 0.921,
+          "uptimeMs": 1864
+        },
+        {
+          "x": 0.326,
+          "y": 0.921,
+          "uptimeMs": 1882
+        },
+        {
+          "x": 0.73,
+          "y": 0.987,
+          "uptimeMs": 1900
+        },
+        {
+          "x": 1.733,
+          "y": 1.179,
+          "uptimeMs": 1918
+        },
+        {
+          "x": 3.036,
+          "y": 1.438,
+          "uptimeMs": 1936
+        },
+        {
+          "x": 4.337,
+          "y": 1.706,
+          "uptimeMs": 1954
+        },
+        {
+          "x": 5.336,
+          "y": 1.919,
+          "uptimeMs": 1972
+        },
+        {
+          "x": 5.734,
+          "y": 2.015,
+          "uptimeMs": 1990
+        },
+        {
+          "x": 5.734,
+          "y": 2.015,
+          "uptimeMs": 2008
+        },
+        {
+          "x": 5.475,
+          "y": 1.93,
+          "uptimeMs": 2026
+        },
+        {
+          "x": 4.822,
+          "y": 1.745,
+          "uptimeMs": 2044
+        },
+        {
+          "x": 3.97,
+          "y": 1.514,
+          "uptimeMs": 2062
+        },
+        {
+          "x": 3.116,
+          "y": 1.29,
+          "uptimeMs": 2080
+        },
+        {
+          "x": 2.457,
+          "y": 1.126,
+          "uptimeMs": 2098
+        },
+        {
+          "x": 2.19,
+          "y": 1.07,
+          "uptimeMs": 2116
+        },
+        {
+          "x": 2.19,
+          "y": 1.07,
+          "uptimeMs": 2134
+        }
+      ],
+      "tags": [
+        "long_glide"
+      ]
+    },
+    {
+      "id": "gld_long_h_04",
+      "split": "held_out",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "information",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 7.039,
+          "y": -0.072,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 6.933,
+          "y": 0.078,
+          "uptimeMs": 1018
+        },
+        {
+          "x": 6.693,
+          "y": 0.467,
+          "uptimeMs": 1036
+        },
+        {
+          "x": 6.389,
+          "y": 0.977,
+          "uptimeMs": 1054
+        },
+        {
+          "x": 6.092,
+          "y": 1.491,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 5.871,
+          "y": 1.89,
+          "uptimeMs": 1090
+        },
+        {
+          "x": 5.792,
+          "y": 2.055,
+          "uptimeMs": 1108
+        },
+        {
+          "x": 5.792,
+          "y": 2.055,
+          "uptimeMs": 1126
+        },
+        {
+          "x": 5.592,
+          "y": 1.994,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 5.102,
+          "y": 1.816,
+          "uptimeMs": 1162
+        },
+        {
+          "x": 4.47,
+          "y": 1.575,
+          "uptimeMs": 1180
+        },
+        {
+          "x": 3.84,
+          "y": 1.326,
+          "uptimeMs": 1198
+        },
+        {
+          "x": 3.359,
+          "y": 1.127,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 3.17,
+          "y": 1.038,
+          "uptimeMs": 1234
+        },
+        {
+          "x": 3.17,
+          "y": 1.038,
+          "uptimeMs": 1252
+        },
+        {
+          "x": 3.534,
+          "y": 0.97,
+          "uptimeMs": 1270
+        },
+        {
+          "x": 4.438,
+          "y": 0.774,
+          "uptimeMs": 1288
+        },
+        {
+          "x": 5.611,
+          "y": 0.509,
+          "uptimeMs": 1306
+        },
+        {
+          "x": 6.782,
+          "y": 0.236,
+          "uptimeMs": 1324
+        },
+        {
+          "x": 7.681,
+          "y": 0.019,
+          "uptimeMs": 1342
+        },
+        {
+          "x": 8.038,
+          "y": -0.079,
+          "uptimeMs": 1360
+        },
+        {
+          "x": 8.038,
+          "y": -0.079,
+          "uptimeMs": 1378
+        },
+        {
+          "x": 7.668,
+          "y": -0.057,
+          "uptimeMs": 1396
+        },
+        {
+          "x": 6.743,
+          "y": -0.03,
+          "uptimeMs": 1414
+        },
+        {
+          "x": 5.541,
+          "y": -0.004,
+          "uptimeMs": 1432
+        },
+        {
+          "x": 4.338,
+          "y": 0.013,
+          "uptimeMs": 1450
+        },
+        {
+          "x": 3.413,
+          "y": 0.018,
+          "uptimeMs": 1468
+        },
+        {
+          "x": 3.042,
+          "y": 0.01,
+          "uptimeMs": 1486
+        },
+        {
+          "x": 3.042,
+          "y": 0.01,
+          "uptimeMs": 1504
+        },
+        {
+          "x": 3.304,
+          "y": 0.176,
+          "uptimeMs": 1522
+        },
+        {
+          "x": 3.97,
+          "y": 0.567,
+          "uptimeMs": 1540
+        },
+        {
+          "x": 4.841,
+          "y": 1.067,
+          "uptimeMs": 1558
+        },
+        {
+          "x": 5.717,
+          "y": 1.56,
+          "uptimeMs": 1576
+        },
+        {
+          "x": 6.394,
+          "y": 1.933,
+          "uptimeMs": 1594
+        },
+        {
+          "x": 6.67,
+          "y": 2.073,
+          "uptimeMs": 1612
+        },
+        {
+          "x": 6.67,
+          "y": 2.073,
+          "uptimeMs": 1630
+        },
+        {
+          "x": 6.195,
+          "y": 2.004,
+          "uptimeMs": 1648
+        },
+        {
+          "x": 5.011,
+          "y": 1.806,
+          "uptimeMs": 1666
+        },
+        {
+          "x": 3.473,
+          "y": 1.539,
+          "uptimeMs": 1684
+        },
+        {
+          "x": 1.937,
+          "y": 1.263,
+          "uptimeMs": 1702
+        },
+        {
+          "x": 0.757,
+          "y": 1.044,
+          "uptimeMs": 1720
+        },
+        {
+          "x": 0.287,
+          "y": 0.946,
+          "uptimeMs": 1738
+        },
+        {
+          "x": 0.287,
+          "y": 0.946,
+          "uptimeMs": 1756
+        },
+        {
+          "x": 0.569,
+          "y": 0.887,
+          "uptimeMs": 1774
+        },
+        {
+          "x": 1.267,
+          "y": 0.715,
+          "uptimeMs": 1792
+        },
+        {
+          "x": 2.173,
+          "y": 0.482,
+          "uptimeMs": 1810
+        },
+        {
+          "x": 3.076,
+          "y": 0.241,
+          "uptimeMs": 1828
+        },
+        {
+          "x": 3.769,
+          "y": 0.048,
+          "uptimeMs": 1846
+        },
+        {
+          "x": 4.043,
+          "y": -0.039,
+          "uptimeMs": 1864
+        },
+        {
+          "x": 4.043,
+          "y": -0.039,
+          "uptimeMs": 1882
+        },
+        {
+          "x": 4.257,
+          "y": -0.046,
+          "uptimeMs": 1900
+        },
+        {
+          "x": 4.79,
+          "y": -0.035,
+          "uptimeMs": 1918
+        },
+        {
+          "x": 5.483,
+          "y": -0.011,
+          "uptimeMs": 1936
+        },
+        {
+          "x": 6.175,
+          "y": 0.022,
+          "uptimeMs": 1954
+        },
+        {
+          "x": 6.708,
+          "y": 0.055,
+          "uptimeMs": 1972
+        },
+        {
+          "x": 6.92,
+          "y": 0.078,
+          "uptimeMs": 1990
+        },
+        {
+          "x": 6.92,
+          "y": 0.078,
+          "uptimeMs": 2008
+        },
+        {
+          "x": 7.004,
+          "y": 0.087,
+          "uptimeMs": 2026
+        },
+        {
+          "x": 7.211,
+          "y": 0.082,
+          "uptimeMs": 2044
+        },
+        {
+          "x": 7.48,
+          "y": 0.065,
+          "uptimeMs": 2062
+        },
+        {
+          "x": 7.749,
+          "y": 0.04,
+          "uptimeMs": 2080
+        },
+        {
+          "x": 7.954,
+          "y": 0.013,
+          "uptimeMs": 2098
+        },
+        {
+          "x": 8.036,
+          "y": -0.008,
+          "uptimeMs": 2116
+        },
+        {
+          "x": 8.036,
+          "y": -0.008,
+          "uptimeMs": 2134
+        },
+        {
+          "x": 7.88,
+          "y": 0.146,
+          "uptimeMs": 2152
+        },
+        {
+          "x": 7.472,
+          "y": 0.513,
+          "uptimeMs": 2170
+        },
+        {
+          "x": 6.935,
+          "y": 0.982,
+          "uptimeMs": 2188
+        },
+        {
+          "x": 6.392,
+          "y": 1.445,
+          "uptimeMs": 2206
+        },
+        {
+          "x": 5.97,
+          "y": 1.795,
+          "uptimeMs": 2224
+        },
+        {
+          "x": 5.794,
+          "y": 1.927,
+          "uptimeMs": 2242
+        },
+        {
+          "x": 5.794,
+          "y": 1.927,
+          "uptimeMs": 2260
+        }
+      ],
+      "tags": [
+        "long_glide"
+      ]
+    },
+    {
+      "id": "gld_long_h_05",
+      "split": "held_out",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "comfortable",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 2.828,
+          "y": 2.005,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 3.212,
+          "y": 1.876,
+          "uptimeMs": 1018
+        },
+        {
+          "x": 4.163,
+          "y": 1.529,
+          "uptimeMs": 1036
+        },
+        {
+          "x": 5.397,
+          "y": 1.068,
+          "uptimeMs": 1054
+        },
+        {
+          "x": 6.627,
+          "y": 0.599,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 7.571,
+          "y": 0.232,
+          "uptimeMs": 1090
+        },
+        {
+          "x": 7.945,
+          "y": 0.074,
+          "uptimeMs": 1108
+        },
+        {
+          "x": 7.945,
+          "y": 0.074,
+          "uptimeMs": 1126
+        },
+        {
+          "x": 7.867,
+          "y": 0.222,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 7.651,
+          "y": 0.575,
+          "uptimeMs": 1162
+        },
+        {
+          "x": 7.361,
+          "y": 1.028,
+          "uptimeMs": 1180
+        },
+        {
+          "x": 7.065,
+          "y": 1.478,
+          "uptimeMs": 1198
+        },
+        {
+          "x": 6.83,
+          "y": 1.819,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 6.727,
+          "y": 1.949,
+          "uptimeMs": 1234
+        },
+        {
+          "x": 6.727,
+          "y": 1.949,
+          "uptimeMs": 1252
+        },
+        {
+          "x": 6.48,
+          "y": 1.862,
+          "uptimeMs": 1270
+        },
+        {
+          "x": 5.853,
+          "y": 1.667,
+          "uptimeMs": 1288
+        },
+        {
+          "x": 5.036,
+          "y": 1.424,
+          "uptimeMs": 1306
+        },
+        {
+          "x": 4.216,
+          "y": 1.189,
+          "uptimeMs": 1324
+        },
+        {
+          "x": 3.584,
+          "y": 1.016,
+          "uptimeMs": 1342
+        },
+        {
+          "x": 3.328,
+          "y": 0.956,
+          "uptimeMs": 1360
+        },
+        {
+          "x": 3.328,
+          "y": 0.956,
+          "uptimeMs": 1378
+        },
+        {
+          "x": 3.667,
+          "y": 0.876,
+          "uptimeMs": 1396
+        },
+        {
+          "x": 4.52,
+          "y": 0.703,
+          "uptimeMs": 1414
+        },
+        {
+          "x": 5.631,
+          "y": 0.487,
+          "uptimeMs": 1432
+        },
+        {
+          "x": 6.743,
+          "y": 0.28,
+          "uptimeMs": 1450
+        },
+        {
+          "x": 7.601,
+          "y": 0.128,
+          "uptimeMs": 1468
+        },
+        {
+          "x": 7.945,
+          "y": 0.077,
+          "uptimeMs": 1486
+        },
+        {
+          "x": 7.945,
+          "y": 0.077,
+          "uptimeMs": 1504
+        },
+        {
+          "x": 7.578,
+          "y": 0.056,
+          "uptimeMs": 1522
+        },
+        {
+          "x": 6.658,
+          "y": 0.03,
+          "uptimeMs": 1540
+        },
+        {
+          "x": 5.461,
+          "y": 0.007,
+          "uptimeMs": 1558
+        },
+        {
+          "x": 4.265,
+          "y": -0.009,
+          "uptimeMs": 1576
+        },
+        {
+          "x": 3.345,
+          "y": -0.012,
+          "uptimeMs": 1594
+        },
+        {
+          "x": 2.976,
+          "y": -0.003,
+          "uptimeMs": 1612
+        },
+        {
+          "x": 2.976,
+          "y": -0.003,
+          "uptimeMs": 1630
+        },
+        {
+          "x": 3.057,
+          "y": -0.024,
+          "uptimeMs": 1648
+        },
+        {
+          "x": 3.26,
+          "y": -0.048,
+          "uptimeMs": 1666
+        },
+        {
+          "x": 3.525,
+          "y": -0.069,
+          "uptimeMs": 1684
+        },
+        {
+          "x": 3.791,
+          "y": -0.082,
+          "uptimeMs": 1702
+        },
+        {
+          "x": 3.996,
+          "y": -0.085,
+          "uptimeMs": 1720
+        },
+        {
+          "x": 4.078,
+          "y": -0.075,
+          "uptimeMs": 1738
+        },
+        {
+          "x": 4.078,
+          "y": -0.075,
+          "uptimeMs": 1756
+        },
+        {
+          "x": 3.786,
+          "y": -0.006,
+          "uptimeMs": 1774
+        },
+        {
+          "x": 3.064,
+          "y": 0.191,
+          "uptimeMs": 1792
+        },
+        {
+          "x": 2.129,
+          "y": 0.458,
+          "uptimeMs": 1810
+        },
+        {
+          "x": 1.195,
+          "y": 0.733,
+          "uptimeMs": 1828
+        },
+        {
+          "x": 0.48,
+          "y": 0.952,
+          "uptimeMs": 1846
+        },
+        {
+          "x": 0.196,
+          "y": 1.049,
+          "uptimeMs": 1864
+        },
+        {
+          "x": 0.196,
+          "y": 1.049,
+          "uptimeMs": 1882
+        },
+        {
+          "x": 0.535,
+          "y": 1.108,
+          "uptimeMs": 1900
+        },
+        {
+          "x": 1.376,
+          "y": 1.282,
+          "uptimeMs": 1918
+        },
+        {
+          "x": 2.467,
+          "y": 1.518,
+          "uptimeMs": 1936
+        },
+        {
+          "x": 3.557,
+          "y": 1.761,
+          "uptimeMs": 1954
+        },
+        {
+          "x": 4.393,
+          "y": 1.957,
+          "uptimeMs": 1972
+        },
+        {
+          "x": 4.725,
+          "y": 2.045,
+          "uptimeMs": 1990
+        },
+        {
+          "x": 4.725,
+          "y": 2.045,
+          "uptimeMs": 2008
+        },
+        {
+          "x": 4.997,
+          "y": 1.976,
+          "uptimeMs": 2026
+        },
+        {
+          "x": 5.667,
+          "y": 1.779,
+          "uptimeMs": 2044
+        },
+        {
+          "x": 6.536,
+          "y": 1.513,
+          "uptimeMs": 2062
+        },
+        {
+          "x": 7.402,
+          "y": 1.239,
+          "uptimeMs": 2080
+        },
+        {
+          "x": 8.066,
+          "y": 1.021,
+          "uptimeMs": 2098
+        },
+        {
+          "x": 8.328,
+          "y": 0.923,
+          "uptimeMs": 2116
+        },
+        {
+          "x": 8.328,
+          "y": 0.923,
+          "uptimeMs": 2134
+        },
+        {
+          "x": 7.853,
+          "y": 0.87,
+          "uptimeMs": 2152
+        },
+        {
+          "x": 6.67,
+          "y": 0.71,
+          "uptimeMs": 2170
+        },
+        {
+          "x": 5.133,
+          "y": 0.492,
+          "uptimeMs": 2188
+        },
+        {
+          "x": 3.598,
+          "y": 0.266,
+          "uptimeMs": 2206
+        },
+        {
+          "x": 2.418,
+          "y": 0.085,
+          "uptimeMs": 2224
+        },
+        {
+          "x": 1.947,
+          "y": 0.002,
+          "uptimeMs": 2242
+        },
+        {
+          "x": 1.947,
+          "y": 0.002,
+          "uptimeMs": 2260
+        }
+      ],
+      "tags": [
+        "long_glide"
+      ]
+    },
+    {
+      "id": "gld_long_h_06",
+      "split": "held_out",
+      "mode": "GLIDE",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "",
+      "expectedWord": "background",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [],
+      "glideSamples": [
+        {
+          "x": 4.751,
+          "y": 2.076,
+          "uptimeMs": 1000
+        },
+        {
+          "x": 4.416,
+          "y": 1.982,
+          "uptimeMs": 1018
+        },
+        {
+          "x": 3.572,
+          "y": 1.772,
+          "uptimeMs": 1036
+        },
+        {
+          "x": 2.472,
+          "y": 1.509,
+          "uptimeMs": 1054
+        },
+        {
+          "x": 1.371,
+          "y": 1.255,
+          "uptimeMs": 1072
+        },
+        {
+          "x": 0.522,
+          "y": 1.066,
+          "uptimeMs": 1090
+        },
+        {
+          "x": 0.18,
+          "y": 1.001,
+          "uptimeMs": 1108
+        },
+        {
+          "x": 0.18,
+          "y": 1.001,
+          "uptimeMs": 1126
+        },
+        {
+          "x": 0.38,
+          "y": 1.056,
+          "uptimeMs": 1144
+        },
+        {
+          "x": 0.873,
+          "y": 1.216,
+          "uptimeMs": 1162
+        },
+        {
+          "x": 1.509,
+          "y": 1.434,
+          "uptimeMs": 1180
+        },
+        {
+          "x": 2.143,
+          "y": 1.66,
+          "uptimeMs": 1198
+        },
+        {
+          "x": 2.628,
+          "y": 1.841,
+          "uptimeMs": 1216
+        },
+        {
+          "x": 2.818,
+          "y": 1.923,
+          "uptimeMs": 1234
+        },
+        {
+          "x": 2.818,
+          "y": 1.923,
+          "uptimeMs": 1252
+        },
+        {
+          "x": 3.15,
+          "y": 1.873,
+          "uptimeMs": 1270
+        },
+        {
+          "x": 3.973,
+          "y": 1.721,
+          "uptimeMs": 1288
+        },
+        {
+          "x": 5.041,
+          "y": 1.514,
+          "uptimeMs": 1306
+        },
+        {
+          "x": 6.108,
+          "y": 1.298,
+          "uptimeMs": 1324
+        },
+        {
+          "x": 6.927,
+          "y": 1.125,
+          "uptimeMs": 1342
+        },
+        {
+          "x": 7.252,
+          "y": 1.045,
+          "uptimeMs": 1360
+        },
+        {
+          "x": 7.252,
+          "y": 1.045,
+          "uptimeMs": 1378
+        },
+        {
+          "x": 7.025,
+          "y": 1.061,
+          "uptimeMs": 1396
+        },
+        {
+          "x": 6.456,
+          "y": 1.072,
+          "uptimeMs": 1414
+        },
+        {
+          "x": 5.716,
+          "y": 1.077,
+          "uptimeMs": 1432
+        },
+        {
+          "x": 4.976,
+          "y": 1.074,
+          "uptimeMs": 1450
+        },
+        {
+          "x": 4.407,
+          "y": 1.064,
+          "uptimeMs": 1468
+        },
+        {
+          "x": 4.179,
+          "y": 1.049,
+          "uptimeMs": 1486
+        },
+        {
+          "x": 4.179,
+          "y": 1.049,
+          "uptimeMs": 1504
+        },
+        {
+          "x": 4.108,
+          "y": 0.955,
+          "uptimeMs": 1522
+        },
+        {
+          "x": 3.91,
+          "y": 0.739,
+          "uptimeMs": 1540
+        },
+        {
+          "x": 3.645,
+          "y": 0.466,
+          "uptimeMs": 1558
+        },
+        {
+          "x": 3.374,
+          "y": 0.198,
+          "uptimeMs": 1576
+        },
+        {
+          "x": 3.161,
+          "y": -0.002,
+          "uptimeMs": 1594
+        },
+        {
+          "x": 3.068,
+          "y": -0.075,
+          "uptimeMs": 1612
+        },
+        {
+          "x": 3.068,
+          "y": -0.075,
+          "uptimeMs": 1630
+        },
+        {
+          "x": 3.434,
+          "y": -0.085,
+          "uptimeMs": 1648
+        },
+        {
+          "x": 4.348,
+          "y": -0.082,
+          "uptimeMs": 1666
+        },
+        {
+          "x": 5.536,
+          "y": -0.069,
+          "uptimeMs": 1684
+        },
+        {
+          "x": 6.724,
+          "y": -0.048,
+          "uptimeMs": 1702
+        },
+        {
+          "x": 7.638,
+          "y": -0.023,
+          "uptimeMs": 1720
+        },
+        {
+          "x": 8.003,
+          "y": -0.003,
+          "uptimeMs": 1738
+        },
+        {
+          "x": 8.003,
+          "y": -0.003,
+          "uptimeMs": 1756
+        },
+        {
+          "x": 7.849,
+          "y": -0.012,
+          "uptimeMs": 1774
+        },
+        {
+          "x": 7.465,
+          "y": -0.008,
+          "uptimeMs": 1792
+        },
+        {
+          "x": 6.965,
+          "y": 0.007,
+          "uptimeMs": 1810
+        },
+        {
+          "x": 6.466,
+          "y": 0.03,
+          "uptimeMs": 1828
+        },
+        {
+          "x": 6.082,
+          "y": 0.056,
+          "uptimeMs": 1846
+        },
+        {
+          "x": 5.929,
+          "y": 0.077,
+          "uptimeMs": 1864
+        },
+        {
+          "x": 5.929,
+          "y": 0.077,
+          "uptimeMs": 1882
+        },
+        {
+          "x": 5.936,
+          "y": 0.217,
+          "uptimeMs": 1900
+        },
+        {
+          "x": 5.926,
+          "y": 0.566,
+          "uptimeMs": 1918
+        },
+        {
+          "x": 5.903,
+          "y": 1.018,
+          "uptimeMs": 1936
+        },
+        {
+          "x": 5.872,
+          "y": 1.47,
+          "uptimeMs": 1954
+        },
+        {
+          "x": 5.84,
+          "y": 1.818,
+          "uptimeMs": 1972
+        },
+        {
+          "x": 5.817,
+          "y": 1.956,
+          "uptimeMs": 1990
+        },
+        {
+          "x": 5.817,
+          "y": 1.956,
+          "uptimeMs": 2008
+        },
+        {
+          "x": 5.557,
+          "y": 1.867,
+          "uptimeMs": 2026
+        },
+        {
+          "x": 4.901,
+          "y": 1.67,
+          "uptimeMs": 2044
+        },
+        {
+          "x": 4.044,
+          "y": 1.424,
+          "uptimeMs": 2062
+        },
+        {
+          "x": 3.185,
+          "y": 1.186,
+          "uptimeMs": 2080
+        },
+        {
+          "x": 2.522,
+          "y": 1.01,
+          "uptimeMs": 2098
+        },
+        {
+          "x": 2.254,
+          "y": 0.95,
+          "uptimeMs": 2116
+        },
+        {
+          "x": 2.254,
+          "y": 0.95,
+          "uptimeMs": 2134
+        }
+      ],
+      "tags": [
+        "long_glide"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,2853 @@
+{
+  "schemaVersion": 1,
+  "corpusName": "fluxboard_baseline_tap_v1",
+  "cases": [
+    {
+      "id": "tap_valid_01",
+      "split": "tuning",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "the",
+      "expectedWord": "the",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "t",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "h",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "e",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "valid_word"
+      ]
+    },
+    {
+      "id": "tap_valid_02",
+      "split": "tuning",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": "say",
+      "twoWordsBack": null,
+      "typedText": "hello",
+      "expectedWord": "hello",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "h",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "e",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "l",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "l",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1330
+        },
+        {
+          "char": "o",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1440
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "valid_word"
+      ]
+    },
+    {
+      "id": "tap_valid_03",
+      "split": "tuning",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": "the",
+      "twoWordsBack": null,
+      "typedText": "world",
+      "expectedWord": "world",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "w",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "o",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "r",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "l",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1330
+        },
+        {
+          "char": "d",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1440
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "valid_word"
+      ]
+    },
+    {
+      "id": "tap_valid_04",
+      "split": "tuning",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": "good",
+      "twoWordsBack": null,
+      "typedText": "morning",
+      "expectedWord": "morning",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "m",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "o",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "r",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "n",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1330
+        },
+        {
+          "char": "i",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1440
+        },
+        {
+          "char": "n",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1550
+        },
+        {
+          "char": "g",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1660
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "valid_word"
+      ]
+    },
+    {
+      "id": "tap_valid_05",
+      "split": "tuning",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": "my",
+      "twoWordsBack": null,
+      "typedText": "keyboard",
+      "expectedWord": "keyboard",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "k",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "e",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "y",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "b",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1330
+        },
+        {
+          "char": "o",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1440
+        },
+        {
+          "char": "a",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1550
+        },
+        {
+          "char": "r",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1660
+        },
+        {
+          "char": "d",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1770
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "valid_word"
+      ]
+    },
+    {
+      "id": "tap_valid_06",
+      "split": "held_out",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": "on",
+      "twoWordsBack": null,
+      "typedText": "android",
+      "expectedWord": "android",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "a",
+          "offsetX": 0.05,
+          "offsetY": 0.01,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "n",
+          "offsetX": -0.038,
+          "offsetY": -0.05,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "d",
+          "offsetX": 0.001,
+          "offsetY": 0.016,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "r",
+          "offsetX": 0.037,
+          "offsetY": 0.041,
+          "uptimeMs": 1330
+        },
+        {
+          "char": "o",
+          "offsetX": -0.05,
+          "offsetY": -0.038,
+          "uptimeMs": 1440
+        },
+        {
+          "char": "i",
+          "offsetX": 0.03,
+          "offsetY": -0.021,
+          "uptimeMs": 1550
+        },
+        {
+          "char": "d",
+          "offsetX": 0.01,
+          "offsetY": 0.049,
+          "uptimeMs": 1660
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "valid_word"
+      ]
+    },
+    {
+      "id": "tap_valid_07",
+      "split": "held_out",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": "best",
+      "twoWordsBack": null,
+      "typedText": "friend",
+      "expectedWord": "friend",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "f",
+          "offsetX": -0.013,
+          "offsetY": -0.046,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "r",
+          "offsetX": -0.028,
+          "offsetY": -0.008,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "i",
+          "offsetX": 0.049,
+          "offsetY": 0.05,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "e",
+          "offsetX": -0.038,
+          "offsetY": -0.019,
+          "uptimeMs": 1330
+        },
+        {
+          "char": "n",
+          "offsetX": 0.002,
+          "offsetY": -0.04,
+          "uptimeMs": 1440
+        },
+        {
+          "char": "d",
+          "offsetX": 0.036,
+          "offsetY": 0.04,
+          "uptimeMs": 1550
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "valid_word"
+      ]
+    },
+    {
+      "id": "tap_valid_08",
+      "split": "held_out",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": "walk",
+      "twoWordsBack": null,
+      "typedText": "through",
+      "expectedWord": "through",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "t",
+          "offsetX": -0.046,
+          "offsetY": -0.03,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "h",
+          "offsetX": 0.045,
+          "offsetY": 0.047,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "r",
+          "offsetX": -0.014,
+          "offsetY": 0.005,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "o",
+          "offsetX": -0.027,
+          "offsetY": -0.049,
+          "uptimeMs": 1330
+        },
+        {
+          "char": "u",
+          "offsetX": 0.049,
+          "offsetY": 0.021,
+          "uptimeMs": 1440
+        },
+        {
+          "char": "g",
+          "offsetX": -0.039,
+          "offsetY": 0.038,
+          "uptimeMs": 1550
+        },
+        {
+          "char": "h",
+          "offsetX": 0.003,
+          "offsetY": -0.042,
+          "uptimeMs": 1660
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "valid_word"
+      ]
+    },
+    {
+      "id": "tap_valid_09",
+      "split": "held_out",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": "just",
+      "twoWordsBack": null,
+      "typedText": "because",
+      "expectedWord": "because",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "b",
+          "offsetX": 0.025,
+          "offsetY": 0.033,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "e",
+          "offsetX": 0.016,
+          "offsetY": 0.027,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "c",
+          "offsetX": -0.046,
+          "offsetY": -0.048,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "a",
+          "offsetX": 0.045,
+          "offsetY": -0.002,
+          "uptimeMs": 1330
+        },
+        {
+          "char": "u",
+          "offsetX": -0.014,
+          "offsetY": 0.049,
+          "uptimeMs": 1440
+        },
+        {
+          "char": "s",
+          "offsetX": -0.026,
+          "offsetY": -0.024,
+          "uptimeMs": 1550
+        },
+        {
+          "char": "e",
+          "offsetX": 0.049,
+          "offsetY": -0.036,
+          "uptimeMs": 1660
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "valid_word"
+      ]
+    },
+    {
+      "id": "tap_valid_10",
+      "split": "held_out",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": "say",
+      "twoWordsBack": null,
+      "typedText": "something",
+      "expectedWord": "something",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "s",
+          "offsetX": 0.04,
+          "offsetY": 0.043,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "o",
+          "offsetX": -0.049,
+          "offsetY": -0.035,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "m",
+          "offsetX": 0.025,
+          "offsetY": -0.025,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "e",
+          "offsetX": 0.015,
+          "offsetY": 0.048,
+          "uptimeMs": 1330
+        },
+        {
+          "char": "t",
+          "offsetX": -0.046,
+          "offsetY": -0.001,
+          "uptimeMs": 1440
+        },
+        {
+          "char": "h",
+          "offsetX": 0.046,
+          "offsetY": -0.048,
+          "uptimeMs": 1550
+        },
+        {
+          "char": "i",
+          "offsetX": -0.015,
+          "offsetY": 0.027,
+          "uptimeMs": 1660
+        },
+        {
+          "char": "n",
+          "offsetX": -0.025,
+          "offsetY": 0.034,
+          "uptimeMs": 1770
+        },
+        {
+          "char": "g",
+          "offsetX": 0.049,
+          "offsetY": -0.045,
+          "uptimeMs": 1880
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "valid_word"
+      ]
+    },
+    {
+      "id": "tap_adj_01",
+      "split": "tuning",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": "please",
+      "twoWordsBack": null,
+      "typedText": "vall",
+      "expectedWord": "call",
+      "expectAutoCommit": true,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "v",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "a",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "l",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "l",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1330
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "typo"
+      ]
+    },
+    {
+      "id": "tap_adj_02",
+      "split": "tuning",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": "read",
+      "twoWordsBack": null,
+      "typedText": "thw",
+      "expectedWord": "the",
+      "expectAutoCommit": true,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "t",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "h",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "w",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "typo"
+      ]
+    },
+    {
+      "id": "tap_adj_03",
+      "split": "tuning",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": "is",
+      "twoWordsBack": null,
+      "typedText": "gine",
+      "expectedWord": "gone",
+      "expectAutoCommit": true,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "g",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "i",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "n",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "e",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1330
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "typo"
+      ]
+    },
+    {
+      "id": "tap_adj_04",
+      "split": "tuning",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": "hard",
+      "twoWordsBack": null,
+      "typedText": "wprk",
+      "expectedWord": "work",
+      "expectAutoCommit": true,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "w",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "p",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "r",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "k",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1330
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "typo"
+      ]
+    },
+    {
+      "id": "tap_adj_05",
+      "split": "tuning",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": "say",
+      "twoWordsBack": null,
+      "typedText": "hellp",
+      "expectedWord": "hello",
+      "expectAutoCommit": true,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "h",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "e",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "l",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "l",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1330
+        },
+        {
+          "char": "p",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1440
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "typo"
+      ]
+    },
+    {
+      "id": "tap_adj_06",
+      "split": "held_out",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": "good",
+      "twoWordsBack": null,
+      "typedText": "mornibg",
+      "expectedWord": "morning",
+      "expectAutoCommit": true,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "m",
+          "offsetX": -0.042,
+          "offsetY": -0.018,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "o",
+          "offsetX": -0.004,
+          "offsetY": -0.05,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "r",
+          "offsetX": 0.047,
+          "offsetY": 0.045,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "n",
+          "offsetX": -0.059,
+          "offsetY": 0.026,
+          "uptimeMs": 1330
+        },
+        {
+          "char": "i",
+          "offsetX": 0.031,
+          "offsetY": -0.059,
+          "uptimeMs": 1440
+        },
+        {
+          "char": "b",
+          "offsetX": 0.017,
+          "offsetY": 0.005,
+          "uptimeMs": 1550
+        },
+        {
+          "char": "g",
+          "offsetX": -0.054,
+          "offsetY": 0.056,
+          "uptimeMs": 1660
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "typo"
+      ]
+    },
+    {
+      "id": "tap_adj_07",
+      "split": "held_out",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": "nice",
+      "twoWordsBack": null,
+      "typedText": "keybpard",
+      "expectedWord": "keyboard",
+      "expectAutoCommit": true,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "k",
+          "offsetX": -0.037,
+          "offsetY": -0.06,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "e",
+          "offsetX": 0.06,
+          "offsetY": 0.021,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "y",
+          "offsetX": -0.043,
+          "offsetY": 0.048,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "b",
+          "offsetX": -0.003,
+          "offsetY": -0.047,
+          "uptimeMs": 1330
+        },
+        {
+          "char": "p",
+          "offsetX": 0.047,
+          "offsetY": -0.023,
+          "uptimeMs": 1440
+        },
+        {
+          "char": "a",
+          "offsetX": -0.059,
+          "offsetY": 0.059,
+          "uptimeMs": 1550
+        },
+        {
+          "char": "r",
+          "offsetX": 0.032,
+          "offsetY": -0.008,
+          "uptimeMs": 1660
+        },
+        {
+          "char": "d",
+          "offsetX": 0.016,
+          "offsetY": -0.055,
+          "uptimeMs": 1770
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "typo"
+      ]
+    },
+    {
+      "id": "tap_adj_08",
+      "split": "held_out",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": "need",
+      "twoWordsBack": null,
+      "typedText": "sometjing",
+      "expectedWord": "something",
+      "expectAutoCommit": true,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "s",
+          "offsetX": 0.052,
+          "offsetY": -0.007,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "o",
+          "offsetX": -0.011,
+          "offsetY": 0.059,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "m",
+          "offsetX": -0.036,
+          "offsetY": -0.025,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "e",
+          "offsetX": 0.06,
+          "offsetY": -0.046,
+          "uptimeMs": 1330
+        },
+        {
+          "char": "t",
+          "offsetX": -0.043,
+          "offsetY": 0.049,
+          "uptimeMs": 1440
+        },
+        {
+          "char": "j",
+          "offsetX": -0.002,
+          "offsetY": 0.02,
+          "uptimeMs": 1550
+        },
+        {
+          "char": "i",
+          "offsetX": 0.046,
+          "offsetY": -0.06,
+          "uptimeMs": 1660
+        },
+        {
+          "char": "n",
+          "offsetX": -0.059,
+          "offsetY": 0.012,
+          "uptimeMs": 1770
+        },
+        {
+          "char": "g",
+          "offsetX": 0.033,
+          "offsetY": 0.054,
+          "uptimeMs": 1880
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "typo"
+      ]
+    },
+    {
+      "id": "tap_adj_09",
+      "split": "held_out",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": "just",
+      "twoWordsBack": null,
+      "typedText": "tody",
+      "expectedWord": "today",
+      "expectAutoCommit": true,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "t",
+          "offsetX": 0.024,
+          "offsetY": 0.057,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "o",
+          "offsetX": -0.057,
+          "offsetY": 0.003,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "d",
+          "offsetX": 0.052,
+          "offsetY": -0.059,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "y",
+          "offsetX": -0.012,
+          "offsetY": 0.028,
+          "uptimeMs": 1330
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "typo"
+      ]
+    },
+    {
+      "id": "tap_adj_10",
+      "split": "held_out",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": "my",
+      "twoWordsBack": null,
+      "typedText": "frend",
+      "expectedWord": "friend",
+      "expectAutoCommit": true,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "f",
+          "offsetX": -0.058,
+          "offsetY": 0.031,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "r",
+          "offsetX": 0.026,
+          "offsetY": -0.058,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "e",
+          "offsetX": 0.023,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "n",
+          "offsetX": -0.057,
+          "offsetY": 0.058,
+          "uptimeMs": 1330
+        },
+        {
+          "char": "d",
+          "offsetX": 0.053,
+          "offsetY": -0.031,
+          "uptimeMs": 1440
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "typo"
+      ]
+    },
+    {
+      "id": "tap_tr_01",
+      "split": "tuning",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "teh",
+      "expectedWord": "the",
+      "expectAutoCommit": true,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "t",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "e",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "h",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "typo"
+      ]
+    },
+    {
+      "id": "tap_tr_02",
+      "split": "tuning",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": "at",
+      "twoWordsBack": null,
+      "typedText": "thier",
+      "expectedWord": "their",
+      "expectAutoCommit": true,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "t",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "h",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "i",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "e",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1330
+        },
+        {
+          "char": "r",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1440
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "typo"
+      ]
+    },
+    {
+      "id": "tap_tr_03",
+      "split": "tuning",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": "you",
+      "twoWordsBack": null,
+      "typedText": "nad",
+      "expectedWord": "and",
+      "expectAutoCommit": true,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "n",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "a",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "d",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "typo"
+      ]
+    },
+    {
+      "id": "tap_tr_04",
+      "split": "tuning",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": "will",
+      "twoWordsBack": null,
+      "typedText": "recieve",
+      "expectedWord": "receive",
+      "expectAutoCommit": true,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "r",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "e",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "c",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "i",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1330
+        },
+        {
+          "char": "e",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1440
+        },
+        {
+          "char": "v",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1550
+        },
+        {
+          "char": "e",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1660
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "typo"
+      ]
+    },
+    {
+      "id": "tap_tr_05",
+      "split": "held_out",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": "my",
+      "twoWordsBack": null,
+      "typedText": "freind",
+      "expectedWord": "friend",
+      "expectAutoCommit": true,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "f",
+          "offsetX": -0.007,
+          "offsetY": -0.037,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "r",
+          "offsetX": 0.042,
+          "offsetY": -0.023,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "e",
+          "offsetX": -0.048,
+          "offsetY": 0.049,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "i",
+          "offsetX": 0.023,
+          "offsetY": -0.003,
+          "uptimeMs": 1330
+        },
+        {
+          "char": "n",
+          "offsetX": 0.018,
+          "offsetY": -0.047,
+          "uptimeMs": 1440
+        },
+        {
+          "char": "d",
+          "offsetX": -0.047,
+          "offsetY": 0.028,
+          "uptimeMs": 1550
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "typo"
+      ]
+    },
+    {
+      "id": "tap_tr_06",
+      "split": "held_out",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": "saw",
+      "twoWordsBack": null,
+      "typedText": "taht",
+      "expectedWord": "that",
+      "expectAutoCommit": true,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "t",
+          "offsetX": 0.05,
+          "offsetY": -0.041,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "a",
+          "offsetX": -0.033,
+          "offsetY": 0.039,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "h",
+          "offsetX": -0.007,
+          "offsetY": 0.02,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "t",
+          "offsetX": 0.041,
+          "offsetY": -0.049,
+          "uptimeMs": 1330
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "typo"
+      ]
+    },
+    {
+      "id": "tap_tr_07",
+      "split": "held_out",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": "come",
+      "twoWordsBack": null,
+      "typedText": "wiht",
+      "expectedWord": "with",
+      "expectAutoCommit": true,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "w",
+          "offsetX": -0.005,
+          "offsetY": 0.02,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "i",
+          "offsetX": -0.033,
+          "offsetY": 0.039,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "h",
+          "offsetX": 0.05,
+          "offsetY": -0.04,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "t",
+          "offsetX": -0.033,
+          "offsetY": -0.018,
+          "uptimeMs": 1330
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "typo"
+      ]
+    },
+    {
+      "id": "tap_tr_08",
+      "split": "held_out",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": "go",
+      "twoWordsBack": null,
+      "typedText": "adn",
+      "expectedWord": "and",
+      "expectAutoCommit": true,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "a",
+          "offsetX": -0.049,
+          "offsetY": 0.049,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "d",
+          "offsetX": 0.041,
+          "offsetY": -0.022,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "n",
+          "offsetX": -0.006,
+          "offsetY": -0.037,
+          "uptimeMs": 1220
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "typo"
+      ]
+    },
+    {
+      "id": "tap_split_01",
+      "split": "tuning",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": "thanks",
+      "twoWordsBack": null,
+      "typedText": "alot",
+      "expectedWord": "a lot",
+      "expectAutoCommit": true,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "a",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "l",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "o",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "t",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1330
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "typo"
+      ]
+    },
+    {
+      "id": "tap_split_02",
+      "split": "tuning",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "thankyou",
+      "expectedWord": "thank you",
+      "expectAutoCommit": true,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "t",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "h",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "a",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "n",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1330
+        },
+        {
+          "char": "k",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1440
+        },
+        {
+          "char": "y",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1550
+        },
+        {
+          "char": "o",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1660
+        },
+        {
+          "char": "u",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1770
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "typo"
+      ]
+    },
+    {
+      "id": "tap_split_03",
+      "split": "held_out",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "goodmorning",
+      "expectedWord": "good morning",
+      "expectAutoCommit": true,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "g",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "o",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "o",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "d",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1330
+        },
+        {
+          "char": "m",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1440
+        },
+        {
+          "char": "o",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1550
+        },
+        {
+          "char": "r",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1660
+        },
+        {
+          "char": "n",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1770
+        },
+        {
+          "char": "i",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1880
+        },
+        {
+          "char": "n",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1990
+        },
+        {
+          "char": "g",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 2100
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "typo"
+      ]
+    },
+    {
+      "id": "tap_split_04",
+      "split": "held_out",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "ofcourse",
+      "expectedWord": "of course",
+      "expectAutoCommit": true,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "o",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "f",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "c",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "o",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1330
+        },
+        {
+          "char": "u",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1440
+        },
+        {
+          "char": "r",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1550
+        },
+        {
+          "char": "s",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1660
+        },
+        {
+          "char": "e",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1770
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "typo"
+      ]
+    },
+    {
+      "id": "tap_amb_01",
+      "split": "tuning",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "helo",
+      "expectedWord": "helo",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "h",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "e",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "l",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "o",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1330
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "valid_word"
+      ]
+    },
+    {
+      "id": "tap_amb_02",
+      "split": "tuning",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "zorbly",
+      "expectedWord": "zorbly",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "z",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "o",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "r",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "b",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1330
+        },
+        {
+          "char": "l",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1440
+        },
+        {
+          "char": "y",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1550
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "valid_word"
+      ]
+    },
+    {
+      "id": "tap_amb_03",
+      "split": "held_out",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": "the",
+      "twoWordsBack": null,
+      "typedText": "form",
+      "expectedWord": "form",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "f",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "o",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "r",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "m",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1330
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "valid_word"
+      ]
+    },
+    {
+      "id": "tap_amb_04",
+      "split": "held_out",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": "very",
+      "twoWordsBack": null,
+      "typedText": "quixotic",
+      "expectedWord": "quixotic",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "q",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "u",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "i",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "x",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1330
+        },
+        {
+          "char": "o",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1440
+        },
+        {
+          "char": "t",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1550
+        },
+        {
+          "char": "i",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1660
+        },
+        {
+          "char": "c",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1770
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "valid_word"
+      ]
+    },
+    {
+      "id": "tap_ctr_01",
+      "split": "tuning",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "ill",
+      "expectedWord": "I'll",
+      "expectAutoCommit": true,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "i",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "l",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "l",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "contraction"
+      ]
+    },
+    {
+      "id": "tap_ctr_02",
+      "split": "tuning",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "cant",
+      "expectedWord": "can't",
+      "expectAutoCommit": true,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "c",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "a",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "n",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "t",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1330
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "contraction"
+      ]
+    },
+    {
+      "id": "tap_ctr_03",
+      "split": "tuning",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "wont",
+      "expectedWord": "won't",
+      "expectAutoCommit": true,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "w",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "o",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "n",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "t",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1330
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "contraction"
+      ]
+    },
+    {
+      "id": "tap_ctr_04",
+      "split": "tuning",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "dont",
+      "expectedWord": "don't",
+      "expectAutoCommit": true,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "d",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "o",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "n",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "t",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1330
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "contraction"
+      ]
+    },
+    {
+      "id": "tap_ctr_05",
+      "split": "tuning",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": "feel",
+      "twoWordsBack": null,
+      "typedText": "ill",
+      "expectedWord": "ill",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "i",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "l",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "l",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "contraction",
+        "valid_word"
+      ]
+    },
+    {
+      "id": "tap_ctr_06",
+      "split": "held_out",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "itll",
+      "expectedWord": "it'll",
+      "expectAutoCommit": true,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "i",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "t",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "l",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "l",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1330
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "contraction"
+      ]
+    },
+    {
+      "id": "tap_ctr_07",
+      "split": "held_out",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": null,
+      "twoWordsBack": null,
+      "typedText": "im",
+      "expectedWord": "I'm",
+      "expectAutoCommit": true,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "i",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "m",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "contraction"
+      ]
+    },
+    {
+      "id": "tap_ctr_08",
+      "split": "held_out",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": "and",
+      "twoWordsBack": null,
+      "typedText": "i",
+      "expectedWord": "I",
+      "expectAutoCommit": true,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "i",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "contraction"
+      ]
+    },
+    {
+      "id": "tap_ctr_09",
+      "split": "held_out",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": "very",
+      "twoWordsBack": null,
+      "typedText": "well",
+      "expectedWord": "well",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "w",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "e",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "l",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "l",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1330
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "contraction",
+        "valid_word"
+      ]
+    },
+    {
+      "id": "tap_ctr_10",
+      "split": "held_out",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": "they",
+      "twoWordsBack": null,
+      "typedText": "were",
+      "expectedWord": "were",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "w",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "e",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "r",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "e",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1330
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "contraction",
+        "valid_word"
+      ]
+    },
+    {
+      "id": "tap_reg_01",
+      "split": "tuning",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": "favorite",
+      "twoWordsBack": null,
+      "typedText": "color",
+      "expectedWord": "color",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "c",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "o",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "l",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "o",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1330
+        },
+        {
+          "char": "r",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1440
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "regional",
+        "valid_word"
+      ]
+    },
+    {
+      "id": "tap_reg_02",
+      "split": "tuning",
+      "mode": "TAP",
+      "localeTag": "en-US",
+      "previousWord": "city",
+      "twoWordsBack": null,
+      "typedText": "center",
+      "expectedWord": "center",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "c",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "e",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "n",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "t",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1330
+        },
+        {
+          "char": "e",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1440
+        },
+        {
+          "char": "r",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1550
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "regional",
+        "valid_word"
+      ]
+    },
+    {
+      "id": "tap_reg_03",
+      "split": "tuning",
+      "mode": "TAP",
+      "localeTag": "en-GB",
+      "previousWord": "favourite",
+      "twoWordsBack": null,
+      "typedText": "colour",
+      "expectedWord": "colour",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "c",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "o",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "l",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "o",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1330
+        },
+        {
+          "char": "u",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1440
+        },
+        {
+          "char": "r",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1550
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "regional",
+        "valid_word"
+      ]
+    },
+    {
+      "id": "tap_reg_04",
+      "split": "tuning",
+      "mode": "TAP",
+      "localeTag": "en-GB",
+      "previousWord": "city",
+      "twoWordsBack": null,
+      "typedText": "centre",
+      "expectedWord": "centre",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "c",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "e",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "n",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "t",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1330
+        },
+        {
+          "char": "r",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1440
+        },
+        {
+          "char": "e",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1550
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "regional",
+        "valid_word"
+      ]
+    },
+    {
+      "id": "tap_reg_05",
+      "split": "tuning",
+      "mode": "TAP",
+      "localeTag": "en-IN",
+      "previousWord": "please",
+      "twoWordsBack": null,
+      "typedText": "prepone",
+      "expectedWord": "prepone",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "p",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "r",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "e",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "p",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1330
+        },
+        {
+          "char": "o",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1440
+        },
+        {
+          "char": "n",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1550
+        },
+        {
+          "char": "e",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1660
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "regional",
+        "valid_word"
+      ]
+    },
+    {
+      "id": "tap_reg_06",
+      "split": "held_out",
+      "mode": "TAP",
+      "localeTag": "en-AU",
+      "previousWord": "favourite",
+      "twoWordsBack": null,
+      "typedText": "colour",
+      "expectedWord": "colour",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "c",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "o",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "l",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "o",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1330
+        },
+        {
+          "char": "u",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1440
+        },
+        {
+          "char": "r",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1550
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "regional",
+        "valid_word"
+      ]
+    },
+    {
+      "id": "tap_reg_07",
+      "split": "held_out",
+      "mode": "TAP",
+      "localeTag": "en-CA",
+      "previousWord": "town",
+      "twoWordsBack": null,
+      "typedText": "centre",
+      "expectedWord": "centre",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "c",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "e",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "n",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "t",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1330
+        },
+        {
+          "char": "r",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1440
+        },
+        {
+          "char": "e",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1550
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "regional",
+        "valid_word"
+      ]
+    },
+    {
+      "id": "tap_reg_08",
+      "split": "held_out",
+      "mode": "TAP",
+      "localeTag": "en-IN",
+      "previousWord": "ten",
+      "twoWordsBack": null,
+      "typedText": "lakh",
+      "expectedWord": "lakh",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "l",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "a",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "k",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "h",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1330
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "regional",
+        "valid_word"
+      ]
+    },
+    {
+      "id": "tap_reg_09",
+      "split": "held_out",
+      "mode": "TAP",
+      "localeTag": "en-IN",
+      "previousWord": "one",
+      "twoWordsBack": null,
+      "typedText": "crore",
+      "expectedWord": "crore",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "c",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "r",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "o",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "r",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1330
+        },
+        {
+          "char": "e",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1440
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "regional",
+        "valid_word"
+      ]
+    },
+    {
+      "id": "tap_reg_10",
+      "split": "held_out",
+      "mode": "TAP",
+      "localeTag": "en-IN",
+      "previousWord": "bright",
+      "twoWordsBack": null,
+      "typedText": "colour",
+      "expectedWord": "colour",
+      "expectAutoCommit": false,
+      "isBloomAdaptationCase": false,
+      "bloomSetup": null,
+      "tapSamples": [
+        {
+          "char": "c",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1000
+        },
+        {
+          "char": "o",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1110
+        },
+        {
+          "char": "l",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1220
+        },
+        {
+          "char": "o",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1330
+        },
+        {
+          "char": "u",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1440
+        },
+        {
+          "char": "r",
+          "offsetX": 0.0,
+          "offsetY": 0.0,
+          "uptimeMs": 1550
+        }
+      ],
+      "glideSamples": [],
+      "tags": [
+        "regional",
+        "valid_word"
+      ]
+    }
+  ]
+}

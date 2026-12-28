@@ -171,6 +171,9 @@ class PredictionEngine
 
         internal val adaptiveThreshold = BloomAdaptiveThreshold()
 
+        /** Current bounded autocorrect threshold offset for stateless policy evaluation. */
+        fun adaptiveThresholdOffset(): Float = adaptiveThreshold.currentOffset()
+
         val bloomSpatialProfile = BloomSpatialProfile()
 
         fun recordRevert(word: String) {
@@ -195,6 +198,18 @@ class PredictionEngine
         @Volatile
         private var isLexiconPrewarmed = false
 
+        /**
+         * True when the primary dictionary mapping is initialized and ready for touch/glide
+         * decoding without blocking on startup I/O.
+         */
+        fun isReadyForTouch(): Boolean = isInitialized && buffer != null
+
+        /**
+         * True when at least one dictionary mapping is ready for literal or non-correcting
+         * lookups.
+         */
+        fun isReadyForLiteral(): Boolean = isInitialized && (buffer != null || namesBuffer != null)
+
         private val basePrefixCache = ConcurrentHashMap<String, List<Suggestion>>()
         private val namesPrefixCache = ConcurrentHashMap<String, List<Suggestion>>()
 
@@ -218,6 +233,13 @@ class PredictionEngine
         private fun consumeCachedCorrectionOffers(normalizedWord: String): List<String>? =
             synchronized(offerCacheLock) {
                 correctionOffersCache.remove(normalizedWord)
+            }
+
+        private fun activeRejectionCache(): BloomRejectionCache? =
+            if (personalLearningEngine.isEnabled && !personalLearningEngine.isIncognitoOrPassword) {
+                personalLearningEngine.rejectionCache
+            } else {
+                null
             }
 
         private fun isLexiconComplete(): Boolean =
@@ -570,9 +592,25 @@ class PredictionEngine
             prefix: String,
             previousWord: String? = null,
         ): List<String> =
+            getScoredSuggestions(
+                prefix = prefix,
+                previousWord = previousWord,
+                limit = MAX_SUGGESTIONS,
+            ).map { it.word }
+
+        /**
+         * Returns ranked completion candidates with normalized dictionary/personal/context scores
+         * for structured decoders such as `KotlinBloomDecoderEngine`.
+         */
+        internal suspend fun getScoredSuggestions(
+            prefix: String,
+            previousWord: String? = null,
+            limit: Int = MAX_SUGGESTIONS,
+        ): List<Suggestion> =
             withContext(Dispatchers.IO) {
                 val normalized = prefix.lowercase().trim()
                 if (normalized.isEmpty()) return@withContext emptyList()
+                val effectiveLimit = limit.coerceAtLeast(1)
 
                 // 1. Get from Personal Dictionary. Two-strike rule: a word only counts as
                 // "personal" once it has been used at least twice, so one-off typos that
@@ -636,19 +674,6 @@ class PredictionEngine
                     }
 
                 // 2b. Contractions the prefix walk cannot reach.
-                //
-                // "i'll" is in the dictionary but is not a completion of "ill" -- the trie
-                // branches at the apostrophe, so no amount of prefix walking finds it. The
-                // autocorrect path has always repaired the unambiguous cases ("dont",
-                // "youre", "itll") and deliberately refuses the rest, because the bare form
-                // of "we're", "I'll", "we'll", "she'll" and "can't" is itself an ordinary
-                // English word and rewriting it would break "I am ill", "there were three"
-                // and "well done".
-                //
-                // Offering rather than replacing is what makes those reachable without that
-                // cost: the typed word stands, and the contraction sits in the strip one tap
-                // away. This feeds suggestions only. Autocorrect is a separate path and is
-                // deliberately not given these.
                 val contractionSuggestions =
                     try {
                         apostropheVariantsOf(normalized).map { (word, freq) ->
@@ -688,31 +713,18 @@ class PredictionEngine
                 val ranked =
                     merged.entries
                         .sortedByDescending { it.value }
-                        .take(MAX_SUGGESTIONS)
-                        .map { it.key }
+                        .take(effectiveLimit)
+                        .map { Suggestion(it.key, it.value) }
 
                 // 5. One slot is kept for a contraction, when the typed letters are the bare
                 // form of one.
-                //
-                // Ranking alone is not enough, and the case that showed it is "im". The strip
-                // holds three, and "image", "important" and "images" are all commoner than
-                // any single contraction, so "I'm" was computed, scored and then cut --
-                // leaving one of the most frequent words in English unreachable while three
-                // completions of a word the user had not finished took every slot. Measured
-                // on device; "ill", "cant" and "well" happened to have weaker competition and
-                // so looked fine.
-                //
-                // The trade is deliberate. A completion is a guess about a word still being
-                // typed, while the bare form of a contraction is a complete thing the user
-                // already finished typing, so it has the better claim on the last slot. Only
-                // one is ever promoted, and only when none made it on merit, so the ordinary
-                // case is untouched.
-                val bestContraction = contractionSuggestions.maxByOrNull { it.score }?.word
+                val bestContraction = contractionSuggestions.maxByOrNull { it.score }
                 val strip =
                     when {
                         bestContraction == null -> ranked
-                        ranked.contains(bestContraction) -> ranked
-                        ranked.size < MAX_SUGGESTIONS -> ranked + bestContraction
+                        effectiveLimit < 2 -> ranked
+                        ranked.any { it.word == bestContraction.word } -> ranked
+                        ranked.size < effectiveLimit -> ranked + bestContraction
                         else -> ranked.dropLast(1) + bestContraction
                     }
 
@@ -723,11 +735,14 @@ class PredictionEngine
                 return@withContext strip.map { candidate ->
                     val preferred =
                         if (!allUpper) {
-                            personalLearningEngine.surfaceForms.preferredFormOf(candidate)
+                            personalLearningEngine.surfaceForms.preferredFormOf(candidate.word)
                         } else {
                             null
                         }
-                    preferred ?: spellingCorrector.matchCase(typed, candidate)
+                    Suggestion(
+                        word = preferred ?: spellingCorrector.matchCase(typed, candidate.word),
+                        score = candidate.score,
+                    )
                 }
             }
 
@@ -1299,6 +1314,7 @@ class PredictionEngine
                         revertHistory = revertHistory,
                         adaptiveThresholdOffset = adaptiveThreshold.currentOffset(),
                         twoWordsBack = twoWordsBack,
+                        rejectionCache = activeRejectionCache(),
                     )
                 if (singleMatch != null &&
                     singleMatch.second <= SpellingCorrector.SINGLE_EDIT_SPLIT_PRECEDENCE_COST
@@ -1451,8 +1467,11 @@ class PredictionEngine
                 }
                 try {
                     spellingCorrector
-                        .offersFor(normalized, ::personalCorrectionTargets)
-                        .map { spellingCorrector.matchCase(trimmed, it) }
+                        .offersFor(
+                            normalized = normalized,
+                            personalWords = ::personalCorrectionTargets,
+                            rejectionCache = activeRejectionCache(),
+                        ).map { spellingCorrector.matchCase(trimmed, it) }
                 } catch (e: Exception) {
                     if (e is CancellationException) throw e
                     logWarn("Failed to compute correction offers", e)
