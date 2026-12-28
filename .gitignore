@@ -98,3 +98,7 @@ graphify/*
 graphify-out/
 
 benchmark-models/
+
+# Rust build outputs
+rust/*/target/
+
