@@ -10,6 +10,8 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
+import com.uncoalesced.stickykeys.nativecore.StickerFxNative
+import com.uncoalesced.stickykeys.nativecore.StickerFxParams
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -161,17 +163,11 @@ class OnnxSubjectSegmenter
                                             ?: error(
                                                 "Missing output tensor ${tensorSpec.outputName}",
                                             )
-                                    val hw =
-                                        extractMattePlane(
-                                            output = output,
-                                            fallbackWidth = tensorSpec.inputWidth,
-                                            fallbackHeight = tensorSpec.inputHeight,
-                                        )
-                                    postProcessMatte(
-                                        raw = hw.data,
-                                        applySigmoid = tensorSpec.applySigmoid,
-                                        minMaxNormalize = tensorSpec.minMaxNormalize,
-                                    ) to (hw.width to hw.height)
+                                    extractMattePlane(
+                                        output = output,
+                                        fallbackWidth = tensorSpec.inputWidth,
+                                        fallbackHeight = tensorSpec.inputHeight,
+                                    )
                                 } finally {
                                     results.close()
                                 }
@@ -187,30 +183,20 @@ class OnnxSubjectSegmenter
 
                 onPhaseChange?.invoke("Refining edges…")
 
-                val (matteTensor, matteDims) = rawMatte
-                val (matteW, matteH) = matteDims
-                val resizedAlpha =
-                    unletterboxAndResizeAlpha(
-                        matte = matteTensor,
-                        matteWidth = matteW,
-                        matteHeight = matteH,
+                val cutout =
+                    tryNativeStickerFx(
+                        source = source,
+                        rawMatte = rawMatte,
                         letterbox = letterbox,
-                        outWidth = source.width,
-                        outHeight = source.height,
+                        tensorSpec = tensorSpec,
+                        featherRadiusPx = featherRadiusPx,
+                    ) ?: kotlinPostProcessCutout(
+                        source = source,
+                        rawMatte = rawMatte,
+                        letterbox = letterbox,
+                        tensorSpec = tensorSpec,
+                        featherRadiusPx = featherRadiusPx,
                     )
-                val finalAlpha =
-                    if (featherRadiusPx > 0) {
-                        boxBlurAlpha(
-                            alpha = resizedAlpha,
-                            width = source.width,
-                            height = source.height,
-                            radius = featherRadiusPx.coerceIn(1, 2),
-                        )
-                    } else {
-                        resizedAlpha
-                    }
-
-                val cutout = applyAlphaMatte(source, finalAlpha)
                 val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(0L)
                 SegmentationResult(
                     cutout = cutout,
@@ -421,6 +407,94 @@ class OnnxSubjectSegmenter
             }
         }
 
+        private fun tryNativeStickerFx(
+            source: Bitmap,
+            rawMatte: MattePlane,
+            letterbox: LetterboxTransform,
+            tensorSpec: SegmentationTensorSpec,
+            featherRadiusPx: Int,
+        ): Bitmap? {
+            val w = source.width
+            val h = source.height
+            val total = w.toLong() * h.toLong()
+            if (total <= 0L || total > Int.MAX_VALUE.toLong()) return null
+            return try {
+                val pixels = IntArray(total.toInt())
+                source.getPixels(pixels, 0, w, 0, 0, w, h)
+                val params =
+                    StickerFxParams(
+                        letterboxPadX = letterbox.padX,
+                        letterboxPadY = letterbox.padY,
+                        letterboxContentWidth = letterbox.contentWidth,
+                        letterboxContentHeight = letterbox.contentHeight,
+                        letterboxTargetWidth = letterbox.targetWidth,
+                        letterboxTargetHeight = letterbox.targetHeight,
+                        applySigmoid = tensorSpec.applySigmoid,
+                        minMaxNormalize = tensorSpec.minMaxNormalize,
+                        featherRadiusPx = featherRadiusPx.coerceIn(0, 2),
+                        minSpeckleAreaPx = DEFAULT_MIN_SPECKLE_AREA_PX,
+                        maxHoleAreaPx = DEFAULT_MAX_HOLE_AREA_PX,
+                        defringeEnabled = true,
+                        autoCropEnabled = false,
+                        maxSidePx = StickerFxParams.DEFAULT_MAX_SIDE_PX,
+                    )
+                val result =
+                    StickerFxNative.processCutout(
+                        sourceRgba = pixels,
+                        srcWidth = w,
+                        srcHeight = h,
+                        rawMatte = rawMatte.data,
+                        matteWidth = rawMatte.width,
+                        matteHeight = rawMatte.height,
+                        params = params,
+                    ) ?: return null
+                Bitmap.createBitmap(
+                    result.argbPixels,
+                    result.width,
+                    result.height,
+                    Bitmap.Config.ARGB_8888,
+                )
+            } catch (_: OutOfMemoryError) {
+                null
+            }
+        }
+
+        private fun kotlinPostProcessCutout(
+            source: Bitmap,
+            rawMatte: MattePlane,
+            letterbox: LetterboxTransform,
+            tensorSpec: SegmentationTensorSpec,
+            featherRadiusPx: Int,
+        ): Bitmap {
+            val matteTensor =
+                postProcessMatte(
+                    raw = rawMatte.data,
+                    applySigmoid = tensorSpec.applySigmoid,
+                    minMaxNormalize = tensorSpec.minMaxNormalize,
+                )
+            val resizedAlpha =
+                unletterboxAndResizeAlpha(
+                    matte = matteTensor,
+                    matteWidth = rawMatte.width,
+                    matteHeight = rawMatte.height,
+                    letterbox = letterbox,
+                    outWidth = source.width,
+                    outHeight = source.height,
+                )
+            val finalAlpha =
+                if (featherRadiusPx > 0) {
+                    boxBlurAlpha(
+                        alpha = resizedAlpha,
+                        width = source.width,
+                        height = source.height,
+                        radius = featherRadiusPx.coerceIn(1, 2),
+                    )
+                } else {
+                    resizedAlpha
+                }
+            return applyAlphaMatte(source, finalAlpha)
+        }
+
         private fun applyAlphaMatte(
             source: Bitmap,
             alphaBytes: ByteArray,
@@ -453,6 +527,8 @@ class OnnxSubjectSegmenter
 
         companion object {
             private const val DEFAULT_FEATHER_RADIUS_PX = 1
+            private const val DEFAULT_MIN_SPECKLE_AREA_PX = 16
+            private const val DEFAULT_MAX_HOLE_AREA_PX = 32
 
             internal fun computeLetterbox(
                 srcWidth: Int,
@@ -490,12 +566,17 @@ class OnnxSubjectSegmenter
                 var maxV = Float.NEGATIVE_INFINITY
 
                 for (i in raw.indices) {
+                    val sample = raw[i]
+                    if (!sample.isFinite()) {
+                        out[i] = if (sample == Float.POSITIVE_INFINITY) 1f else 0f
+                        continue
+                    }
                     val v =
                         if (applySigmoid) {
-                            val clamped = raw[i].coerceIn(-88f, 88f)
+                            val clamped = sample.coerceIn(-88f, 88f)
                             (1.0 / (1.0 + exp(-clamped.toDouble()))).toFloat()
                         } else {
-                            raw[i]
+                            sample
                         }
                     out[i] = v
                     if (v < minV) minV = v
@@ -504,13 +585,17 @@ class OnnxSubjectSegmenter
 
                 if (minMaxNormalize) {
                     val range = maxV - minV
-                    if (range > 1e-6f) {
+                    val hasValidRange = minV.isFinite() && maxV.isFinite() && range > 1e-6f
+                    if (hasValidRange) {
                         val invRange = 1f / range
                         for (i in out.indices) {
+                            if (!raw[i].isFinite()) continue
                             out[i] = ((out[i] - minV) * invRange).coerceIn(0f, 1f)
                         }
                     } else {
-                        out.fill(0f)
+                        for (i in out.indices) {
+                            if (raw[i].isFinite()) out[i] = 0f
+                        }
                     }
                 } else {
                     for (i in out.indices) {

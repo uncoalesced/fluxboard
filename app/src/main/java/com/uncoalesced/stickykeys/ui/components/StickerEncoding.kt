@@ -15,6 +15,9 @@ import java.util.UUID
 
 private const val THUMBNAIL_SIDE_PX = 256
 private const val THUMBNAIL_QUALITY = 80
+internal const val MAX_STICKER_SIDE_PX = 512
+internal const val MAX_STICKER_BYTES = 100 * 1024
+private val LOSSY_QUALITY_STEPS = intArrayOf(92, 85, 78, 70, 60, 50)
 
 /**
  * Runs sticker work that can fail for reasons outside this app, such as a full disk, an unreadable
@@ -35,15 +38,57 @@ internal inline fun <T> attempt(block: () -> T): Result<T> =
         Result.failure(e)
     }
 
-/** The stored bytes of a static sticker: lossless, because the stored copy is the master. */
-internal fun encodeStickerImage(bitmap: Bitmap): ByteArray =
+/**
+ * Encodes a static sticker capped at [MAX_STICKER_SIDE_PX] (preserving aspect ratio).
+ * Prefers lossless WebP and falls back to lossy WebP quality steps if the lossless
+ * output exceeds [MAX_STICKER_BYTES] (100 KB WhatsApp static-sticker limit).
+ */
+internal fun encodeStickerImage(bitmap: Bitmap): ByteArray {
+    val target = scaleBitmapToMaxSide(bitmap, MAX_STICKER_SIDE_PX)
+    try {
+        val lossless = compressWebP(target, lossless = true, quality = 100)
+        if (lossless.size <= MAX_STICKER_BYTES) return lossless
+        var best = lossless
+        for (q in LOSSY_QUALITY_STEPS) {
+            val candidate = compressWebP(target, lossless = false, quality = q)
+            if (candidate.size < best.size) best = candidate
+            if (candidate.size <= MAX_STICKER_BYTES) return candidate
+        }
+        return best
+    } finally {
+        if (target !== bitmap && !target.isRecycled) target.recycle()
+    }
+}
+
+private fun scaleBitmapToMaxSide(
+    bitmap: Bitmap,
+    maxSide: Int,
+): Bitmap {
+    val (targetW, targetH) = scaledSizeFor(bitmap.width, bitmap.height, maxSide)
+    if (targetW == bitmap.width && targetH == bitmap.height) return bitmap
+    return Bitmap.createScaledBitmap(bitmap, targetW, targetH, true)
+}
+
+private fun compressWebP(
+    bitmap: Bitmap,
+    lossless: Boolean,
+    quality: Int,
+): ByteArray =
     ByteArrayOutputStream()
         .apply {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSLESS, 100, this)
+                val fmt =
+                    if (lossless) {
+                        Bitmap.CompressFormat.WEBP_LOSSLESS
+                    } else {
+                        Bitmap.CompressFormat.WEBP_LOSSY
+                    }
+                check(bitmap.compress(fmt, quality, this)) { "WebP encode failed" }
             } else {
                 @Suppress("DEPRECATION")
-                bitmap.compress(Bitmap.CompressFormat.WEBP, 100, this)
+                check(bitmap.compress(Bitmap.CompressFormat.WEBP, quality, this)) {
+                    "WebP encode failed"
+                }
             }
         }.toByteArray()
 
@@ -56,10 +101,14 @@ internal fun encodeStickerThumbnail(bitmap: Bitmap): ByteArray {
     return ByteArrayOutputStream()
         .apply {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                thumbnail.compress(Bitmap.CompressFormat.WEBP_LOSSY, THUMBNAIL_QUALITY, this)
+                check(
+                    thumbnail.compress(Bitmap.CompressFormat.WEBP_LOSSY, THUMBNAIL_QUALITY, this),
+                ) { "WebP thumbnail encode failed" }
             } else {
                 @Suppress("DEPRECATION")
-                thumbnail.compress(Bitmap.CompressFormat.WEBP, THUMBNAIL_QUALITY, this)
+                check(thumbnail.compress(Bitmap.CompressFormat.WEBP, THUMBNAIL_QUALITY, this)) {
+                    "WebP thumbnail encode failed"
+                }
             }
         }.toByteArray()
         .also { thumbnail.recycle() }

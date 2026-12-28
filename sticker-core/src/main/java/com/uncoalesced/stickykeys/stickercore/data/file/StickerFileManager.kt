@@ -4,6 +4,7 @@ package com.uncoalesced.stickykeys.stickercore.data.file
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import javax.inject.Inject
@@ -63,7 +64,11 @@ internal fun replaceAtomically(
     val tmp = File(target.parentFile, target.name + ".tmp")
     try {
         tmp.writeBytes(bytes)
-        Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+        try {
+            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
     } catch (e: Exception) {
         tmp.delete()
         throw e

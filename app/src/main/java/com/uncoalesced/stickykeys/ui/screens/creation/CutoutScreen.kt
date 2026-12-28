@@ -102,7 +102,7 @@ import com.uncoalesced.stickykeys.ui.components.DecodedImage
 import com.uncoalesced.stickykeys.ui.components.ErrorScreen
 import com.uncoalesced.stickykeys.ui.components.LoadingScreen
 import com.uncoalesced.stickykeys.ui.components.attempt
-import com.uncoalesced.stickykeys.ui.components.rememberDecodedImage
+import com.uncoalesced.stickykeys.ui.components.decodeBitmap
 import com.uncoalesced.stickykeys.ui.components.writeBitmapToCache
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -172,9 +172,13 @@ class CutoutViewModel
 
         private var activeInferenceJob: Job? = null
         private var downloadObserverJob: Job? = null
+        private var sourceDecodeJob: Job? = null
+        private var cachedSourceUri: String? = null
         private var lastSource: Bitmap? = null
         private var hasAutoStartedForSource = false
-        private val retiredBitmaps = mutableListOf<Bitmap>()
+
+        private val _sourceState = MutableStateFlow<DecodedImage>(DecodedImage.Loading)
+        val sourceState: StateFlow<DecodedImage> = _sourceState.asStateFlow()
 
         init {
             viewModelScope.launch {
@@ -252,6 +256,29 @@ class CutoutViewModel
                 }
         }
 
+        fun loadSourceIfNeeded(uriString: String) {
+            if (cachedSourceUri == uriString && _sourceState.value is DecodedImage.Ready) return
+            if (cachedSourceUri != uriString) {
+                sourceDecodeJob?.cancel()
+                cachedSourceUri = uriString
+                hasAutoStartedForSource = false
+                lastSource = null
+            }
+            if (sourceDecodeJob?.isActive == true) return
+            sourceDecodeJob =
+                viewModelScope.launch {
+                    _sourceState.value = DecodedImage.Loading
+                    val bmp = withContext(Dispatchers.IO) { context.decodeBitmap(uriString) }
+                    if (cachedSourceUri != uriString) return@launch
+                    if (bmp == null) {
+                        _sourceState.value = DecodedImage.Failed
+                    } else {
+                        _sourceState.value = DecodedImage.Ready(bmp)
+                        onSourceReady(bmp)
+                    }
+                }
+        }
+
         fun onSourceReady(source: Bitmap) {
             if (lastSource === source && hasAutoStartedForSource) return
             lastSource = source
@@ -292,11 +319,7 @@ class CutoutViewModel
             activeInferenceJob?.cancel()
             activeInferenceJob =
                 viewModelScope.launch {
-                    val prevCutout = (_stage.value as? CutoutStage.Ready)?.cutout
                     _stage.value = CutoutStage.Running(spec, "Isolating subject…")
-                    if (prevCutout != null) {
-                        retiredBitmaps.add(prevCutout)
-                    }
                     try {
                         val result =
                             segmenter.segmentWithModel(
@@ -352,15 +375,12 @@ class CutoutViewModel
             }.getOrNull()
 
         override fun onCleared() {
+            sourceDecodeJob?.cancel()
             activeInferenceJob?.cancel()
             downloadObserverJob?.cancel()
-            (_stage.value as? CutoutStage.Ready)?.cutout?.let { bmp ->
-                if (!bmp.isRecycled) bmp.recycle()
-            }
-            retiredBitmaps.forEach { bmp ->
-                if (!bmp.isRecycled) bmp.recycle()
-            }
-            retiredBitmaps.clear()
+            lastSource = null
+            cachedSourceUri = null
+            _sourceState.value = DecodedImage.Loading
             super.onCleared()
         }
     }
@@ -377,7 +397,11 @@ fun CutoutScreen(
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val decoded = context.rememberDecodedImage(uriString)
+    // Cached inside CutoutViewModel keyed by uriString so rotation never re-decodes 2048px.
+    val decoded by viewModel.sourceState.collectAsStateWithLifecycle()
+    LaunchedEffect(uriString) {
+        viewModel.loadSourceIfNeeded(uriString)
+    }
     val stage by viewModel.stage.collectAsStateWithLifecycle()
     val manifest by viewModel.manifest.collectAsStateWithLifecycle()
     val installedIds by viewModel.installedIds.collectAsStateWithLifecycle()
@@ -386,18 +410,16 @@ fun CutoutScreen(
     val saveFailedMessage = stringResource(R.string.text_sticker_save_failed)
     var isExporting by remember { mutableStateOf(false) }
 
-    if (decoded is DecodedImage.Failed) {
+    val currentDecoded = decoded
+    if (currentDecoded is DecodedImage.Failed) {
         ErrorScreen(stringResource(R.string.text_image_load_failed), onBack = onCancel)
         return
     }
-    if (decoded !is DecodedImage.Ready) {
+    if (currentDecoded !is DecodedImage.Ready) {
         LoadingScreen()
         return
     }
-    val source = decoded.bitmap
-    LaunchedEffect(source) {
-        viewModel.onSourceReady(source)
-    }
+    val source = currentDecoded.bitmap
 
     Scaffold(
         topBar = {
@@ -1087,7 +1109,7 @@ private fun ReadyCutoutContent(
                         Modifier
                             .weight(1f)
                             .clickable(role = Role.RadioButton) {
-                                if (!active) onSwitchTier(spec.tier)
+                                if (!active && !isExporting) onSwitchTier(spec.tier)
                             },
                 ) {
                     Box(

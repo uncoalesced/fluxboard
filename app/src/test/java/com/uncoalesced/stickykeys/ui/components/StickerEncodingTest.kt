@@ -9,6 +9,8 @@ import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
+import io.mockk.every
+import io.mockk.mockk
 import kotlinx.coroutines.CancellationException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -20,6 +22,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import kotlin.random.Random
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -76,6 +79,57 @@ class StickerEncodingTest {
 
         assertEquals("RIFF", String(bytes, 0, 4, Charsets.US_ASCII))
         assertEquals("WEBP", String(bytes, 8, 4, Charsets.US_ASCII))
+    }
+
+    @Test
+    fun `oversized static stickers are resized to 512px preserving aspect ratio`() {
+        val large = solid(1024, 512, Color.BLUE)
+        val bytes = encodeStickerImage(large)
+        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+
+        assertEquals(MAX_STICKER_SIDE_PX, decoded.width)
+        assertEquals(256, decoded.height)
+    }
+
+    @Test
+    fun `high-detail 512px stickers fall back to lossy webp to stay within budget`() {
+        val rng = Random(42)
+        val side = 512
+        val pixels = IntArray(side * side)
+        for (y in 0 until side) {
+            for (x in 0 until side) {
+                val baseR = (x * 255) / side
+                val baseG = (y * 255) / side
+                val baseB = ((x xor y) * 255) / side
+                val jitter = rng.nextInt(-18, 19)
+                pixels[y * side + x] =
+                    Color.argb(
+                        255,
+                        (baseR + jitter).coerceIn(0, 255),
+                        (baseG + jitter).coerceIn(0, 255),
+                        (baseB + jitter).coerceIn(0, 255),
+                    )
+            }
+        }
+        val detailed = Bitmap.createBitmap(pixels, side, side, Bitmap.Config.ARGB_8888)
+        val bytes = encodeStickerImage(detailed)
+
+        assertEquals("RIFF", String(bytes, 0, 4, Charsets.US_ASCII))
+        assertEquals("WEBP", String(bytes, 8, 4, Charsets.US_ASCII))
+        assertTrue(
+            "Expected encoded sticker <= $MAX_STICKER_BYTES bytes, got ${bytes.size}",
+            bytes.size <= MAX_STICKER_BYTES,
+        )
+    }
+
+    @Test(expected = IllegalStateException::class)
+    fun `encodeStickerImage throws when compress returns false`() {
+        val failingBitmap = mockk<Bitmap>()
+        every { failingBitmap.width } returns 16
+        every { failingBitmap.height } returns 16
+        every { failingBitmap.compress(any(), any(), any()) } returns false
+
+        encodeStickerImage(failingBitmap)
     }
 
     @Test

@@ -34,6 +34,7 @@ ksp {
 }
 
 dependencies {
+    implementation(project(":native-core"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
@@ -44,12 +45,13 @@ dependencies {
     // For GIF encoding
     implementation("com.shakster:gifkt-jvm:0.3.3")
 
-    // For Animated WebP encoding
-    implementation("com.aureusapps.android:webp-android:1.1.2")
+    // Animated WebP encoding uses Android's built-in Bitmap.compress(WEBP_LOSSY / WEBP)
+    // muxed by our pure-Kotlin AnimatedWebPMuxer (zero extra native .so libraries).
 
-    // Play-Services-free on-device subject segmentation (zero telemetry).
-    // Pinned to 1.20.0 (~26.6 MB AAR; ~6.0 MB compressed arm64-v8a, ~5.6 MB armeabi-v7a)
-    // instead of newer 1.32.0 (~56.6 MB AAR) to keep total installed size well under 100 MB.
+    // Play-Services-free on-device subject segmentation (zero telemetry, zero transitive deps).
+    // Pinned to 1.23.0 (28.65 MB AAR; ~6.61 MB compressed arm64-v8a, ~6.00 MB armeabi-v7a):
+    // first release where both libonnxruntime.so and libonnxruntime4j_jni.so are 16 KB
+    // ELF-aligned (PT_LOAD p_align = 0x4000) across arm64-v8a AND armeabi-v7a.
     // sherpa-onnx-static-link-onnxruntime statically links ORT for ARM ABIs, so there is
     // no .so filename collision in shipped arm64-v8a / armeabi-v7a splits.
     implementation(libs.onnxruntime.android)

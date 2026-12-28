@@ -11,8 +11,10 @@ import android.net.Uri
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -150,14 +152,39 @@ sealed interface DecodedImage {
     data object Failed : DecodedImage
 }
 
-/** Decodes [uriString] off the main thread and reports its progress as state. */
+/**
+ * Decodes [uriString] off the main thread and reports its progress as state.
+ *
+ * Defaults to `recycleOnDispose = false` so Android's `NativeAllocationRegistry`
+ * reclaims bitmaps cleanly without racing against in-flight IO saves or rotation.
+ * Callers that strictly own the bitmap exclusively inside the composition scope
+ * may opt in with `recycleOnDispose = true`.
+ */
 @Composable
 fun Context.rememberDecodedImage(
     uriString: String,
     mutable: Boolean = false,
-): DecodedImage =
-    produceState<DecodedImage>(DecodedImage.Loading, uriString, mutable) {
-        value = DecodedImage.Loading
-        val bitmap = withContext(Dispatchers.IO) { decodeBitmap(uriString, mutable) }
-        value = bitmap?.let { DecodedImage.Ready(it) } ?: DecodedImage.Failed
-    }.value
+    recycleOnDispose: Boolean = false,
+): DecodedImage {
+    val state =
+        produceState<DecodedImage>(DecodedImage.Loading, uriString, mutable) {
+            value = DecodedImage.Loading
+            val bitmap = withContext(Dispatchers.IO) { decodeBitmap(uriString, mutable) }
+            if (!isActive) {
+                if (bitmap != null && !bitmap.isRecycled) bitmap.recycle()
+                return@produceState
+            }
+            value = bitmap?.let { DecodedImage.Ready(it) } ?: DecodedImage.Failed
+        }.value
+    if (recycleOnDispose) {
+        val bitmap = (state as? DecodedImage.Ready)?.bitmap
+        DisposableEffect(bitmap) {
+            onDispose {
+                if (bitmap != null && !bitmap.isRecycled) {
+                    bitmap.recycle()
+                }
+            }
+        }
+    }
+    return state
+}
