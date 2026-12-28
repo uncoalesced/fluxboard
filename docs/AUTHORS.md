@@ -35,6 +35,20 @@ history. Authorship here is human.
 
 ## Data & Vocabulary Attributions
 
-- **GeoNames**: Geographical place names derived from GeoNames geographical database (geonames.org), licensed under [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/).
-- **Wikidata**: Name entities and lexical tokens derived from Wikidata Query Service, dedicated under [Creative Commons CC0 1.0 Universal Public Domain Dedication (CC0 1.0)](https://creativecommons.org/publicdomain/zero/1.0/).
-- **SCOWL**: Word lists courtesy of Kevin Atkinson and the SCOWL (Spell Checking Oriented Word Lists) project, licensed under BSD-style and MIT licenses.
+Full notices and upstream URLs are recorded in [`THIRD_PARTY_NOTICES.txt`](../THIRD_PARTY_NOTICES.txt) and [`dictionary-tools/LICENSES.md`](../dictionary-tools/LICENSES.md).
+
+### Dictionaries & Language Model (`"FLC2"` / `"FLB2"`)
+
+- **AOSP LatinIME Wordlists (`en_US`, `en_GB`)** — Apache License 2.0, Copyright (C) The Android Open Source Project.
+- **SCOWL 2020.12.07 + VarCon** (strictly capped at level 70) — MIT-like permissive / Public Domain / Ispell BSD-style collective license, Copyright 2000-2020 Kevin Atkinson, Benjamin Titze, and upstream public domain / permissive contributors.
+- **12Dicts 6.0.2** (`2of12inf.txt`, `3of6game.txt`) — Public Domain, Alan Beale.
+- **CSpell Dictionaries** (`en_US` additional, `en_GB` additional, `software-terms`) — MIT License, Copyright (c) Street Side Software.
+- **US Census Bureau 1990 Name Lists** — Public Domain (US Government work), paired with MIT-licensed curated proper nouns.
+- **GammaCorpus v2 50k** (`rubenroy/GammaCorpus-v2-50k`) — Apache License 2.0.
+- **Formal Indian English Delta** (`dictionary-tools/build_en_in_dict.py`) — MIT License, Copyright (c) FluxBoard / uncoalesced contributors.
+
+### Optional Sticker Segmentation Models (`sticker-models-v1`)
+
+- **U2NetP (Fast, 320px)** — Apache License 2.0 (`xuebinqin/U-2-Net`; ONNX via `danielgatis/rembg` v0.0.0, MIT).
+- **ISNet General INT8 QDQ (Balanced, 1024px)** — MIT License, Copyright (c) imgly GmbH (`xrds/isnet-general-onnx-int8`; upstream `xuebinqin/DIS`, Apache-2.0).
+- **BiRefNet-Lite FP16 (Studio, 512px)** — MIT License, Copyright (c) 2024 ZhengPeng; Copyright (c) 2026 Studio Ludens V.O.F. (`studioludens/birefnet-lite-512`).

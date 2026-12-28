@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -449,10 +450,9 @@ fun AppSettingsScreen(
 
                 // About
                 //
-                // Two rows, two destinations: the repository, and the author's profile. The
-                // uncoalesced site is not live, and shipping a link that 404s in an alpha
-                // testers are actively poking at is worse than pointing somewhere real, so
-                // SITE_URL holds the profile until there is a site. One line to change then.
+                // Repository, author profile, and third-party notices. The uncoalesced site is
+                // not live, so SITE_URL holds the profile until there is a site.
+                var showThirdPartyNoticesDialog by remember { mutableStateOf(false) }
                 SettingsGroup(
                     title = stringResource(R.string.text_about),
                     icon = Icons.Outlined.Info,
@@ -464,6 +464,16 @@ fun AppSettingsScreen(
                     LinkRow(
                         label = stringResource(R.string.text_uncoalesced),
                         url = SITE_URL,
+                    )
+                    SettingsNavRow(
+                        title = "Third-party notices & credits",
+                        summary = "Dictionaries, optional models, and native runtime licenses",
+                        onClick = { showThirdPartyNoticesDialog = true },
+                    )
+                }
+                if (showThirdPartyNoticesDialog) {
+                    ThirdPartyNoticesDialog(
+                        onDismiss = { showThirdPartyNoticesDialog = false },
                     )
                 }
                 Text(
@@ -516,6 +526,78 @@ private fun LinkRow(
             modifier = Modifier.size(20.dp),
         )
     }
+}
+
+@Composable
+private fun ThirdPartyNoticesDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "Third-party notices & credits",
+                style = MaterialTheme.typography.titleMedium,
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text =
+                        "Dictionaries & LM (\"FLC2\" / \"FLB2\"):\n" +
+                            "- AOSP LatinIME wordlists (Apache-2.0)\n" +
+                            "- SCOWL 2020.12.07 + VarCon, cap 70 " +
+                            "(MIT-like / PD / Ispell BSD-style)\n" +
+                            "- 12Dicts 6.0.2 (Public Domain)\n" +
+                            "- CSpell en_US / en_GB / software-terms (MIT)\n" +
+                            "- US Census 1990 names (Public Domain)\n" +
+                            "- GammaCorpus v2 50k (Apache-2.0)\n" +
+                            "- Formal Indian English delta (MIT)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text =
+                        "Optional cutout models (sticker-models-v1):\n" +
+                            "- U2NetP Fast 320px (Apache-2.0; rembg ONNX MIT)\n" +
+                            "- ISNet General INT8 QDQ (MIT; DIS Apache-2.0)\n" +
+                            "- BiRefNet-Lite FP16 512px (MIT)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text =
+                        "Native & runtime libraries:\n" +
+                            "- sherpa-onnx v2.0.4 + Silero VAD v5 (Apache-2.0)\n" +
+                            "- onnxruntime-android v1.23.0 (MIT)\n" +
+                            "- Rust :native-core: jni 0.21, libc 0.2 " +
+                            "(MIT / Apache-2.0)\n" +
+                            "- gifkt-jvm 0.3.3 (MIT)\n" +
+                            "- qrcode-kotlin 4.5.0, ZXing 4.3.0 (Apache-2.0)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text =
+                        "Full notices live in THIRD_PARTY_NOTICES.txt and " +
+                            "dictionary-tools/LICENSES.md in the source repository.",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FluxMono,
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = "Close",
+                    color = StickyKeysTheme.colors.accentText,
+                )
+            }
+        },
+    )
 }
 
 /** The repository. Real, public, and where the source actually lives. */

@@ -2,7 +2,7 @@
 
 # Privacy policy
 
-Last updated 17 December 2026. Applies to FluxBoard `v1.0.0-beta-02` and later.
+Last updated 28 December 2026. Applies to FluxBoard `v1.0.0-beta-03` and later.
 
 A keyboard sees everything you type. Passwords, one-time codes, messages you
 would not repeat to anyone. That is the whole reason this app is built the way it
@@ -26,12 +26,13 @@ read it, and it is deleted when you uninstall.
 | Personal dictionary and bigrams | `keyboard_database` (Room v3: `PersonalWordEntity`, `PersonalBigramEntity`) | Words and word pairs you have typed, and how often, subject to 14-day smooth exponential decay and OOV typo quarantine. Built as you type. |
 | BloomType spatial glide profile | `files/bloom_profile.bin` | On-device key centroid offsets adapted from your glide strokes, checked with a SHA-256 digest. |
 | Adaptive tap hitbox profile | `files/bloom_tap_profile.bin` | On-device `SmartKeyHitbox` 2D tap centroids and anisotropic variances, checked with a SHA-256 digest. |
-| Unified learned memory vault | `files/bloom_user_memory.bin` | On-device `BloomMemoryVault` unified snapshot storing learned unigrams, bigrams, glide offsets, tap centroids and anisotropic variances, and local adaptive autocorrect calibration (`BloomAdaptiveThreshold`), checked with a SHA-256 digest. |
+| Unified learned memory vault | `files/bloom_user_memory.bin` | On-device `BloomMemoryVault` v3 unified snapshot storing learned unigrams, bigrams, glide offsets, tap centroids and anisotropic variances, local adaptive autocorrect calibration (`BloomAdaptiveThreshold`), and rejected correction pairs (`BloomRejectionCache`), checked with a SHA-256 digest. |
 | Clipboard history | `keyboard_database` | Only cleared when you clear it. See below for what never gets captured. |
 | Stickers | `files/stickers/` | The image bytes. |
 | Sticker index, categories, favourites | `stickykeys_db` | Metadata only; the bytes stay on disk. |
 | Themes, layouts, background images | `files/themes/`, `files/layouts/`, `files/theme_backgrounds/` | Including any you make. |
-| Offline speech models | `files/voice_models/` | Optional user-downloaded or sideloaded ONNX voice models checked by SHA-256; excluded from cloud backup. |
+| Offline speech models | `files/voice_models/` | Optional user-downloaded (`models-v1`) or sideloaded ONNX voice models checked by SHA-256; excluded from cloud backup. |
+| Sticker cutout models | `files/segmentation_models/` | Optional user-downloaded (`sticker-models-v1`) or sideloaded ONNX background-removal models checked by SHA-256; excluded from cloud backup. |
 | Settings | `shared_prefs/` | Sizes, toggles, voice tier, which theme and layout are active. |
 | Recently used emoji | `shared_prefs/` | A short ordered list, rewritten as you use it. |
 
@@ -54,8 +55,9 @@ Under **Keyboard Settings > Privacy**:
   adaptive threshold updates, context-weighted hit-testing, and clipboard capture.
 - **Clear learned data** purges learned words and bigrams immediately from both the
   in-memory prediction caches and `keyboard_database` (`PersonalWordEntity` and
-  `PersonalBigramEntity`), atomically deletes all three `.bin` stores
-  (`files/bloom_profile.bin`, `files/bloom_tap_profile.bin`, and
+  `PersonalBigramEntity`), clears `BloomRejectionCache` (persisted rejected
+  `(typed, correction)` pairs in `BloomMemoryVault` v3), atomically deletes all three
+  `.bin` stores (`files/bloom_profile.bin`, `files/bloom_tap_profile.bin`, and
   `files/bloom_user_memory.bin`) via `BloomStateFiles` even if `PredictionEngine`
   has not started in that process, and resets local adaptive calibration
   (`BloomAdaptiveThreshold`, `BloomSpatialProfile`, and `SmartKeyHitbox`).
@@ -83,12 +85,13 @@ preferences you have to find:
   Keyboard Settings, which stays on until you turn it off.
 
 In all three states, the keyboard strictly disables learning, bigram recording,
-hitbox calibration, adaptive threshold updates, context-weighted hit-testing, and
-clipboard capture. In password, PIN, and credential fields and in manual Private
-Mode, it also stops suggesting words, stops autocorrecting, and stops decoding
-glide strokes. Suppressing suggestions matters as much as suppressing learning: the
-suggestion strip draws completions of the word you are typing above the keyboard,
-where anyone looking at your screen can read them.
+rejection-pair recording (`BloomRejectionCache`), hitbox calibration, adaptive
+threshold updates, context-weighted hit-testing, and clipboard capture. In password,
+PIN, and credential fields and in manual Private Mode, it also stops suggesting
+words, stops autocorrecting, and stops decoding glide strokes. Suppressing
+suggestions matters as much as suppressing learning: the suggestion strip draws
+completions of the word you are typing above the keyboard, where anyone looking at
+your screen can read them.
 
 Auto-capitalize is switched off on password and PIN fields as well. In a masked
 field you cannot see that the first character is not what you pressed.
@@ -112,24 +115,19 @@ keyboard is in one of the privacy states above.
 The app declares `INTERNET` and `ACCESS_NETWORK_STATE`. Nothing about typing uses
 them.
 
-They exist for two user-initiated flows: device-to-device transfer (moving your library to another phone of yours over the same Wi-Fi network, paired with a QR code, with no server in the middle) and downloading an optional offline speech-to-text model (Moonshine Tiny EN, Moonshine Base EN, or Parakeet TDT 0.6B v2 INT8) from pinned `https://github.com/uncoalesced/fluxboard/releases/download/models-v1/` URLs with SHA-256 verification and Wi-Fi-only defaults in the app module. Voice audio captured from your microphone stays in RAM inside `VoiceSessionController` (never written to disk as audio files and never sent over the network).
-
-There is also code for an off-network relay for sharing a single sticker by link.
-It is not deployed anywhere and the feature does not work in this build. When it
-does, it will get its own section here describing exactly what the relay can and
-cannot see, and it will stay opt-in per share.
+They exist for three user-initiated flows: device-to-device transfer (moving your library to another phone of yours over the same Wi-Fi network, paired with a QR code, with no server in the middle), downloading an optional offline speech-to-text model (Moonshine Tiny EN, Moonshine Base EN, or Parakeet TDT 0.6B v2 INT8) from pinned `https://github.com/uncoalesced/fluxboard/releases/download/models-v1/` URLs, and downloading an optional on-device sticker cutout model (U2NetP Fast, ISNet General INT8 QDQ Balanced, or BiRefNet-Lite FP16 Studio) from pinned `https://github.com/uncoalesced/fluxboard/releases/download/sticker-models-v1/` URLs. Both model download flows enforce SHA-256 verification and Wi-Fi-only defaults in the app module. Voice audio captured from your microphone stays in RAM inside `VoiceSessionController` (never written to disk as audio files and never sent over the network), and photos selected for sticker extraction never leave your device.
 
 Nothing else in the app opens a socket. Not the keyboard, not prediction, not
-offline voice decoding, not theming, not sticker creation, not GIF conversion.
+offline voice decoding, not theming, not sticker creation, not GIF or WebP conversion.
 
 ## Permissions, and why each one exists
 
 | Permission | Why | When it is asked for |
 |---|---|---|
-| `INTERNET`, `ACCESS_NETWORK_STATE` | Local Wi-Fi device transfer and optional user-initiated `models-v1` speech model downloads | Not a prompted permission |
+| `INTERNET`, `ACCESS_NETWORK_STATE` | Local Wi-Fi device transfer and optional user-initiated `models-v1` speech and `sticker-models-v1` cutout model downloads | Not a prompted permission |
 | `VIBRATE` | Keyboard haptics | Not a prompted permission |
 | `RECORD_AUDIO` | On-device offline speech-to-text dictation in the keyboard | Only when you tap the mic button without permission already granted |
-| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED` | Keeping user-initiated voice model downloads alive across background execution and reboots via WorkManager | Not a prompted permission |
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED` | Keeping user-initiated voice and sticker cutout model downloads alive across background execution and reboots via WorkManager | Not a prompted permission |
 | `READ_MEDIA_IMAGES` (Android 13+) | Reading a screenshot or photo you chose to import | When you tap Extract Screenshot or import |
 | `READ_MEDIA_VISUAL_USER_SELECTED` (Android 14+) | Lets you grant access to specific photos instead of all of them | Same prompt |
 | `READ_EXTERNAL_STORAGE` (Android 12 and below only, capped at API 32) | The older equivalent of the above | When you tap Extract Screenshot or import |

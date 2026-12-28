@@ -31,14 +31,18 @@ android {
         applicationId = "com.uncoalesced.stickykeys"
         minSdk = 26
         targetSdk = 36
-        versionCode = 17
-        versionName = "v1.0.0-beta-02"
+        versionCode = 18
+        versionName = "v1.0.0-beta-03"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         androidResources {
             localeFilters += "en"
         }
+    }
+
+    androidResources {
+        noCompress += listOf("flc2", "flb2")
     }
 
     splits {

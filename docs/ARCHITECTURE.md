@@ -2,7 +2,7 @@
 
 # Architecture
 
-What the code actually does, as of `v1.0.0-beta-02`. Where a decision looks odd, the
+What the code actually does, as of `v1.0.0-beta-03`. Where a decision looks odd, the
 reason is usually that the obvious version was tried and broke something.
 
 ## Principles
@@ -24,27 +24,36 @@ Room indexes them.
 ## Modules
 
 ```
-app  ──────────► sticker-core
+app  ──────────► sticker-core ────► native-core
  │  ────────────► keyboard-core ──► sticker-core
- │  │                              └──► sherpa-onnx
+ │  │                              ├──► sherpa-onnx
+ │  │                              └──► native-core
  └  ────────────► transfer
 ```
 
-`app` is the settings and sticker-management UI, and the only module with an
+There are 7 Gradle modules (`:app`, `:keyboard-core`, `:sticker-core`, `:native-core`,
+`:transfer`, `:sherpa-onnx`, and `:baselineprofile`). `app` is the settings, Theme Studio,
+`KeyboardTestOverlay`, and sticker-management UI, and the only module with an
 Activity (aside from `RecordAudioPermissionActivity` for mic requests).
-`keyboard-core` is the IME: prediction, autocorrect, glide, offline voice
-session control, theming, layouts, clipboard, haptics. `sherpa-onnx` wraps the
-static native AAR for offline speech recognition and Silero VAD v5. `sticker-core`
-is the data layer and image pipeline. `transfer` is pairing and migration.
+`keyboard-core` is the IME: prediction, autocorrect, glide, `InputConnectionController`,
+offline voice session control, theming, layouts, clipboard, haptics. `native-core`
+wraps the shared Rust crate (`rust/fluxboard-core`, built as `libfluxboard_core.so`
+with `panic = "unwind"` and 16 KB ELF page alignment) providing zero-copy `mmap`
+`"FLC2"`/`"FLB2"` decoding (`decoder`) and sticker matte/outline post-processing
+(`sticker_fx`), with pure-Kotlin fallbacks whenever native code is unavailable.
+`sherpa-onnx` wraps the static native AAR for offline speech recognition and Silero
+VAD v5. `sticker-core` is the data layer and image pipeline. `transfer` is pairing
+and migration.
 
 `keyboard-core` depends on `sticker-core` because the keyboard renders the sticker
 library inside its emoji picker.
 
 ## Tech stack
 
-Kotlin, Jetpack Compose with Material 3, Hilt, Room, Coroutines and Flow. Local LAN
-transfer uses standard sockets and ECDH/AES encryption inside `transfer` (no OkHttp
-or Retrofit). AGP 9 with its built-in Kotlin support, JDK 17, min SDK 26, target SDK 36.
+Kotlin, Rust (`:native-core` with `jni` 0.21 and `libc` 0.2), Jetpack Compose with
+Material 3, Hilt, Room, Coroutines and Flow. Local LAN transfer uses standard sockets
+and ECDH/AES encryption inside `transfer` (no OkHttp or Retrofit). AGP 9 with its
+built-in Kotlin support, JDK 17, min SDK 26, target SDK 36.
 
 Preferences are `SharedPreferences`, not DataStore. Each setter publishes to its
 own `StateFlow` directly. There is deliberately no
@@ -52,9 +61,12 @@ own `StateFlow` directly. There is deliberately no
 that keeps one alive, and the result was a release build where no setting took
 effect until the process restarted. A CI check rejects reintroducing one.
 
-Image work uses `webp-android`, `gifkt-jvm`, and optional Play-Services-free
-ONNX Runtime (`onnxruntime-android`) subject segmentation via `OnnxSubjectSegmenter`
-and `SegmentationModelStore`. Extraction flows from `CropScreen` into `CutoutScreen`
+Image work uses `gifkt-jvm`, Android's built-in WebP encoder muxed by our pure-Kotlin
+zero-dependency `AnimatedWebPMuxer` (RFC 9649, no extra native `.so` libraries),
+`:native-core` (`sticker_fx` Euclidean distance transform for outlines and matte
+post-processing with Kotlin fallback), and optional Play-Services-free ONNX Runtime
+(`onnxruntime-android` v1.23.0) subject segmentation via `OnnxSubjectSegmenter` and
+`SegmentationModelStore`. Extraction flows from `CropScreen` into `CutoutScreen`
 (Scan-and-Lift animation over Fast/Balanced/Studio Apache-2.0/MIT ONNX models
 downloaded on demand or sideloaded locally), with a manual eraser fallback in
 `EraseScreen`.
@@ -112,41 +124,54 @@ and a wide one.
 Keys register the character they currently type, lowercased. Registering the
 shifted form meant every glide decoded to nothing while shift was armed, silently.
 
-The caret is moved through the InputConnection, never with `KEYCODE_DPAD_*`. A DPAD
-event is a focus-navigation event that editors happen to interpret as caret
-movement, and at the end of the text it falls through to the host window's focus
-search and moves focus out of the field entirely.
+The caret and composing state are owned by `InputConnectionController`
+(`ime/ic/`), never moved with `KEYCODE_DPAD_*`. A DPAD event is a focus-navigation
+event that editors happen to interpret as caret movement, and at the end of the
+text it falls through to the host window's focus search and moves focus out of the
+field entirely. `CommitStrategySelector` picks one of four editor commit strategies
+per `EditorProfile`: `StandardComposingStrategy`, `ChatEditorStrategy`,
+`ChromiumWebViewStrategy`, and `TerminalLiteralStrategy`, paired with
+`PhantomSpaceController`, predicted-caret tracking, API 33/34 dispatch, password/PIN
+privacy isolation, and a runtime `useComposingMode` kill-switch.
 
 ## Prediction
 
-The dictionary is one shared `MappedByteBuffer`. Every read takes its own cursor
-via `duplicate()`, because navigating the shared instance's position corrupts
-concurrent lookups.
+Static dictionaries use a two-tier uncompressed binary layout so `:native-core` can
+`mmap` them directly out of the APK (`noCompress += listOf("flc2", "flb2")`): one
+shared English core (`dict_en_core.flc2`), five compact regional dialect deltas
+(`dict_delta_en_US.flc2`, `en_GB`, `en_AU`, `en_CA`, `en_IN`) resolved through
+`EnglishVariant` and `VarConVariantTable`, and a bigram language model
+(`bigram_lm.flb2`). All assets are generated strictly from Apache-2.0, MIT, and
+Public Domain sources (see `dictionary-tools/LICENSES.md` and
+`THIRD_PARTY_NOTICES.txt`).
 
-`PredictionEngine` maps the compiled dictionaries (`base_dict.bin`,
-dedicated variant tries for US/GB/AU/CA/IN resolved through `EnglishVariant` and
-`VarConVariantTable`, and `names_dict.bin`) and bigram model (`bigram_lm.bin`),
-coordinates `PersonalLearningEngine` across in-memory L1 caches (`BloomPersonalLexicon`
-with prefix bucketing, `BloomPersonalBigramCache` and recency-decayed
-`BloomPersonalTrigramCache`) and Room L2 storage (`PersonalWordEntity`,
-`PersonalBigramEntity` in `keyboard_database`), and ranks completions.
-`PersonalLearningEngine` isolates single-occurrence out-of-vocabulary typos via
-OOV typo quarantine until repeated and applies 14-day smooth exponential decay
-alongside capacity pruning.
+`DecodeCoordinator` routes touch, literal, and glide requests to `RustDecoderEngine`
+(`:native-core` `decoder` module, zero-copy `mmap` over `"FLC2"`/`"FLB2"` with
+`panic = "unwind"` JNI guards) and falls back transparently to
+`KotlinBloomDecoderEngine` if the native library is unavailable or fails to open.
+
+`PredictionEngine` coordinates `PersonalLearningEngine` across in-memory L1 caches
+(`BloomPersonalLexicon` with prefix bucketing, `BloomPersonalBigramCache`, and
+recency-decayed `BloomPersonalTrigramCache`), `BloomRejectionCache` (bounded,
+persistent `(typedLower, wrongLower)` rejection suppression so undoing one correction
+never penalizes the target word globally), and Room L2 storage (`PersonalWordEntity`,
+`PersonalBigramEntity` in `keyboard_database`). `PersonalLearningEngine` isolates
+single-occurrence out-of-vocabulary typos via OOV typo quarantine until repeated and
+applies 14-day smooth exponential decay alongside capacity pruning.
 
 On-device adaptive spatial, trajectory, and threshold modeling sits in
 `BloomSpatialProfile` (`bloom_profile.bin` per-key glide centroid offsets with
 snapshot/rollback on revert), `SmartKeyHitbox` (adaptive 2D Gaussian tap
 centroids and X/Y variances in `bloom_tap_profile.bin`, plus context-weighted
-boundary hit-testing near key borders), `BloomMemoryVault` (`bloom_user_memory.bin`
-SHA-256-verified unified snapshot across app updates, coalesced off the keystroke
-hot path and deleted atomically with the other `.bin` stores via `BloomStateFiles`
-on clear), `BloomAdaptiveThreshold` (local autocorrect threshold calibration tuned
-from accept/revert feedback), `BloomTrajectoryAligner` and `BloomTypeDecoder`
-(SHARK² dual-channel shape/location matching with curvature/dwell weighting, soft
-endpoint priors, 48-point arc-length resampling, and top-K LM-reranked DTW glide
-beam search), `BloomTriggerPredictor` (multi-gate autocorrect commit scoring),
-and `BloomRevertHistory` (session-scoped undo suppression). The glide decoder
+boundary hit-testing near key borders), `BloomMemoryVault` v3 (`bloom_user_memory.bin`
+SHA-256-verified unified snapshot including `BloomRejectionCache` entries, coalesced
+off the keystroke hot path and deleted atomically with the other `.bin` stores via
+`BloomStateFiles` on clear), `BloomAdaptiveThreshold` (local autocorrect threshold
+calibration tuned from accept/revert feedback), `BloomTrajectoryAligner` and
+`BloomTypeDecoder` (SHARK² dual-channel shape/location matching with curvature/dwell
+weighting, soft endpoint priors, 48-point arc-length resampling, and top-K LM-reranked
+DTW glide beam search), `BloomTriggerPredictor` (multi-gate autocorrect commit
+scoring), and `BloomRevertHistory` (session-scoped undo suppression). The glide decoder
 (`GlideDecoder`) and spelling correction (`SpellingCorrector`, including omitted-space
 splitting and merge recovery) are plain Kotlin classes with no Android dependencies,
 built from a function that hands out cursors so JVM tests can run against the
@@ -244,8 +269,14 @@ The keyboard's own code is in `keyboard-core/.../ime/`, the prediction engine in
 | Word boundaries and sentence starts | `ime/TextBeforeCursor.kt` |
 | Building the IME's ViewModels | `ime/ImeViewModelFactory.kt` |
 | Sending a sticker into the editor | `ime/StickerCommit.kt` |
+| InputConnection strategies and composing | `ime/ic/InputConnectionController.kt` |
+| Rust/Kotlin decoder routing | `domain/decoder/DecodeCoordinator.kt`, `RustDecoderEngine.kt` |
+| Persistent rejected-pair cache | `domain/engine/BloomRejectionCache.kt` |
 | Glide decoding | `domain/engine/GlideDecoder.kt` |
 | Autocorrect | `domain/engine/SpellingCorrector.kt` |
+| In-app keyboard test overlay | `app/.../ui/components/KeyboardTestOverlay.kt` |
+| Shared Rust native core | `rust/fluxboard-core/` (`:native-core`) |
+| Pure-Kotlin animated WebP muxer | `sticker-core/.../animation/AnimatedWebPMuxer.kt` |
 | A settings screen's state | `ui/screens/<Name>ViewModel.kt`, beside `<Name>Screen.kt` |
 
 Conventions for new code, from ADR 0001 (`docs/adr/`):

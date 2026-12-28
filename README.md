@@ -1,10 +1,10 @@
 <!-- Engineered by uncoalesced -->
 <p align="center">
-  <img src="assets/banner.png" alt="fluxboard v1.0.0-beta-02: a privacy-first keyboard with built-in stickers and GIFs" width="100%">
+  <img src="assets/banner.png" alt="fluxboard v1.0.0-beta-03: a privacy-first keyboard with built-in stickers and GIFs" width="100%">
 </p>
 
 <p align="center">
-  <a href="https://github.com/uncoalesced/fluxboard/releases/tag/v1.0.0-beta-02"><img alt="Version v1.0.0-beta-02" src="https://img.shields.io/badge/version-v1.0.0--beta--02-AD2F4A?labelColor=333333&style=flat-square"></a>
+  <a href="https://github.com/uncoalesced/fluxboard/releases/tag/v1.0.0-beta-03"><img alt="Version v1.0.0-beta-03" src="https://img.shields.io/badge/version-v1.0.0--beta--03-AD2F4A?labelColor=333333&style=flat-square"></a>
   <a href="https://github.com/uncoalesced/fluxboard/actions/workflows/ci.yml"><img alt="CI status" src="https://img.shields.io/github/actions/workflow/status/uncoalesced/fluxboard/ci.yml?branch=main&label=CI&labelColor=333333&style=flat-square"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/github/license/uncoalesced/fluxboard?color=4B4B4B&labelColor=333333&style=flat-square"></a>
   <a href="https://github.com/uncoalesced/fluxboard/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/uncoalesced/fluxboard?color=4B4B4B&labelColor=333333&style=flat-square"></a>
@@ -39,11 +39,11 @@ FluxBoard keeps it on your phone. It has no analytics, no crash reporter, no ad 
 
 ## Install
 
-v1.0.0-beta-02 needs Android 8.0 (API 26) or newer.
+v1.0.0-beta-03 needs Android 8.0 (API 26) or newer.
 
 | Source | Status | How to get it |
 |---|---|---|
-| GitHub Releases | Available | Download `FluxBoard-v1.0.0-beta-02-release.apk` from [v1.0.0-beta-02](https://github.com/uncoalesced/fluxboard/releases/tag/v1.0.0-beta-02) |
+| GitHub Releases | Available | Download `FluxBoard-v1.0.0-beta-03-release.apk` from [v1.0.0-beta-03](https://github.com/uncoalesced/fluxboard/releases/tag/v1.0.0-beta-03) |
 | Obtainium | Available | Add `https://github.com/uncoalesced/fluxboard` as an app source |
 | Komi Store | Available | Search for FluxBoard, or add `uncoalesced/fluxboard` |
 | F-Droid | Planned | Store metadata already lives in [`fastlane/`](fastlane/metadata/android/en-US) |
@@ -63,6 +63,7 @@ After installing:
 - Glide typing that handles doubled letters, rounded corners and fast swipes. "to" and "too" trace the same path, so the other reading waits in the suggestion strip.
 - Autocorrect and next-word prediction run entirely on the device across US, UK, Australian, Canadian, and Indian English variants auto-detected from your phone locale. Corrections are weighted by where keys actually sit, so "vall" becomes "call" and "dont" becomes "don't".
 - On-device offline voice typing powered by `sherpa-onnx` and bundled Silero VAD v5. Speech models (Moonshine Tiny EN, Moonshine Base EN, or Parakeet TDT 0.6B v2 INT8) stay in private storage and can be downloaded over Wi-Fi or sideloaded locally from Settings.
+- A dedicated bottom-left **Test Keyboard** button opens an in-app overlay so you can test typing, glide, themes, and layout changes without switching apps.
 - Space-bar cursor scrubbing, a text-editing panel, and hold-backspace-then-swipe to delete whole words.
 - A dedicated number pad (`1234`) with a field-aware scrollable operator column alongside symbol pages.
 - Long-press any key for its symbols. The digits carry superscripts and fractions, and `$` offers currencies sorted by locale.
@@ -78,8 +79,8 @@ After installing:
 ### Stickers
 
 - Cut a sticker out of a screenshot or photo using crop plus optional Play-Services-free ONNX background removal (`Fast` 4.6 MB, `Balanced` 44 MB, or `Studio` 98 MB open-licensed models downloaded on demand or sideloaded locally, with a Scan-and-Lift preview) and a manual eraser. Edit it later, sort it into categories and send it from the keyboard over Android `commitContent`.
-- Trim a video clip and export it as a GIF or an animated WebP.
-- Move your whole library to a new phone over local Wi-Fi (LAN only, no relay server), paired with a QR code.
+- Trim a video clip and export it as a GIF (`gifkt-jvm`) or an animated WebP (pure-Kotlin zero-dependency `AnimatedWebPMuxer` over Android's built-in WebP encoder, 16 KB aligned).
+- Move your whole library to a new phone over local Wi-Fi (LAN only), paired with a QR code.
 
 ## Themes
 
@@ -137,12 +138,12 @@ Release signing reads a `keystore.properties` at the repo root that points at a 
 | | |
 |---|---|
 | Application ID | `com.uncoalesced.stickykeys` |
-| Version | v1.0.0-beta-02 |
+| Version | v1.0.0-beta-03 |
 | Min / target SDK | 26 (Android 8.0) / 36 |
 | License | [MIT](LICENSE) |
 | Source tag | Each release is tagged with its version name |
 | Store metadata | [`fastlane/metadata/android/en-US`](fastlane/metadata/android/en-US) |
-| Language | Kotlin. Python is used only for offline dictionary, emoji, STT/segmentation manifest, and icon tooling. |
+| Language | Kotlin and Rust (`:native-core`). Python is used only for offline dictionary, emoji, STT/segmentation manifest, and icon tooling. |
 
 ## Under the hood
 
@@ -152,13 +153,15 @@ Release signing reads a `keystore.properties` at the repo root that points at a 
 | Architecture | MVVM with unidirectional data flow |
 | DI | Hilt (the IME's own ViewModels are built by hand) |
 | Persistence | Room for anything queryable, files on disk for sticker bytes, voice models, and cutout models |
+| Native core | `:native-core` (shared Rust `libfluxboard_core.so`, 16 KB ELF aligned): zero-copy `mmap` `"FLC2"`/`"FLB2"` decoder + `sticker_fx` image post-processing |
 | Speech | `sherpa-onnx` v2.0.4 + bundled Silero VAD v5 (optional `en-*` models downloaded from `models-v1` or sideloaded on demand) |
-| Sticker cutout | `onnxruntime-android` v1.20.0 (optional Apache-2.0/MIT `Fast`/`Balanced`/`Studio` models downloaded from `sticker-models-v1` or sideloaded on demand) + manual eraser fallback |
+| Sticker cutout | `onnxruntime-android` v1.23.0 (optional Apache-2.0/MIT `Fast`/`Balanced`/`Studio` models downloaded from `sticker-models-v1` or sideloaded on demand) + manual eraser fallback |
+| Animation export | `gifkt-jvm` 0.3.3 (GIF) + pure-Kotlin `AnimatedWebPMuxer` (animated WebP, zero native `.so` deps) |
 | Concurrency | Coroutines and Flow |
 | Transfer | Encrypted local Wi-Fi (LAN) device-to-device migration using standard sockets |
 | Size | Per-ABI split APKs (`arm64-v8a`, `armeabi-v7a`) stay well under the CI-enforced 100 MB ceiling |
 
-The Gradle modules are `app` (settings and sticker management), `keyboard-core` (the IME, prediction, theming, clipboard, voice session), `sticker-core` (data layer and image pipeline), `transfer` (device-to-device migration), `sherpa-onnx` (static AAR wrapper), and `baselineprofile`. More in [ARCHITECTURE.md](docs/ARCHITECTURE.md).
+The 7 Gradle modules are `app` (settings, Theme Studio, Test Keyboard overlay, and sticker management), `keyboard-core` (the IME, prediction, theming, clipboard, voice session), `sticker-core` (data layer and image pipeline), `native-core` (shared Rust `libfluxboard_core.so` decoder and `sticker_fx` wrapper), `transfer` (device-to-device migration), `sherpa-onnx` (static AAR wrapper), and `baselineprofile`. More in [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Contributing
 
@@ -172,11 +175,12 @@ Bug reports from real devices are the most useful thing you can send. There are 
 - [EweSticker](https://github.com/FredHappyface/Android.EweSticker), prior art for a sticker keyboard and multi-format sticker handling.
 - [LocalSend](https://github.com/localsend/localsend), the model for serverless transfer between devices on a network.
 - [ZXing](https://github.com/journeyapps/zxing-android-embedded) and [qrcode-kotlin](https://github.com/g0dkar/qrcode-kotlin) for QR pairing. Both are Apache-2.0 and neither needs Play Services.
-- SCOWL, whose word lists filter the dictionary corpus so common misspellings don't ship as real words.
+- **Dictionary & LM data (strict Apache-2.0 / MIT / Public Domain):** [AOSP LatinIME](https://android.googlesource.com/platform/packages/inputmethods/LatinIME/) (`en_US`, `en_GB`, Apache-2.0), SCOWL 2020.12.07 + VarCon (capped at level 70, MIT-like / PD / Ispell BSD-style), 12Dicts 6.0.2 (Public Domain), [CSpell](https://github.com/streetsidesoftware/cspell-dicts) (MIT), US Census 1990 names (Public Domain), [GammaCorpus v2 50k](https://huggingface.co/datasets/rubenroy/GammaCorpus-v2-50k) (Apache-2.0), and FluxBoard's formal Indian English delta (MIT).
+- **Optional sticker segmentation models (`sticker-models-v1`):** U2NetP (Apache-2.0, ONNX via `rembg` MIT), ISNet General INT8 QDQ (MIT, upstream DIS Apache-2.0), and BiRefNet-Lite FP16 (MIT). Full notices in [`THIRD_PARTY_NOTICES.txt`](THIRD_PARTY_NOTICES.txt).
 
 ## License
 
-[MIT](LICENSE). Copyright 2026 uncoalesced and ZapCannonYT. See [AUTHORS.md](docs/AUTHORS.md).
+[MIT](LICENSE). Copyright 2026 uncoalesced and ZapCannonYT. See [AUTHORS.md](docs/AUTHORS.md) and [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
 
 Using the app is also covered by [TERMS.md](docs/TERMS.md), which mostly repeats the MIT license: no warranty, and you're responsible for what you type.
 
@@ -185,5 +189,5 @@ Using the app is also covered by [TERMS.md](docs/TERMS.md), which mostly repeats
 <p align="center">
   <img src="fastlane/metadata/android/en-US/images/icon.png" alt="FluxBoard icon" width="64">
   <br>
-  <sub>FluxBoard v1.0.0-beta-02</sub>
+  <sub>FluxBoard v1.0.0-beta-03</sub>
 </p>

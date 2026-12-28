@@ -16,6 +16,53 @@ Two version boundaries are worth knowing about. `v0.1.2-ALPHA` was never tagged,
 so read that section as everything after the `v0.1.1-ALPHA` tag. `v0.1.3` and
 `v0.1.5` were skipped as alpha numbers; `v0.1.5` was held back for the first beta.
 
+## [v1.0.0-beta-03] - 2026-12-28
+
+### Upgrading
+
+`v1.0.0-beta-03` (`versionCode = 18`) uses the same release signing certificate as `v1.0.0-beta-02`
+and `v1.0.0-testing`, so it upgrades in place without losing learned data, themes, layouts, or
+stickers.
+
+### Added
+
+- **Shared Rust native core (`:native-core` / `libfluxboard_core.so`):** New 7th Gradle module built
+  with `panic = "unwind"` JNI guards and 16 KB ELF page alignment (`arm64-v8a`: `375 KB`,
+  `armeabi-v7a`: `256 KB`). Houses two subsystems with transparent Kotlin fallbacks:
+  - `decoder`: Zero-copy `mmap` decoder over uncompressed `"FLC2"`/`"FLB2"` assets, routed via
+    `DecodeCoordinator` and `RustDecoderEngine`. Measured on `ReplayHarness`: `94.1%` Top-1,
+    `96.2%` held-out Top-1, `98.0%` Top-3, `100%` across `long_glide`, `short_glide`,
+    `contractions`, and `regional`, `10/10` Bloom cases, `0.54 ms` tap P95, and `0.28 ms` glide P95.
+  - `sticker_fx`: Fast Euclidean distance transform and matte/outline post-processing for sticker
+    cutouts.
+- **Two-tier permissive dictionary & LM (`"FLC2"` / `"FLB2"`, 209k+ entries):** Replaced legacy
+  `count_1w.txt`/`count_2w.txt` and gazetteer scripts with strictly Apache-2.0, MIT, and Public
+  Domain sources (AOSP LatinIME `en_US`/`en_GB`, SCOWL 2020.12.07 + VarCon capped at level 70,
+  12Dicts 6.0.2, CSpell English/software-terms, US Census 1990 names, GammaCorpus v2 50k, and
+  FluxBoard's formal Indian English delta), packaged as one shared core (`dict_en_core.flc2`),
+  five compact regional deltas (`dict_delta_en_*.flc2`), and `bigram_lm.flb2`. Full notices added
+  in `THIRD_PARTY_NOTICES.txt` and the in-app **Third-party notices & credits** dialog.
+- **`InputConnectionController` & 4 editor strategies:** Centralized composing state,
+  `PhantomSpaceController`, predicted-caret tracking, API 33/34 dispatch, password/PIN isolation,
+  and a runtime `useComposingMode` kill-switch across `StandardComposingStrategy`,
+  `ChatEditorStrategy`, `ChromiumWebViewStrategy`, and `TerminalLiteralStrategy`.
+- **`BloomRejectionCache` & `BloomMemoryVault` v3:** Bounded, persistent `(typedLower, wrongLower)`
+  rejection cache so reverting an autocorrection suppresses only that pair instead of penalizing
+  the candidate globally; cleared by **Clear learned data** and isolated in password/PIN/incognito
+  fields.
+- **Pure-Kotlin `AnimatedWebPMuxer` (RFC 9649):** Zero-dependency animated WebP muxer over
+  Android's built-in WebP encoder, removing the third-party `webp-android` native `.so` dependency.
+- **32 theme presets & Test Keyboard overlay:** Expanded theme gallery to 32 presets and added a
+  bottom-left **Test Keyboard** button (`KeyboardTestOverlay`) to try typing, glide, and themes
+  in-app.
+
+### Changed and Fixed
+
+- Upgraded `onnxruntime-android` from `v1.20.0` to `v1.23.0` so every shipped `.so` across both
+  `arm64-v8a` and `armeabi-v7a` satisfies 16 KB ELF page alignment (`PT_LOAD p_align = 0x4000`).
+- Updated `docs/AUTHORS.md`, `README.md`, `docs/ARCHITECTURE.md`, `docs/PRIVACY.md`, and issue
+  templates for `v1.0.0-beta-03`, and removed the unused legacy `relay/server.js` stub.
+
 ## [v1.0.0-beta-02] - 2026-12-17
 
 ### Upgrading
