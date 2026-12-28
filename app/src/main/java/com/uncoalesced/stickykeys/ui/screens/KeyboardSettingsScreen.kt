@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -754,6 +755,14 @@ private fun AppearanceSection(
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                val customCount = availableThemes.count { !it.id.startsWith("preset_") }
+                val presetCount = availableThemes.size - customCount
+                val browseLabel =
+                    if (customCount > 0) {
+                        "Browse $presetCount Themes + $customCount Custom"
+                    } else {
+                        "Browse All $presetCount Themes"
+                    }
                 OutlinedButton(
                     onClick = {
                         haptics?.performKeyPressHaptic()
@@ -762,7 +771,11 @@ private fun AppearanceSection(
                     },
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text("Browse All ${availableThemes.size} Themes")
+                    Text(
+                        text = browseLabel,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
             Spacer(modifier = Modifier.height(10.dp))

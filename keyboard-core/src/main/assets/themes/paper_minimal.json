@@ -39,7 +39,7 @@
   "backgroundGradientAngle": 135.0,
   "roleColors": {
     "enterBg": "#FF222222",
-    "enterFg": "#FFFFFFFF",
+    "enterFg": "#FF222222",
     "toolbarSurface": "#FFEFEDE7",
     "toolbarAccent": "#FF222222"
   }

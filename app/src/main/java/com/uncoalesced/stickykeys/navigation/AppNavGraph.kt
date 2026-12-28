@@ -14,10 +14,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -29,18 +33,23 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -57,6 +66,9 @@ import com.uncoalesced.stickykeys.keyboardcore.theme.PRESS_COLOR_ANIM_MS
 import com.uncoalesced.stickykeys.keyboardcore.theme.SCREEN_FADE_MS
 import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysTheme
 import com.uncoalesced.stickykeys.keyboardcore.theme.motionMs
+import com.uncoalesced.stickykeys.ui.components.KeyboardTestOverlay
+import com.uncoalesced.stickykeys.ui.components.TestKeyboardFab
+import com.uncoalesced.stickykeys.ui.components.shouldShowTestKeyboardFab
 import com.uncoalesced.stickykeys.ui.screens.AppSettingsScreen
 import com.uncoalesced.stickykeys.ui.screens.KeyboardSettingsScreen
 import com.uncoalesced.stickykeys.ui.screens.StickersLibraryScreen
@@ -145,6 +157,22 @@ fun AppNavGraph(
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
+    val currentRoute = currentDestination?.route
+    val showTestFab = shouldShowTestKeyboardFab(currentRoute)
+    var showKeyboardTestOverlay by remember { mutableStateOf(false) }
+    var testKeyboardText by remember { mutableStateOf(TextFieldValue("")) }
+
+    val imeInsets = WindowInsets.ime
+    val density = LocalDensity.current
+    val isImeVisible by remember(imeInsets, density) {
+        derivedStateOf { imeInsets.getBottom(density) > 0 }
+    }
+
+    LaunchedEffect(showTestFab) {
+        if (!showTestFab && showKeyboardTestOverlay) {
+            showKeyboardTestOverlay = false
+        }
+    }
 
     /** Switches dock tabs, shared by a dock tap and a swipe so the two cannot diverge. */
     val goToDockRoute: (String) -> Unit = { route ->
@@ -163,219 +191,251 @@ fun AppNavGraph(
             currentDestination?.hierarchy?.any { it.route == route } == true
         }
 
-    Scaffold(
-        bottomBar = {
-            // Only the rendering changed. The navigate/popUpTo/restoreState block below is the
-            // same one NavigationBarItem was given, because the navigation was never the
-            // problem -- four Material items in a fixed bar were.
-            PillDock(
-                entries = screens,
-                isSelected = { route ->
-                    currentDestination?.hierarchy?.any { it.route == route } == true
-                },
-                onSelect = goToDockRoute,
-            )
-        },
-    ) { innerPadding ->
-        val screenFadeMs = motionMs(SCREEN_FADE_MS)
-        NavHost(
-            navController = navController,
-            // A short crossfade in place of the library's 700ms default, and no slide: the
-            // dock order is not a spatial order a slide would be honest about, and a fade
-            // cannot move anything under the user's thumb. Zero under reduced motion.
-            enterTransition = { fadeIn(tween(screenFadeMs, easing = MotionEaseOut)) },
-            exitTransition = { fadeOut(tween(screenFadeMs, easing = MotionEaseOut)) },
-            popEnterTransition = { fadeIn(tween(screenFadeMs, easing = MotionEaseOut)) },
-            popExitTransition = { fadeOut(tween(screenFadeMs, easing = MotionEaseOut)) },
-            // The keyboard, not the sticker library. The keyboard is the app's flagship and
-            // the reason almost every launch happens -- landing on Stickers meant the common
-            // case cost a tap and the first screen described the smaller half of the app.
-            //
-            // This is also the back-stack root every dock tap pops to, so it decides where
-            // the system back button lands, not merely what is drawn first.
-            startDestination = TopLevelDestinations.START,
-            modifier =
-                Modifier
-                    .padding(innerPadding)
-                    // Padding alone is half the job. `Scaffold` hands its content the insets
-                    // it wants applied but does not mark them as spent, so a screen that
-                    // nests its own `Scaffold` or `TopAppBar` -- twelve of them do, every
-                    // detail route in the app -- reads the full status bar height again and
-                    // adds a second copy of it inside an area that has already been padded
-                    // for it. The result is a header roughly a status bar taller than it was
-                    // drawn to be. Consuming here fixes every one of them at the shared
-                    // boundary instead of per screen.
-                    .consumeWindowInsets(innerPadding)
-                    // The content area shrinks above the keyboard instead of the whole window
-                    // panning up under the status bar. With the search field now below the
-                    // typing stats it sits low enough for the IME to cover it, and a pan
-                    // pushed the screen's heading off the top. Paired with adjustResize in
-                    // the manifest; what the dock already reserved is subtracted, so the
-                    // padding is only the part of the IME above the dock.
-                    .imePadding()
-                    .dockSwipe(
-                        enabled = currentTopLevel != null,
-                        key = currentTopLevel ?: "",
-                        onSwipe = { direction ->
-                            TopLevelDestinations
-                                .swipeTarget(currentTopLevel, direction)
-                                ?.let(goToDockRoute)
-                        },
-                    ),
-        ) {
-            composable(TopLevelDestinations.STICKERS) {
-                StickersLibraryScreen(
-                    onImagePicked = { uri ->
-                        val encodedUri = Uri.encode(uri)
-                        navController.navigate("crop/$encodedUri")
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            bottomBar = {
+                // Only the rendering changed. The navigate/popUpTo/restoreState block below is the
+                // same one NavigationBarItem was given, because the navigation was never the
+                // problem -- four Material items in a fixed bar were.
+                PillDock(
+                    entries = screens,
+                    isSelected = { route ->
+                        currentDestination?.hierarchy?.any { it.route == route } == true
                     },
-                    onVideoPicked = { uri ->
-                        val encodedUri = Uri.encode(uri)
-                        navController.navigate("trim_video/$encodedUri")
-                    },
-                    onStickerClick = { stickerId ->
-                        navController.navigate("edit/$stickerId")
-                    },
+                    onSelect = goToDockRoute,
                 )
-            }
-            composable(TopLevelDestinations.KEYBOARD) {
-                KeyboardSettingsScreen(
-                    onNavigateToThemeEditor = { navController.navigate("theme_editor") },
-                    onNavigateToLayoutEditor = { navController.navigate("layout_editor") },
-                    onNavigateToVoiceSettings = { navController.navigate("voice_settings") },
-                )
-            }
+            },
+        ) { innerPadding ->
+            val screenFadeMs = motionMs(SCREEN_FADE_MS)
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        // Padding alone is half the job. `Scaffold` hands its content the insets
+                        // it wants applied but does not mark them as spent, so a screen that
+                        // nests its own `Scaffold` or `TopAppBar` -- twelve of them do, every
+                        // detail route in the app -- reads the full status bar height again and
+                        // adds a second copy of it inside an area that has already been padded
+                        // for it. The result is a header roughly a status bar taller than it
+                        // was drawn to be. Consuming here fixes every one of them at the shared
+                        // boundary instead of per screen.
+                        .consumeWindowInsets(innerPadding)
+                        // The content area shrinks above the keyboard instead of the whole window
+                        // panning up under the status bar. With the search field now below the
+                        // typing stats it sits low enough for the IME to cover it, and a pan
+                        // pushed the screen's heading off the top. Paired with adjustResize in
+                        // the manifest; what the dock already reserved is subtracted, so the
+                        // padding is only the part of the IME above the dock.
+                        .imePadding(),
+            ) {
+                NavHost(
+                    navController = navController,
+                    // A short crossfade in place of the library's 700ms default, and no slide: the
+                    // dock order is not a spatial order a slide would be honest about, and a fade
+                    // cannot move anything under the user's thumb. Zero under reduced motion.
+                    enterTransition = { fadeIn(tween(screenFadeMs, easing = MotionEaseOut)) },
+                    exitTransition = { fadeOut(tween(screenFadeMs, easing = MotionEaseOut)) },
+                    popEnterTransition = { fadeIn(tween(screenFadeMs, easing = MotionEaseOut)) },
+                    popExitTransition = { fadeOut(tween(screenFadeMs, easing = MotionEaseOut)) },
+                    // The keyboard, not the sticker library. The keyboard is the app's flagship and
+                    // the reason almost every launch happens -- landing on Stickers meant the
+                    // common case cost a tap and the first screen described the smaller half of
+                    // the app.
+                    //
+                    // This is also the back-stack root every dock tap pops to, so it decides where
+                    // the system back button lands, not merely what is drawn first.
+                    startDestination = TopLevelDestinations.START,
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .dockSwipe(
+                                enabled = currentTopLevel != null,
+                                key = currentTopLevel ?: "",
+                                onSwipe = { direction ->
+                                    TopLevelDestinations
+                                        .swipeTarget(currentTopLevel, direction)
+                                        ?.let(goToDockRoute)
+                                },
+                            ),
+                ) {
+                    composable(TopLevelDestinations.STICKERS) {
+                        StickersLibraryScreen(
+                            onImagePicked = { uri ->
+                                val encodedUri = Uri.encode(uri)
+                                navController.navigate("crop/$encodedUri")
+                            },
+                            onVideoPicked = { uri ->
+                                val encodedUri = Uri.encode(uri)
+                                navController.navigate("trim_video/$encodedUri")
+                            },
+                            onStickerClick = { stickerId ->
+                                navController.navigate("edit/$stickerId")
+                            },
+                        )
+                    }
+                    composable(TopLevelDestinations.KEYBOARD) {
+                        KeyboardSettingsScreen(
+                            onNavigateToThemeEditor = { navController.navigate("theme_editor") },
+                            onNavigateToLayoutEditor = { navController.navigate("layout_editor") },
+                            onNavigateToVoiceSettings = {
+                                navController.navigate("voice_settings")
+                            },
+                        )
+                    }
 
-            composable("voice_settings") {
-                com.uncoalesced.stickykeys.ui.screens.VoiceSettingsScreen(
-                    onBack = { navController.popBackStack() },
-                )
-            }
+                    composable("voice_settings") {
+                        com.uncoalesced.stickykeys.ui.screens.VoiceSettingsScreen(
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
 
-            composable("theme_editor") {
-                com.uncoalesced.stickykeys.ui.screens.ThemeEditorScreen(
-                    onNavigateBack = { navController.popBackStack() },
-                    onOpenPreview = { navController.navigate("keyboard_preview") },
-                )
-            }
+                    composable("theme_editor") {
+                        com.uncoalesced.stickykeys.ui.screens.ThemeEditorScreen(
+                            onNavigateBack = { navController.popBackStack() },
+                            onOpenPreview = { navController.navigate("keyboard_preview") },
+                        )
+                    }
 
-            composable("keyboard_preview") {
-                com.uncoalesced.stickykeys.ui.screens.KeyboardPreviewScreen(
-                    onBack = { navController.popBackStack() },
-                )
-            }
+                    composable("keyboard_preview") {
+                        com.uncoalesced.stickykeys.ui.screens.KeyboardPreviewScreen(
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
 
-            composable("layout_editor") {
-                com.uncoalesced.stickykeys.ui.screens.LayoutEditorScreen(
-                    onNavigateBack = { navController.popBackStack() },
-                )
-            }
+                    composable("layout_editor") {
+                        com.uncoalesced.stickykeys.ui.screens.LayoutEditorScreen(
+                            onNavigateBack = { navController.popBackStack() },
+                        )
+                    }
 
-            // No "transfer" route any more. The pairing controls are a section of Settings, so
-            // the graph's top level is exactly the three dock screens.
-            composable(TopLevelDestinations.SETTINGS) {
-                AppSettingsScreen(
-                    onNavigateToManageCategories = { navController.navigate("manage_categories") },
-                )
-            }
+                    // No "transfer" route any more. The pairing controls are a section of Settings,
+                    // so the graph's top level is exactly the three dock screens.
+                    composable(TopLevelDestinations.SETTINGS) {
+                        AppSettingsScreen(
+                            onNavigateToManageCategories = {
+                                navController.navigate("manage_categories")
+                            },
+                        )
+                    }
 
-            composable("manage_categories") {
-                com.uncoalesced.stickykeys.ui.screens.ManageCategoriesScreen(
-                    onBack = { navController.popBackStack() },
-                )
-            }
+                    composable("manage_categories") {
+                        com.uncoalesced.stickykeys.ui.screens.ManageCategoriesScreen(
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
 
-            // Video Trim & Convert Flow
-            composable("trim_video/{uri}") { backStackEntry ->
-                val uri = backStackEntry.arguments?.getString("uri") ?: ""
-                com.uncoalesced.stickykeys.ui.screens.video.VideoTrimScreen(
-                    videoUriString = uri,
-                    onTrimComplete = { videoUri, startMs, endMs ->
-                        val encodedUri = Uri.encode(videoUri)
-                        navController.navigate("convert_video/$encodedUri/$startMs/$endMs")
-                    },
-                    onCancel = backToStickers,
-                )
-            }
+                    // Video Trim & Convert Flow
+                    composable("trim_video/{uri}") { backStackEntry ->
+                        val uri = backStackEntry.arguments?.getString("uri") ?: ""
+                        com.uncoalesced.stickykeys.ui.screens.video.VideoTrimScreen(
+                            videoUriString = uri,
+                            onTrimComplete = { videoUri, startMs, endMs ->
+                                val encodedUri = Uri.encode(videoUri)
+                                navController.navigate("convert_video/$encodedUri/$startMs/$endMs")
+                            },
+                            onCancel = backToStickers,
+                        )
+                    }
 
-            composable("convert_video/{uri}/{startMs}/{endMs}") { backStackEntry ->
-                val uri = backStackEntry.arguments?.getString("uri") ?: ""
-                val startMs = backStackEntry.arguments?.getString("startMs")?.toLongOrNull() ?: 0L
-                val endMs = backStackEntry.arguments?.getString("endMs")?.toLongOrNull() ?: 5000L
+                    composable("convert_video/{uri}/{startMs}/{endMs}") { backStackEntry ->
+                        val uri = backStackEntry.arguments?.getString("uri") ?: ""
+                        val startMs =
+                            backStackEntry.arguments?.getString("startMs")?.toLongOrNull() ?: 0L
+                        val endMs =
+                            backStackEntry.arguments?.getString("endMs")?.toLongOrNull() ?: 5000L
 
-                com.uncoalesced.stickykeys.ui.screens.video.VideoConvertScreen(
-                    videoUriString = uri,
-                    startMs = startMs,
-                    endMs = endMs,
-                    onConversionComplete = backToStickers,
-                    onCancel = backToStickers,
-                )
-            }
+                        com.uncoalesced.stickykeys.ui.screens.video.VideoConvertScreen(
+                            videoUriString = uri,
+                            startMs = startMs,
+                            endMs = endMs,
+                            onConversionComplete = backToStickers,
+                            onCancel = backToStickers,
+                        )
+                    }
 
-            // Edit Flow
-            composable("edit/{stickerId}") { backStackEntry ->
-                val stickerId = backStackEntry.arguments?.getString("stickerId") ?: ""
-                com.uncoalesced.stickykeys.ui.screens.edit.EditStickerScreen(
-                    stickerId = stickerId,
-                    onComplete = backToStickers,
-                    onCancel = backToStickers,
-                )
-            }
+                    // Edit Flow
+                    composable("edit/{stickerId}") { backStackEntry ->
+                        val stickerId = backStackEntry.arguments?.getString("stickerId") ?: ""
+                        com.uncoalesced.stickykeys.ui.screens.edit.EditStickerScreen(
+                            stickerId = stickerId,
+                            onComplete = backToStickers,
+                            onCancel = backToStickers,
+                        )
+                    }
 
-            // Creation flow
-            composable("crop/{uri}") { backStackEntry ->
-                val uri = backStackEntry.arguments?.getString("uri") ?: ""
-                com.uncoalesced.stickykeys.ui.screens.creation.CropScreen(
-                    uriString = uri,
-                    onCropComplete = { croppedUri ->
-                        val encodedUri = Uri.encode(croppedUri)
-                        navController.navigate("cutout/$encodedUri")
-                    },
-                    onCancel = backToStickers,
-                )
-            }
+                    // Creation flow
+                    composable("crop/{uri}") { backStackEntry ->
+                        val uri = backStackEntry.arguments?.getString("uri") ?: ""
+                        com.uncoalesced.stickykeys.ui.screens.creation.CropScreen(
+                            uriString = uri,
+                            onCropComplete = { croppedUri ->
+                                val encodedUri = Uri.encode(croppedUri)
+                                navController.navigate("cutout/$encodedUri")
+                            },
+                            onCancel = backToStickers,
+                        )
+                    }
 
-            composable("cutout/{uri}") { backStackEntry ->
-                val uri = backStackEntry.arguments?.getString("uri") ?: ""
-                com.uncoalesced.stickykeys.ui.screens.creation.CutoutScreen(
-                    uriString = uri,
-                    onUseSticker = { cutoutUri ->
-                        val encodedUri = Uri.encode(cutoutUri)
-                        navController.navigate("save/$encodedUri")
-                    },
-                    onRefineEdges = { cutoutUri ->
-                        val encodedUri = Uri.encode(cutoutUri)
-                        navController.navigate("erase/$encodedUri")
-                    },
-                    onSkipToEraser = { croppedUri ->
-                        val encodedUri = Uri.encode(croppedUri)
-                        navController.navigate("erase/$encodedUri")
-                    },
-                    onCancel = backToStickers,
-                )
-            }
+                    composable("cutout/{uri}") { backStackEntry ->
+                        val uri = backStackEntry.arguments?.getString("uri") ?: ""
+                        com.uncoalesced.stickykeys.ui.screens.creation.CutoutScreen(
+                            uriString = uri,
+                            onUseSticker = { cutoutUri ->
+                                val encodedUri = Uri.encode(cutoutUri)
+                                navController.navigate("save/$encodedUri")
+                            },
+                            onRefineEdges = { cutoutUri ->
+                                val encodedUri = Uri.encode(cutoutUri)
+                                navController.navigate("erase/$encodedUri")
+                            },
+                            onSkipToEraser = { croppedUri ->
+                                val encodedUri = Uri.encode(croppedUri)
+                                navController.navigate("erase/$encodedUri")
+                            },
+                            onCancel = backToStickers,
+                        )
+                    }
 
-            composable("erase/{uri}") { backStackEntry ->
-                val uri = backStackEntry.arguments?.getString("uri") ?: ""
-                com.uncoalesced.stickykeys.ui.screens.creation.EraseScreen(
-                    uriString = uri,
-                    onEraseComplete = { erasedUri ->
-                        val encodedUri = Uri.encode(erasedUri)
-                        navController.navigate("save/$encodedUri")
-                    },
-                    onCancel = backToStickers,
-                )
-            }
+                    composable("erase/{uri}") { backStackEntry ->
+                        val uri = backStackEntry.arguments?.getString("uri") ?: ""
+                        com.uncoalesced.stickykeys.ui.screens.creation.EraseScreen(
+                            uriString = uri,
+                            onEraseComplete = { erasedUri ->
+                                val encodedUri = Uri.encode(erasedUri)
+                                navController.navigate("save/$encodedUri")
+                            },
+                            onCancel = backToStickers,
+                        )
+                    }
 
-            composable("save/{uri}") { backStackEntry ->
-                val uri = backStackEntry.arguments?.getString("uri") ?: ""
-                com.uncoalesced.stickykeys.ui.screens.creation.SaveStickerScreen(
-                    uriString = uri,
-                    onSaveComplete = backToStickers,
-                    onCancel = backToStickers,
+                    composable("save/{uri}") { backStackEntry ->
+                        val uri = backStackEntry.arguments?.getString("uri") ?: ""
+                        com.uncoalesced.stickykeys.ui.screens.creation.SaveStickerScreen(
+                            uriString = uri,
+                            onSaveComplete = backToStickers,
+                            onCancel = backToStickers,
+                        )
+                    }
+                }
+
+                TestKeyboardFab(
+                    visible = showTestFab && !showKeyboardTestOverlay && !isImeVisible,
+                    onClick = { showKeyboardTestOverlay = true },
+                    modifier =
+                        Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = 16.dp, bottom = 16.dp),
                 )
             }
         }
+
+        KeyboardTestOverlay(
+            visible = showKeyboardTestOverlay,
+            value = testKeyboardText,
+            onValueChange = { testKeyboardText = it },
+            onDismiss = { showKeyboardTestOverlay = false },
+        )
     }
 }
 

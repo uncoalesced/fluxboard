@@ -161,7 +161,7 @@ fun MiniKeyboardPreviewCard(
                     Modifier
                         .fillMaxWidth()
                         .padding(
-                            horizontal = if (compact) 8.dp else 12.dp,
+                            horizontal = if (compact) 6.dp else 12.dp,
                             vertical = if (compact) 6.dp else 8.dp,
                         ),
                 verticalAlignment = Alignment.CenterVertically,
@@ -173,6 +173,8 @@ fun MiniKeyboardPreviewCard(
                         style =
                             if (compact) {
                                 MaterialTheme.typography.labelMedium.copy(
+                                    fontSize = 11.sp,
+                                    lineHeight = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                             } else {
@@ -181,7 +183,8 @@ fun MiniKeyboardPreviewCard(
                                 )
                             },
                         color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
+                        minLines = if (compact) 2 else 1,
+                        maxLines = if (compact) 2 else 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (!compact) {

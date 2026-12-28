@@ -3,6 +3,7 @@ package com.uncoalesced.stickykeys.ui.screens
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -16,6 +17,7 @@ import com.uncoalesced.stickykeys.keyboardcore.theme.TypeScale
 import com.uncoalesced.stickykeys.keyboardcore.theme.darkStickyKeysColors
 import com.uncoalesced.stickykeys.keyboardcore.theme.lightStickyKeysColors
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -149,23 +151,33 @@ class ThemeEditorViewModel
             viewModelScope.launch {
                 val updated =
                     withContext(Dispatchers.IO) {
-                        appContext.contentResolver.openInputStream(uri)?.use { inputStream ->
-                            val imagePath =
-                                themeManager.saveThemeBackgroundImage(inputStream, targetId)
-                            val next =
-                                current.copy(
-                                    id = targetId,
-                                    name =
-                                        if (current.id.startsWith("preset_")) {
-                                            "Custom ${current.name}"
-                                        } else {
-                                            current.name
-                                        },
-                                    category = "Custom",
-                                    backgroundImagePath = imagePath,
-                                )
-                            themeManager.saveCustomTheme(next)
-                            next
+                        try {
+                            appContext.contentResolver.openInputStream(uri)?.use { inputStream ->
+                                val imagePath =
+                                    themeManager.saveThemeBackgroundImage(inputStream, targetId)
+                                val next =
+                                    current.copy(
+                                        id = targetId,
+                                        name =
+                                            if (current.id.startsWith("preset_")) {
+                                                "Custom ${current.name}"
+                                            } else {
+                                                current.name
+                                            },
+                                        category = "Custom",
+                                        backgroundImagePath = imagePath,
+                                    )
+                                themeManager.saveCustomTheme(next)
+                                next
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Log.w(
+                                "ThemeEditorViewModel",
+                                "Failed to import background image (${e.javaClass.simpleName})",
+                            )
+                            null
                         }
                     }
                 if (updated != null) {

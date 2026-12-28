@@ -1,6 +1,9 @@
 // Engineered by uncoalesced
 package com.uncoalesced.stickykeys.keyboardcore.ime
 
+import android.os.Build
+import android.view.View
+import android.view.WindowInsetsController
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.snap
@@ -21,12 +24,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import com.uncoalesced.stickykeys.keyboardcore.theme.KeyStyle
 import com.uncoalesced.stickykeys.keyboardcore.theme.LocalAnimatorScale
@@ -227,6 +233,16 @@ fun MainIMEView(
             //
             // The background is painted outside the padding so that strip is opaque keyboard
             // surface; left transparent it showed the host app through the gap.
+            // Keep the system keyboard-hide chevron and globe icons legible over the strip
+            // painted behind the navigation bar. Keyed on background luminance rather than
+            // `isLight` so light-key themes on a dark tray (e.g. Ceramic Mechanical) keep
+            // light icons while light-ground themes get dark ones.
+            val hostView = LocalView.current
+            val lightNavBar = StickyKeysTheme.colors.background.luminance() > 0.5f
+            SideEffect {
+                applyLightNavigationBarAppearance(hostView, lightNavBar)
+            }
+
             Box(
                 modifier =
                     Modifier
@@ -398,5 +414,26 @@ fun MainIMEView(
                 }
             }
         }
+    }
+}
+
+private fun applyLightNavigationBarAppearance(
+    view: View,
+    lightIcons: Boolean,
+) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        val controller = view.windowInsetsController ?: return
+        val mask = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        controller.setSystemBarsAppearance(if (lightIcons) mask else 0, mask)
+    } else {
+        val root = view.rootView ?: return
+
+        @Suppress("DEPRECATION")
+        val flag = View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+
+        @Suppress("DEPRECATION")
+        val current = root.systemUiVisibility
+        @Suppress("DEPRECATION")
+        root.systemUiVisibility = if (lightIcons) current or flag else current and flag.inv()
     }
 }

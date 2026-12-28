@@ -553,7 +553,7 @@ private fun ThemeStudioView(
         Spacer(modifier = Modifier.height(10.dp))
 
         // 4 Tactile Studio Tabs
-        val tabs = listOf("Colors", "Keys & Style", "Background", "Text & Manage")
+        val tabs = listOf("Colors", "Keys", "Background", "Manage")
         TabRow(
             selectedTabIndex = selectedTab,
             containerColor = StickyKeysTheme.colors.surface,
@@ -566,12 +566,13 @@ private fun ThemeStudioView(
                         haptics?.performDetentTick()
                         selectedTab = index
                     },
-                    text = {
+                    content = {
                         Text(
                             text = title,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             fontSize = 12.sp,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp),
                         )
                     },
                 )
