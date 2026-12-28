@@ -1,0 +1,27 @@
+# Engineered by uncoalesced
+
+[package]
+name = "fluxboard-core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Shared native Rust core for FluxBoard decoding and sticker post-processing."
+
+[lib]
+name = "fluxboard_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni = "0.21"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[profile.dev]
+panic = "unwind"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = "symbols"
+panic = "unwind"

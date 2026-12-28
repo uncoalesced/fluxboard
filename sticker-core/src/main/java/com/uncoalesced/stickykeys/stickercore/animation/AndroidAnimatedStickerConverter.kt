@@ -13,13 +13,13 @@ import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
-import com.aureusapps.android.webpandroid.encoder.WebPAnimEncoder
 import com.shakster.gifkt.GifEncoder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.io.asSink
 import kotlinx.io.buffered
+import java.io.ByteArrayOutputStream
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -28,8 +28,8 @@ import kotlin.time.Duration.Companion.milliseconds
 /**
  * Implementation of [AnimatedStickerConverter] using a single sequential
  * MediaExtractor + MediaCodec pass (with MediaMetadataRetriever fallback),
- * gif.kt streaming to a temp file for GIF encoding, and webp-android's
- * WebPAnimEncoder for animated WebP encoding.
+ * gif.kt streaming to a temp file for GIF encoding, and Android's built-in
+ * WebP frame encoder muxed by our pure-Kotlin [AnimatedWebPMuxer].
  */
 @Singleton
 class AndroidAnimatedStickerConverter
@@ -46,17 +46,27 @@ class AndroidAnimatedStickerConverter
         ): Result<ByteArray> =
             withContext(Dispatchers.IO) {
                 val durationMs = (endMs - startMs).coerceAtLeast(100L)
-                val intervalMs = 1000L / quality.fps.coerceIn(1, 30)
-                val frameCount = (durationMs / intervalMs).toInt().coerceAtLeast(1)
+                val baseIntervalMs = 1000L / quality.fps.coerceIn(1, 30)
+                val intervalMs =
+                    if (targetFormat == "image/webp") {
+                        minOf(baseIntervalMs, (durationMs / 2L).coerceAtLeast(1L))
+                    } else {
+                        baseIntervalMs
+                    }
+                val minFrames = if (targetFormat == "image/webp") 2 else 1
+                val frameCount = (durationMs / intervalMs).toInt().coerceAtLeast(minFrames)
 
                 var reusablePixels: IntArray? = null
                 var tempGifFile: File? = null
                 var gifEncoder: GifEncoder? = null
-                var webpEncoder: WebPAnimEncoder? = null
+                val webpFrames = mutableListOf<ByteArray>()
+                var webpCanvasWidth = 0
+                var webpCanvasHeight = 0
 
                 fun prepareEncoders() {
-                    webpEncoder?.runCatching { release() }
-                    webpEncoder = null
+                    webpFrames.clear()
+                    webpCanvasWidth = 0
+                    webpCanvasHeight = 0
                     gifEncoder?.runCatching { close() }
                     gifEncoder = null
                     tempGifFile?.delete()
@@ -74,24 +84,47 @@ class AndroidAnimatedStickerConverter
                 ) {
                     val width = scaledBmp.width
                     val height = scaledBmp.height
-                    if (targetFormat == "image/gif") {
-                        val required = width * height
-                        val pixels =
-                            reusablePixels?.takeIf { it.size == required }
-                                ?: IntArray(required).also { reusablePixels = it }
-                        scaledBmp.getPixels(pixels, 0, width, 0, 0, width, height)
-                        gifEncoder?.writeFrame(
-                            pixels,
-                            width,
-                            height,
-                            intervalMs.toInt().milliseconds,
-                        )
-                    } else if (targetFormat == "image/webp") {
-                        val encoder =
-                            webpEncoder ?: WebPAnimEncoder(context, width, height).also {
-                                webpEncoder = it
+                    try {
+                        if (targetFormat == "image/gif") {
+                            val required = width * height
+                            val pixels =
+                                reusablePixels?.takeIf { it.size == required }
+                                    ?: IntArray(required).also { reusablePixels = it }
+                            scaledBmp.getPixels(pixels, 0, width, 0, 0, width, height)
+                            gifEncoder?.writeFrame(
+                                pixels,
+                                width,
+                                height,
+                                intervalMs.toInt().milliseconds,
+                            )
+                        } else if (targetFormat == "image/webp") {
+                            if (webpCanvasWidth == 0 || webpCanvasHeight == 0) {
+                                webpCanvasWidth = width
+                                webpCanvasHeight = height
                             }
-                        encoder.addFrame(frameIndex * intervalMs, scaledBmp)
+                            val frameBmp =
+                                if (width == webpCanvasWidth && height == webpCanvasHeight) {
+                                    scaledBmp
+                                } else {
+                                    Bitmap.createScaledBitmap(
+                                        scaledBmp,
+                                        webpCanvasWidth,
+                                        webpCanvasHeight,
+                                        true,
+                                    )
+                                }
+                            try {
+                                webpFrames.add(encodeWebPFrame(frameBmp, DEFAULT_WEBP_QUALITY))
+                            } finally {
+                                if (frameBmp !== scaledBmp && !frameBmp.isRecycled) {
+                                    frameBmp.recycle()
+                                }
+                            }
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        throw EncoderException(e)
                     }
                     onProgress((frameIndex + 1).toFloat() / frameCount)
                 }
@@ -112,6 +145,8 @@ class AndroidAnimatedStickerConverter
                             )
                         } catch (e: CancellationException) {
                             throw e
+                        } catch (e: EncoderException) {
+                            throw (e.cause as? Exception) ?: e
                         } catch (_: Exception) {
                             0
                         }
@@ -145,34 +180,38 @@ class AndroidAnimatedStickerConverter
                             Result.success(gifFile.readBytes())
                         }
                     } else {
-                        val encoder =
-                            webpEncoder
-                                ?: return@withContext Result.failure(
-                                    IllegalStateException(
-                                        "No frames could be extracted from the video",
-                                    ),
-                                )
-                        val tempWebp =
-                            File.createTempFile(
-                                "anim_sticker",
-                                ".webp",
-                                context.cacheDir,
+                        if (extractedFrames == 0 || webpFrames.isEmpty()) {
+                            return@withContext Result.failure(
+                                IllegalStateException(
+                                    "No frames could be extracted from the video",
+                                ),
                             )
-                        try {
-                            // The final timestamp marks the end of the last frame's display window.
-                            encoder.assemble(frameCount * intervalMs, Uri.fromFile(tempWebp))
-                            val webpBytes = tempWebp.readBytes()
-                            if (isValidAnimatedWebP(webpBytes)) {
-                                Result.success(webpBytes)
-                            } else {
-                                Result.failure(
-                                    IllegalStateException(
-                                        "Encoder output is not a valid animated WebP",
-                                    ),
-                                )
-                            }
-                        } finally {
-                            tempWebp.delete()
+                        }
+                        if (webpFrames.size < 2) {
+                            return@withContext Result.failure(
+                                IllegalStateException(
+                                    "Animated WebP requires at least 2 extracted frames",
+                                ),
+                            )
+                        }
+                        // Each frame carries intervalMs; total duration is
+                        // extractedFrames * intervalMs.
+                        val webpBytes =
+                            AnimatedWebPMuxer.mux(
+                                frames = webpFrames,
+                                canvasWidth = webpCanvasWidth,
+                                canvasHeight = webpCanvasHeight,
+                                frameDurationMs = intervalMs.toInt(),
+                                loopCount = 0,
+                            )
+                        if (isValidAnimatedWebP(webpBytes)) {
+                            Result.success(webpBytes)
+                        } else {
+                            Result.failure(
+                                IllegalStateException(
+                                    "Encoder output is not a valid animated WebP",
+                                ),
+                            )
                         }
                     }
                 } catch (e: CancellationException) {
@@ -182,7 +221,7 @@ class AndroidAnimatedStickerConverter
                 } finally {
                     gifEncoder?.runCatching { close() }
                     tempGifFile?.delete()
-                    webpEncoder?.runCatching { release() }
+                    webpFrames.clear()
                 }
             }
 
@@ -319,10 +358,8 @@ class AndroidAnimatedStickerConverter
                 }
                 return extractedFrames
             } finally {
-                codec?.runCatching {
-                    stop()
-                    release()
-                }
+                codec?.runCatching { stop() }
+                codec?.runCatching { release() }
                 extractor.runCatching { release() }
             }
         }
@@ -359,7 +396,7 @@ class AndroidAnimatedStickerConverter
                     if (rawBmp != null) {
                         val scaledBmp = scaleToMaxDimension(rawBmp, maxDim)
                         try {
-                            onFrame(i, scaledBmp)
+                            onFrame(extractedFrames, scaledBmp)
                             extractedFrames++
                         } finally {
                             if (scaledBmp !== rawBmp) scaledBmp.recycle()
@@ -462,9 +499,30 @@ class AndroidAnimatedStickerConverter
             return Bitmap.createScaledBitmap(bmp, targetWidth, targetHeight, true)
         }
 
+        private class EncoderException(
+            cause: Throwable,
+        ) : RuntimeException(cause)
+
         companion object {
             private const val CODEC_TIMEOUT_US = 10_000L
             private const val MAX_STALL_ITERATIONS = 50
+            private const val DEFAULT_WEBP_QUALITY = 80
+
+            private fun encodeWebPFrame(
+                bitmap: Bitmap,
+                quality: Int,
+            ): ByteArray =
+                ByteArrayOutputStream()
+                    .apply {
+                        val ok =
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                                bitmap.compress(Bitmap.CompressFormat.WEBP_LOSSY, quality, this)
+                            } else {
+                                @Suppress("DEPRECATION")
+                                bitmap.compress(Bitmap.CompressFormat.WEBP, quality, this)
+                            }
+                        check(ok) { "WebP frame encode failed" }
+                    }.toByteArray()
 
             /**
              * Structural check that [bytes] is a genuinely animated WebP, not a static one:
@@ -482,13 +540,16 @@ class AndroidAnimatedStickerConverter
                 while (offset + 8L <= bytes.size.toLong()) {
                     val off = offset.toInt()
                     val chunkId = fourCC(bytes, off)
-                    val chunkSize = readUInt32Le(bytes, off + 4).toLong() and 0xFFFF_FFFFL
+                    val chunkSize =
+                        AnimatedWebPMuxer.readUInt32Le(bytes, off + 4).toLong() and 0xFFFF_FFFFL
                     if (chunkSize > bytes.size.toLong() - offset - 8L) break
 
                     when (chunkId) {
                         "VP8X" -> {
-                            val flags = bytes[off + 8].toInt() and 0xFF
-                            if (flags and 0x02 != 0) hasAnimFlag = true
+                            if (chunkSize >= 1L) {
+                                val flags = bytes[off + 8].toInt() and 0xFF
+                                if (flags and 0x02 != 0) hasAnimFlag = true
+                            }
                         }
                         "ANMF" -> anmfCount++
                     }
@@ -502,14 +563,5 @@ class AndroidAnimatedStickerConverter
                 bytes: ByteArray,
                 offset: Int,
             ): String = String(bytes, offset, 4, Charsets.US_ASCII)
-
-            private fun readUInt32Le(
-                bytes: ByteArray,
-                offset: Int,
-            ): Int =
-                (bytes[offset].toInt() and 0xFF) or
-                    ((bytes[offset + 1].toInt() and 0xFF) shl 8) or
-                    ((bytes[offset + 2].toInt() and 0xFF) shl 16) or
-                    ((bytes[offset + 3].toInt() and 0xFF) shl 24)
         }
     }

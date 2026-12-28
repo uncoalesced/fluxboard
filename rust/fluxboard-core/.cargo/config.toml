@@ -1,0 +1,8 @@
+# Engineered by uncoalesced
+# Enforce 16 KB ELF page alignment on Android 15+ targets.
+
+[target.aarch64-linux-android]
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]
+
+[target.armv7-linux-androideabi]
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]

@@ -42,6 +42,37 @@ jobs:
         distribution: 'temurin'
         cache: gradle
 
+    - name: Set up Rust toolchain for Android native core
+      uses: dtolnay/rust-toolchain@stable
+      with:
+        targets: aarch64-linux-android,armv7-linux-androideabi
+
+    - name: Cache Cargo registry, target, and cargo-ndk
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          ~/.cargo/bin/cargo-ndk
+          rust/fluxboard-core/target
+        key: rust-core-${{ runner.os }}-${{ hashFiles('rust/fluxboard-core/Cargo.toml', 'rust/fluxboard-core/.cargo/config.toml') }}
+
+    - name: Install Android NDK r28c and cargo-ndk
+      run: |
+        set -euo pipefail
+        NDK_VER="28.2.13676358"
+        NDK_DIR="${ANDROID_HOME}/ndk/${NDK_VER}"
+        if [ ! -d "$NDK_DIR" ]; then
+          { yes || true; } | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --install "ndk;${NDK_VER}"
+        fi
+        echo "ANDROID_NDK_HOME=${NDK_DIR}" >> "$GITHUB_ENV"
+        if ! command -v cargo-ndk >/dev/null 2>&1; then
+          cargo install cargo-ndk --locked
+        fi
+
+    - name: Run Rust native core host unit tests
+      run: cargo test --manifest-path rust/fluxboard-core/Cargo.toml
+
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
 
@@ -92,42 +123,44 @@ jobs:
     - name: No Play Services, ML Kit or telemetry in the release artifact
       run: |
         set -uo pipefail
-        APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
-        if [ -z "$APK" ]; then echo "No release APK found"; exit 1; fi
-        echo "Scanning $APK"
-
-        WORK=$(mktemp -d)
-        unzip -q -o "$APK" -d "$WORK"
+        mapfile -d '' -t APKS < <(find app/build/outputs/apk/release -name "*.apk" -print0 | sort -z)
+        if [ "${#APKS[@]}" -eq 0 ]; then echo "No release APK found"; exit 1; fi
 
         fail=0
-        # Class-name prefixes that must not appear in any DEX. `datatransport` is the
-        # CCT logging library ML Kit pulled in; it is named explicitly because it is
-        # the one that actually shipped once.
-        for needle in \
-          "com/google/android/gms" \
-          "com/google/mlkit" \
-          "com/google/android/datatransport" \
-          "com/google/firebase" \
-          "androidx/work/impl/background/gcm" ; do
-          hits=0
-          for dex in "$WORK"/classes*.dex; do
-            [ -e "$dex" ] || continue
-            n=$(grep -c "$needle" "$dex" 2>/dev/null || true)
-            hits=$((hits + n))
+        for APK in "${APKS[@]}"; do
+          echo "Scanning $APK"
+          WORK=$(mktemp -d)
+          unzip -q -o "$APK" -d "$WORK"
+
+          # Class-name prefixes that must not appear in any DEX. `datatransport` is the
+          # CCT logging library ML Kit pulled in; it is named explicitly because it is
+          # the one that actually shipped once.
+          for needle in \
+            "com/google/android/gms" \
+            "com/google/mlkit" \
+            "com/google/android/datatransport" \
+            "com/google/firebase" \
+            "androidx/work/impl/background/gcm" ; do
+            hits=0
+            for dex in "$WORK"/classes*.dex; do
+              [ -e "$dex" ] || continue
+              n=$(grep -c "$needle" "$dex" 2>/dev/null || true)
+              hits=$((hits + n))
+            done
+            echo "  $needle -> $hits"
+            if [ "$hits" -ne 0 ]; then
+              echo "TELEMETRY GATE: '$needle' is present in $APK."
+              fail=1
+            fi
           done
-          echo "  $needle -> $hits"
-          if [ "$hits" -ne 0 ]; then
-            echo "TELEMETRY GATE: '$needle' is present in the release DEX."
+
+          # The merged manifest must declare no Play Services components either.
+          if grep -aq "com.google.android.gms" "$WORK/AndroidManifest.xml"; then
+            echo "TELEMETRY GATE: Play Services components in merged manifest of $APK."
             fail=1
           fi
+          rm -rf "$WORK"
         done
-
-        # The merged manifest must declare no Play Services components either.
-        if grep -aq "com.google.android.gms" "$WORK/AndroidManifest.xml"; then
-          echo "TELEMETRY GATE: Play Services components in the merged manifest."
-          fail=1
-        fi
-        rm -rf "$WORK"
 
         # R8's own mapping is the authoritative half of this check, and the DEX scan
         # above is the weaker one. The reason is that a release build is
@@ -171,20 +204,27 @@ jobs:
           echo "Something added one, most likely transitively. See CONTRIBUTING.md."
           exit 1
         fi
-        echo "Telemetry gate passed: no Play Services, ML Kit, Firebase or datatransport."
+        echo "Telemetry gate passed across ${#APKS[@]} release APK(s): no Play Services, ML Kit, Firebase or datatransport."
 
     - name: Check APK Size
       run: |
-        APK_PATH=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
-        if [ -z "$APK_PATH" ]; then
+        set -euo pipefail
+        mapfile -d '' -t APKS < <(find app/build/outputs/apk/release -name "*.apk" -print0 | sort -z)
+        if [ "${#APKS[@]}" -eq 0 ]; then
           echo "No APK found!"
           exit 1
         fi
-        SIZE=$(stat -c%s "$APK_PATH")
         MAX_SIZE=$((100 * 1024 * 1024))
-        echo "Release APK Size: $SIZE bytes"
-        if [ $SIZE -gt $MAX_SIZE ]; then
-          echo "APK exceeds 100MB budget!"
+        fail=0
+        for APK_PATH in "${APKS[@]}"; do
+          SIZE=$(stat -c%s "$APK_PATH")
+          echo "Release APK Size ($APK_PATH): $SIZE bytes"
+          if [ "$SIZE" -gt "$MAX_SIZE" ]; then
+            echo "APK exceeds 100MB budget: $APK_PATH"
+            fail=1
+          fi
+        done
+        if [ "$fail" -ne 0 ]; then
           exit 1
         fi
-        echo "APK size is within budget."
+        echo "All ${#APKS[@]} release APK(s) are within the 100MB budget."

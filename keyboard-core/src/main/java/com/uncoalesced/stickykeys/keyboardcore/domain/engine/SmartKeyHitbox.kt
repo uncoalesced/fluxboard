@@ -265,6 +265,7 @@ internal object SmartKeyHitbox {
         if (data.size != NUM_FLOATS) return false
         if (!data.all { it.isFinite() }) return false
         runningVariances.clear()
+        sampleCounts.clear()
         for (i in 0 until 26) {
             val rawX = data[i * 2]
             val rawY = data[i * 2 + 1]
@@ -273,6 +274,9 @@ internal object SmartKeyHitbox {
                 val vy = if (rawY > 0f) rawY.coerceIn(MIN_VAR, MAX_VAR) else DEFAULT_VAR
                 val ch = ('a'.code + i).toChar()
                 runningVariances[ch] = vx to vy
+                // shortcut: counts are not persisted in vault yet; promote restored keys so
+                // cross-session Gaussian variances activate immediately after restart.
+                sampleCounts[ch] = maxOf(sampleCounts[ch] ?: 0, MIN_GAUSSIAN_SAMPLES)
             }
         }
         return true

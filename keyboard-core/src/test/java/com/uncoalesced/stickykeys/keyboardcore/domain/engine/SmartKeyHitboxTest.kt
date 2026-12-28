@@ -218,7 +218,9 @@ class SmartKeyHitboxTest {
         data[1] = 0.12f // 'a' varY
         assertTrue(SmartKeyHitbox.restoreVariances(data))
         assertEquals(0.42f to 0.12f, SmartKeyHitbox.getVariance('a'))
+        assertEquals(0.42f to 0.12f, SmartKeyHitbox.effectiveVariance('a'))
         assertEquals(0.25f to 0.25f, SmartKeyHitbox.getVariance('b'))
+        assertEquals(0.25f to 0.25f, SmartKeyHitbox.effectiveVariance('b'))
         assertArrayEquals(data, SmartKeyHitbox.varianceSnapshot(), 0f)
 
         assertFalse(SmartKeyHitbox.restoreVariances(FloatArray(52).also { it[2] = Float.NaN }))
