@@ -229,11 +229,24 @@ class SegmentationModelDownloadWorker
                 var conn = openValidatedConnection(initialUrl, existing)
                 var code = conn.responseCode
                 if (code == HttpURLConnection.HTTP_NOT_FOUND && fallbackUrl != null) {
+                    android.util.Log.w(
+                        "FluxBoardCutout",
+                        "Primary URL returned 404 for ${fileSpec.releaseAssetName}; " +
+                            "falling back to sourceUrl",
+                    )
                     conn.disconnect()
                     existing = 0L
                     partFile.delete()
                     conn = openValidatedConnection(fallbackUrl, 0L)
                     code = conn.responseCode
+                    if (code != HttpURLConnection.HTTP_OK &&
+                        code != HttpURLConnection.HTTP_PARTIAL
+                    ) {
+                        android.util.Log.w(
+                            "FluxBoardCutout",
+                            "Fallback URL returned HTTP $code for ${fileSpec.releaseAssetName}",
+                        )
+                    }
                 }
                 val cancelHook = coroutineContext[Job]?.invokeOnCompletion { conn.disconnect() }
                 try {

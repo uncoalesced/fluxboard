@@ -2,6 +2,7 @@
 package com.uncoalesced.stickykeys.segmentation
 
 import android.content.Context
+import android.net.ConnectivityManager
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -32,6 +34,8 @@ class WorkManagerSegmentationDownloadBridge
     ) : SegmentationDownloadBridge {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         private val flows = ConcurrentHashMap<String, StateFlow<SegmentationDownloadProgress>>()
+        private val activeWorkIds = ConcurrentHashMap<String, UUID>()
+        private val allowMeteredByModel = ConcurrentHashMap<String, Boolean>()
 
         override fun enqueueDownload(
             modelId: String,
@@ -39,6 +43,9 @@ class WorkManagerSegmentationDownloadBridge
         ) {
             val networkType =
                 if (allowMetered) NetworkType.CONNECTED else NetworkType.UNMETERED
+            // Avoid setRequiresStorageNotLow(true) on expedited WorkRequests: Android 12+
+            // JobInfo.Builder rejects that constraint combination. Disk space is checked inside
+            // SegmentationModelDownloadWorker via StatFs before downloading.
             val request =
                 OneTimeWorkRequestBuilder<SegmentationModelDownloadWorker>()
                     .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
@@ -46,7 +53,6 @@ class WorkManagerSegmentationDownloadBridge
                         Constraints
                             .Builder()
                             .setRequiredNetworkType(networkType)
-                            .setRequiresStorageNotLow(true)
                             .build(),
                     ).setInputData(
                         workDataOf(
@@ -56,12 +62,16 @@ class WorkManagerSegmentationDownloadBridge
                     ).addTag(uniqueWorkName(modelId))
                     .build()
 
+            activeWorkIds[modelId] = request.id
+            allowMeteredByModel[modelId] = allowMetered
             WorkManager
                 .getInstance(context)
                 .enqueueUniqueWork(uniqueWorkName(modelId), ExistingWorkPolicy.REPLACE, request)
         }
 
         override fun cancelDownload(modelId: String) {
+            activeWorkIds.remove(modelId)
+            allowMeteredByModel.remove(modelId)
             WorkManager.getInstance(context).cancelUniqueWork(uniqueWorkName(modelId))
         }
 
@@ -87,24 +97,59 @@ class WorkManagerSegmentationDownloadBridge
             modelId: String,
             infos: List<WorkInfo>,
         ): SegmentationDownloadProgress {
+            val expectedId = activeWorkIds[modelId]
             val info =
-                infos.firstOrNull()
-                    ?: return SegmentationDownloadProgress(modelId, false, 0)
+                if (expectedId != null) {
+                    infos.firstOrNull { it.id == expectedId }
+                        // Ignore stale terminal results from a superseded attempt while REPLACE
+                        // transitions to the newly enqueued request id.
+                        ?: return SegmentationDownloadProgress(
+                            modelId = modelId,
+                            isRunning = true,
+                            progressPercent = 0,
+                        )
+                } else {
+                    infos.firstOrNull()
+                        ?: return SegmentationDownloadProgress(modelId, false, 0)
+                }
             return when (info.state) {
                 WorkInfo.State.ENQUEUED,
-                WorkInfo.State.RUNNING,
                 WorkInfo.State.BLOCKED,
                 -> {
+                    val allowMetered = allowMeteredByModel[modelId] ?: true
+                    val cm =
+                        context.getSystemService(Context.CONNECTIVITY_SERVICE)
+                            as? ConnectivityManager
+                    if (!allowMetered && cm?.isActiveNetworkMetered == true) {
+                        SegmentationDownloadProgress(
+                            modelId = modelId,
+                            isRunning = false,
+                            progressPercent = 0,
+                            errorMessage = "Waiting for Wi-Fi",
+                        )
+                    } else {
+                        val pct =
+                            info.progress.getInt(SegmentationModelDownloadWorker.KEY_PROGRESS, 0)
+                        SegmentationDownloadProgress(modelId, true, pct)
+                    }
+                }
+                WorkInfo.State.RUNNING -> {
                     val pct = info.progress.getInt(SegmentationModelDownloadWorker.KEY_PROGRESS, 0)
                     SegmentationDownloadProgress(modelId, true, pct)
                 }
                 WorkInfo.State.SUCCEEDED ->
                     SegmentationDownloadProgress(modelId, false, 100)
                 WorkInfo.State.FAILED -> {
-                    val err =
-                        info.outputData.getString(SegmentationModelDownloadWorker.KEY_ERROR)
-                            ?: "Download failed"
-                    SegmentationDownloadProgress(modelId, false, 0, err)
+                    // Never replay a stale terminal FAILED result from a prior install/session
+                    // before the user initiates a download in this process.
+                    if (expectedId == null) {
+                        SegmentationDownloadProgress(modelId, false, 0)
+                    } else {
+                        val err =
+                            info.outputData.getString(SegmentationModelDownloadWorker.KEY_ERROR)
+                                ?: "Download failed"
+                        SegmentationDownloadProgress(modelId, false, 0, err)
+                    }
                 }
                 WorkInfo.State.CANCELLED ->
                     SegmentationDownloadProgress(modelId, false, 0)
