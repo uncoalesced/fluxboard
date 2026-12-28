@@ -12,6 +12,10 @@ import com.uncoalesced.stickykeys.keyboardcore.domain.engine.GlidePoint
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.GlideStroke
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.buildBloomTrajectory
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.buildGlideStroke
+import com.uncoalesced.stickykeys.keyboardcore.ime.input.InputHistory
+import com.uncoalesced.stickykeys.keyboardcore.ime.input.LayoutId
+import com.uncoalesced.stickykeys.keyboardcore.ime.input.TouchSample
+import com.uncoalesced.stickykeys.keyboardcore.ime.input.Vec2
 
 /**
  * Raw gesture data captured on the main thread so [buildBloomTrajectory] and the fallback
@@ -118,6 +122,14 @@ internal class GlideTracker {
     /** Points collected so far, in root coordinates. */
     private val points = mutableListOf<Offset>()
 
+    /** Pre-allocated ring buffer capturing real timestamps alongside thinned gesture samples. */
+    val inputHistory =
+        InputHistory(
+            maxSamples = InputHistory.DEFAULT_MAX_SAMPLES,
+            minIntervalMs = InputHistory.DEFAULT_MIN_INTERVAL_MS,
+            minDistanceSqPx = MIN_SAMPLE_DISTANCE_PX * MIN_SAMPLE_DISTANCE_PX,
+        )
+
     /**
      * Live so the view can dim the suggestion strip or show a trail while a glide is running.
      * A plain field would not recompose anything.
@@ -162,63 +174,50 @@ internal class GlideTracker {
         if (bounds.width > 0f) keyWidthPx = bounds.width
     }
 
-    fun begin(at: Offset) {
+    fun begin(
+        at: Offset,
+        uptimeMs: Long = 0L,
+    ) {
         points.clear()
         points.add(at)
         trailPoints.clear()
         trailPoints.add(at)
+        val width = keyWidthPx.coerceAtLeast(1f)
+        inputHistory.beginGesture(
+            layoutId = LayoutId("active"),
+            sample =
+                TouchSample(
+                    pointerId = 0,
+                    rawPx = Vec2(at.x, at.y),
+                    layoutNorm = Vec2(at.x / width, at.y / width),
+                    uptimeMs = uptimeMs,
+                ),
+        )
         isGliding.value = true
     }
 
-    fun move(to: Offset) {
+    fun move(
+        to: Offset,
+        uptimeMs: Long = 0L,
+        force: Boolean = false,
+    ) {
         // Sub-pixel jitter from a resting finger would otherwise dominate the sample list and
-        // drown the direction changes that identify which letters were aimed at.
+        // drown the direction changes that identify which letters were aimed at. Always keep
+        // forced terminal lift-off samples so the gesture end anchor matches the UP point.
         val last = points.lastOrNull()
-        if (last != null && (last - to).getDistance() < MIN_SAMPLE_DISTANCE_PX) return
+        if (!force && last != null && (last - to).getDistance() < MIN_SAMPLE_DISTANCE_PX) return
         points.add(to)
         trailPoints.add(to)
-    }
-
-    /** Ends the gesture and returns what was drawn, or null if it was not a usable glide. */
-    fun finish(): GlideStroke? {
-        isGliding.value = false
-        trailPoints.clear()
-        if (points.size < 2) {
-            points.clear()
-            return null
-        }
         val width = keyWidthPx.coerceAtLeast(1f)
-        val rawX = FloatArray(points.size)
-        val rawY = FloatArray(points.size)
-        for (i in points.indices) {
-            rawX[i] = points[i].x / width
-            rawY[i] = points[i].y / width
-        }
-        val bloomTrajectory = buildBloomTrajectory(rawX, rawY, points.size, 48)
-
-        val centroids = mutableMapOf<Char, Pair<Float, Float>>()
-        for ((k, rect) in keyRects) {
-            centroids[k] = Pair(rect.center.x / width, rect.center.y / width)
-        }
-
-        val samples =
-            points.map { p ->
-                GlidePoint(
-                    // Divided by key width so the decoder's thresholds are in key widths and
-                    // hold on any screen density or keyboard height.
-                    x = p.x / width,
-                    y = p.y / width,
-                    key = keyAt(p),
-                )
-            }
-        points.clear()
-        val legacyStroke = buildGlideStroke(samples)
-        val stroke =
-            legacyStroke.copy(
-                bloomTrajectory = if (bloomTrajectory.isUsable) bloomTrajectory else null,
-                keyCentroids = centroids,
-            )
-        return if (stroke.isUsable) stroke else null
+        inputHistory.append(
+            pointerId = 0,
+            rawPxX = to.x,
+            rawPxY = to.y,
+            layoutNormX = to.x / width,
+            layoutNormY = to.y / width,
+            uptimeMs = uptimeMs,
+            force = force,
+        )
     }
 
     /**
@@ -273,15 +272,8 @@ internal class GlideTracker {
     fun cancel() {
         points.clear()
         trailPoints.clear()
+        inputHistory.clear()
         isGliding.value = false
-    }
-
-    /** The registered letter under [point], or null between keys and off the letter rows. */
-    private fun keyAt(point: Offset): Char? {
-        keyRects.forEach { (key, rect) ->
-            if (rect.contains(point)) return key
-        }
-        return null
     }
 
     private companion object {

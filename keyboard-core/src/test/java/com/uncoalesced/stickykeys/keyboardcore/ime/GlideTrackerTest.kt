@@ -15,9 +15,10 @@ class GlideTrackerTest {
         tracker.register('h', Rect(100f, 100f, 200f, 200f))
         tracker.register('e', Rect(200f, 100f, 300f, 200f))
 
-        tracker.begin(Offset(150f, 150f))
-        tracker.move(Offset(250f, 150f))
-        val centroids = tracker.finish()!!.keyCentroids
+        tracker.begin(Offset(150f, 150f), uptimeMs = 100L)
+        tracker.move(Offset(250f, 150f), uptimeMs = 120L)
+        val handle = tracker.finishDeferred()!!
+        val centroids = handle.keyCentroids
         val centroidH = centroids['h']
         val centroidE = centroids['e']
 
@@ -31,28 +32,34 @@ class GlideTrackerTest {
         // Center of E is (250, 150) -> normalized (2.5, 1.5)
         assertEquals(2.5f, centroidE!!.first, 0.01f)
         assertEquals(1.5f, centroidE.second, 0.01f)
+        assertEquals(2, tracker.inputHistory.size)
+        assertEquals(100L, tracker.inputHistory.getTimestampMs(0))
+        assertEquals(120L, tracker.inputHistory.getTimestampMs(1))
+        PendingGlideStore.takeRaw(handle)
     }
 
     @Test
-    fun `finish produces stroke with BloomTrajectory and key centroids`() {
+    fun `finishDeferred produces raw capture with usable BloomTrajectory and key centroids`() {
         val tracker = GlideTracker()
         tracker.register('h', Rect(0f, 0f, 100f, 100f))
         tracker.register('e', Rect(100f, 0f, 200f, 100f))
         tracker.register('l', Rect(200f, 0f, 300f, 100f))
         tracker.register('o', Rect(300f, 0f, 400f, 100f))
 
-        tracker.begin(Offset(50f, 50f))
-        tracker.move(Offset(150f, 50f))
-        tracker.move(Offset(250f, 50f))
-        tracker.move(Offset(350f, 50f))
+        tracker.begin(Offset(50f, 50f), uptimeMs = 10L)
+        tracker.move(Offset(150f, 50f), uptimeMs = 30L)
+        tracker.move(Offset(250f, 50f), uptimeMs = 50L)
+        tracker.move(Offset(350f, 50f), uptimeMs = 70L)
 
-        val stroke = tracker.finish()
-        assertNotNull(stroke)
-        assertNotNull(stroke!!.bloomTrajectory)
-        assertTrue(stroke.bloomTrajectory!!.isUsable)
-        assertEquals(48, stroke.bloomTrajectory!!.count)
-        assertTrue(stroke.keyCentroids.containsKey('h'))
-        assertTrue(stroke.keyCentroids.containsKey('o'))
+        val handle = tracker.finishDeferred()
+        assertNotNull(handle)
+        val raw = PendingGlideStore.takeRaw(handle!!)
+        assertNotNull(raw)
+        val trajectory = raw!!.buildTrajectory()
+        assertTrue(trajectory.isUsable)
+        assertEquals(48, trajectory.count)
+        assertTrue(handle.keyCentroids.containsKey('h'))
+        assertTrue(handle.keyCentroids.containsKey('o'))
     }
 
     @Test
@@ -63,14 +70,43 @@ class GlideTrackerTest {
         tracker.register('z', Rect(200f, 200f, 300f, 300f))
 
         // Sweep diagonally across the gap
-        tracker.begin(Offset(50f, 50f))
-        tracker.move(Offset(120f, 120f)) // in gap
-        tracker.move(Offset(180f, 180f)) // in gap
-        tracker.move(Offset(250f, 250f)) // in z
+        tracker.begin(Offset(50f, 50f), uptimeMs = 10L)
+        tracker.move(Offset(120f, 120f), uptimeMs = 25L) // in gap
+        tracker.move(Offset(180f, 180f), uptimeMs = 40L) // in gap
+        tracker.move(Offset(250f, 250f), uptimeMs = 55L) // in z
 
-        val stroke = tracker.finish()
-        assertNotNull(stroke)
-        assertTrue("Stroke with usable Bloom trajectory must be usable", stroke!!.isUsable)
-        assertNotNull(stroke.bloomTrajectory)
+        val handle = tracker.finishDeferred()
+        assertNotNull(handle)
+        val raw = PendingGlideStore.takeRaw(handle!!)
+        assertNotNull(raw)
+        val trajectory = raw!!.buildTrajectory()
+        assertTrue("Deferred trajectory must be usable", trajectory.isUsable)
+        val legacy = raw.buildLegacyStroke()
+        assertEquals('a', legacy.keys.first())
+        assertEquals('z', legacy.keys.last())
+    }
+
+    @Test
+    fun `forced terminal UP point within 6px is preserved`() {
+        val tracker = GlideTracker()
+        tracker.register('h', Rect(0f, 0f, 100f, 100f))
+        tracker.register('i', Rect(100f, 0f, 200f, 100f))
+
+        tracker.begin(Offset(50f, 50f), uptimeMs = 10L)
+        tracker.move(Offset(150f, 50f), uptimeMs = 30L)
+        // Within MIN_SAMPLE_DISTANCE_PX (2px away), dropped unless force = true.
+        tracker.move(Offset(152f, 50f), uptimeMs = 35L, force = false)
+        assertEquals(2, tracker.inputHistory.size)
+
+        tracker.move(Offset(152f, 50f), uptimeMs = 40L, force = true)
+        assertEquals(3, tracker.inputHistory.size)
+        assertEquals(152f, tracker.inputHistory.getRawX(2), 0.01f)
+        assertEquals(40L, tracker.inputHistory.getTimestampMs(2))
+
+        val handle = tracker.finishDeferred()
+        assertNotNull(handle)
+        val raw = PendingGlideStore.takeRaw(handle!!)
+        assertNotNull(raw)
+        assertEquals(3, raw!!.count)
     }
 }

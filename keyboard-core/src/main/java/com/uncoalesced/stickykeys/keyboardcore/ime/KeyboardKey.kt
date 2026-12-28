@@ -720,10 +720,10 @@ private val CERAMIC_PIP_SIZE = 5.dp
 private const val CERAMIC_PIP_ALPHA = 0.55f
 private val ZAP_SPACE_LABELS =
     listOf(
-        "⚡ VOLT • LV.99",
-        "⚡ ZAP!",
-        "⚡ CHARGE",
-        "⚡ THUNDER",
+        "VOLT - LV.99",
+        "ZAP!",
+        "CHARGE",
+        "THUNDER",
     )
 
 /** A small geometric pip, its path built once per size and redrawn without allocating. */

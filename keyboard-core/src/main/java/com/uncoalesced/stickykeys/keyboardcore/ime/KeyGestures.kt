@@ -9,8 +9,10 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.unit.dp
@@ -33,6 +35,7 @@ import kotlin.math.abs
  * [keyBounds] is read lazily at hold time rather than captured, so a layout pass between the
  * down event and the threshold cannot anchor the strip to a stale rectangle.
  */
+@OptIn(ExperimentalComposeUiApi::class)
 internal fun Modifier.keyGestures(
     keyOutput: String,
     longPress: LongPress,
@@ -192,22 +195,49 @@ internal fun Modifier.keyGestures(
                     // So movement buys time, up to [GLIDE_WATCH_MS]. It cannot make a hold
                     // slow, because reaching the second phase at all requires the finger to
                     // have already moved further than a resting thumb ever wobbles.
+                    fun processGlideSamples(
+                        change: PointerInputChange,
+                        forceLast: Boolean = false,
+                    ) {
+                        val historical = change.historical
+                        var prevPos = change.previousPosition
+                        for (h in historical) {
+                            travelled += (h.position - prevPos).getDistance()
+                            prevPos = h.position
+                            val hRoot = origin.topLeft + h.position
+                            if (!glided && glideEscaped(origin, hRoot, escapePx)) {
+                                glided = true
+                                glide.begin(origin.center, down.uptimeMillis)
+                            }
+                            if (glided) {
+                                glide.move(hRoot, h.uptimeMillis)
+                            }
+                        }
+                        travelled += (change.position - prevPos).getDistance()
+                        val root = origin.topLeft + change.position
+                        if (!glided && glideEscaped(origin, root, escapePx)) {
+                            glided = true
+                            glide.begin(origin.center, down.uptimeMillis)
+                        }
+                        if (glided) {
+                            glide.move(root, change.uptimeMillis, force = forceLast)
+                        }
+                    }
+
                     val stirred =
                         withTimeoutOrNull(LONG_PRESS_MS) {
                             while (true) {
                                 val event = awaitPointerEvent()
                                 val change =
-                                    event.changes.firstOrNull() ?: return@withTimeoutOrNull false
+                                    event.changes.firstOrNull { it.id == down.id }
+                                        ?: return@withTimeoutOrNull false
+                                processGlideSamples(change, forceLast = !change.pressed)
                                 if (!change.pressed) {
-                                    lifted = true
+                                    lifted = !glided
+                                    if (glided) change.consume()
                                     return@withTimeoutOrNull false
                                 }
-                                travelled += change.positionChange().getDistance()
-                                val root = origin.topLeft + change.position
-                                if (glideEscaped(origin, root, escapePx)) {
-                                    glided = true
-                                    glide.begin(origin.center)
-                                    glide.move(root)
+                                if (glided) {
                                     // Claimed only once this is definitely a glide, so an
                                     // ordinary tap or hold is left entirely alone.
                                     change.consume()
@@ -219,20 +249,19 @@ internal fun Modifier.keyGestures(
                             false
                         } ?: false
 
-                    if (stirred) {
+                    if (stirred && !glided) {
                         withTimeoutOrNull(GLIDE_WATCH_MS - LONG_PRESS_MS) {
                             while (true) {
                                 val event = awaitPointerEvent()
-                                val change = event.changes.firstOrNull() ?: break
+                                val change =
+                                    event.changes.firstOrNull { it.id == down.id } ?: break
+                                processGlideSamples(change, forceLast = !change.pressed)
                                 if (!change.pressed) {
-                                    lifted = true
+                                    lifted = !glided
+                                    if (glided) change.consume()
                                     break
                                 }
-                                val root = origin.topLeft + change.position
-                                if (glideEscaped(origin, root, escapePx)) {
-                                    glided = true
-                                    glide.begin(origin.center)
-                                    glide.move(root)
+                                if (glided) {
                                     change.consume()
                                     break
                                 }
@@ -249,10 +278,18 @@ internal fun Modifier.keyGestures(
                             onRevoke(activeKeyOutput)
                             outcome = PressOutcome.NOTHING
                         }
+                        if (lifted) {
+                            glide.finishDeferred()?.let {
+                                outcome = PressOutcome.GLIDE
+                                onGlide(it)
+                            }
+                            return@awaitEachGesture
+                        }
                         while (true) {
                             val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull() ?: break
-                            glide.move(origin.topLeft + change.position)
+                            val change =
+                                event.changes.firstOrNull { it.id == down.id } ?: break
+                            processGlideSamples(change, forceLast = !change.pressed)
                             change.consume()
                             if (!change.pressed) {
                                 glide.finishDeferred()?.let {
@@ -311,7 +348,8 @@ internal fun Modifier.keyGestures(
                             var releasedCleanly = false
                             while (true) {
                                 val change =
-                                    awaitPointerEvent().changes.firstOrNull() ?: break
+                                    awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                                        ?: break
                                 val delta = change.positionChange()
                                 preTravelX += delta.x
                                 preTravelY += delta.y
@@ -395,7 +433,9 @@ internal fun Modifier.keyGestures(
                                     // no drag to read in the first place.
                                     while (true) {
                                         val change =
-                                            awaitPointerEvent().changes.firstOrNull()
+                                            awaitPointerEvent()
+                                                .changes
+                                                .firstOrNull { it.id == down.id }
                                                 ?: return@withTimeoutOrNull Unit
                                         val delta = change.positionChange()
                                         travelX += delta.x
@@ -466,8 +506,8 @@ internal fun Modifier.keyGestures(
                         var tracking = false
                         while (true) {
                             val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull()
-                            if (change == null) break
+                            val change =
+                                event.changes.firstOrNull { it.id == down.id } ?: break
                             if (!tracking && abs(change.position.x - startX) > slopPx) {
                                 tracking = true
                             }
