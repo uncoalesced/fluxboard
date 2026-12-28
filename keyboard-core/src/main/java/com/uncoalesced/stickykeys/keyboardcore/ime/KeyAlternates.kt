@@ -56,16 +56,48 @@ internal sealed interface LongPress {
  */
 internal const val ALTERNATE_DRAG_SLOP_DP = 6f
 
+private const val ALTERNATES_MAX_COLUMNS = 8
+
+internal fun alternatesColumnCount(optionCount: Int): Int =
+    optionCount.coerceIn(1, ALTERNATES_MAX_COLUMNS)
+
+internal fun alternatesRowCount(optionCount: Int): Int {
+    if (optionCount <= 0) return 0
+    val cols = alternatesColumnCount(optionCount)
+    return (optionCount + cols - 1) / cols
+}
+
 /**
- * Punctuation reachable by holding, so common marks do not cost a trip to the symbols page.
- *
- * Ordered by how often they are actually wanted -- the first entry is what a TalkBack
- * long-press commits, and what the finger is already over when the strip appears.
+ * Punctuation reachable by holding, matching a rich 2-row grid on the full-stop key so common
+ * marks do not cost a trip to the symbols page. Comma is selected by default on "." hold.
  */
 private val PUNCTUATION_ALTERNATES =
     mapOf(
-        "." to listOf(",", "?", "!", ";", ":", "'"),
+        "." to
+            listOf(
+                "&",
+                "%",
+                "+",
+                "\"",
+                "-",
+                ":",
+                "'",
+                "@",
+                ";",
+                "/",
+                "(",
+                ")",
+                "#",
+                "!",
+                ",",
+                "?",
+            ),
         "," to listOf(".", "?", "!"),
+    )
+
+private val PUNCTUATION_DEFAULT_INDEX =
+    mapOf(
+        "." to 14, // ","
     )
 
 /**
@@ -237,7 +269,16 @@ internal fun longPressFor(
             alternatesDefaultIndex.coerceIn(0, alternates.lastIndex),
         )
     }
-    PUNCTUATION_ALTERNATES[keyOutput]?.let { return LongPress.Alternates(it) }
+    PUNCTUATION_ALTERNATES[keyOutput]?.let { options ->
+        return LongPress.Alternates(
+            options = options,
+            defaultIndex =
+                (PUNCTUATION_DEFAULT_INDEX[keyOutput] ?: 0).coerceIn(
+                    0,
+                    options.lastIndex,
+                ),
+        )
+    }
     if (hint != null && hint.length == 1) return LongPress.Alternates(listOf(hint))
     return LongPress.None
 }
@@ -285,6 +326,13 @@ internal class KeyAlternatesState {
     var stripLeftPx by androidx.compose.runtime.mutableFloatStateOf(0f)
         private set
 
+    /** The strip's top edge as drawn, in root coordinates (used for 2D grid hit-testing). */
+    var stripTopPx by androidx.compose.runtime.mutableFloatStateOf(0f)
+        private set
+
+    var cellHeightPx by androidx.compose.runtime.mutableFloatStateOf(1f)
+        private set
+
     val visible: Boolean get() = anchor != null
 
     fun show(
@@ -292,22 +340,39 @@ internal class KeyAlternatesState {
         anchor: Rect,
         cellWidthPx: Float,
         defaultIndex: Int = 0,
+        cellHeightPx: Float = 0f,
     ) {
         this.options = options
         this.anchor = anchor
+        val cols = alternatesColumnCount(options.size)
+        val rows = alternatesRowCount(options.size)
         this.cellWidthPx = cellWidthPx.coerceAtLeast(1f)
-        val stripWidth = this.cellWidthPx * options.size
+        this.cellHeightPx = if (cellHeightPx > 0f) cellHeightPx else this.cellWidthPx
+        val stripWidth = this.cellWidthPx * cols
         this.stripLeftPx = anchor.left.coerceIn(0f, maxOf(0f, maxRightPx - stripWidth))
+        val stripHeight = this.cellHeightPx * rows
+        this.stripTopPx = maxOf(0f, anchor.top - stripHeight)
         // Not always zero. A release with no drag commits whatever is selected here, so this
         // is what decides the "just hold it" character.
         this.selectedIndex = defaultIndex.coerceIn(0, maxOf(0, options.lastIndex))
     }
 
-    /** Track the finger across the strip. [x] is in root coordinates. */
-    fun moveTo(x: Float) {
+    /** Track the finger across the strip or 2-row grid. [x]/[y] are in root coordinates. */
+    fun moveTo(
+        x: Float,
+        y: Float = stripTopPx,
+    ) {
         if (anchor == null || options.isEmpty()) return
-        val offset = ((x - stripLeftPx) / cellWidthPx).toInt()
-        selectedIndex = offset.coerceIn(0, options.lastIndex)
+        val cols = alternatesColumnCount(options.size)
+        val rows = alternatesRowCount(options.size)
+        val col = ((x - stripLeftPx) / cellWidthPx).toInt().coerceIn(0, cols - 1)
+        val row =
+            if (rows <= 1 || cellHeightPx <= 1f) {
+                0
+            } else {
+                ((y - stripTopPx) / cellHeightPx).toInt().coerceIn(0, rows - 1)
+            }
+        selectedIndex = (row * cols + col).coerceIn(0, options.lastIndex)
     }
 
     /** Hide, returning whatever was under the finger. */

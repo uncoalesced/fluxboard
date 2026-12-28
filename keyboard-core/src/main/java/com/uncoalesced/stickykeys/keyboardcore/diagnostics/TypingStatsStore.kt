@@ -44,6 +44,7 @@ class TypingStatsStore
 
         private var keystrokes = 0L
         private var words = 0L
+        private var glideWords = 0L
         private var backspaces = 0L
         private var autocorrectsAccepted = 0L
         private var autocorrectsUndone = 0L
@@ -87,6 +88,11 @@ class TypingStatsStore
         }
 
         @Synchronized
+        fun recordGlideWord() {
+            glideWords++
+        }
+
+        @Synchronized
         fun recordBackspace() {
             backspaces++
         }
@@ -106,6 +112,7 @@ class TypingStatsStore
         fun flush() {
             if (keystrokes == 0L &&
                 words == 0L &&
+                glideWords == 0L &&
                 backspaces == 0L &&
                 autocorrectsAccepted == 0L &&
                 autocorrectsUndone == 0L
@@ -116,6 +123,10 @@ class TypingStatsStore
             val edit = prefs.edit()
             edit.putLong(LIFETIME_KEYSTROKES, prefs.getLong(LIFETIME_KEYSTROKES, 0) + keystrokes)
             edit.putLong(LIFETIME_WORDS, prefs.getLong(LIFETIME_WORDS, 0) + words)
+            edit.putLong(
+                LIFETIME_GLIDE_WORDS,
+                prefs.getLong(LIFETIME_GLIDE_WORDS, 0) + glideWords,
+            )
             edit.putLong(LIFETIME_BACKSPACES, prefs.getLong(LIFETIME_BACKSPACES, 0) + backspaces)
             edit.putLong(
                 LIFETIME_ACCEPTED,
@@ -135,6 +146,7 @@ class TypingStatsStore
             edit.apply()
             keystrokes = 0
             words = 0
+            glideWords = 0
             backspaces = 0
             autocorrectsAccepted = 0
             autocorrectsUndone = 0
@@ -154,6 +166,9 @@ class TypingStatsStore
             val today = LocalDate.now().toEpochDay()
             val totalKeystrokes = prefs.getLong(LIFETIME_KEYSTROKES, 0) + keystrokes
             val totalWords = prefs.getLong(LIFETIME_WORDS, 0) + words
+            val totalGlideWords =
+                (prefs.getLong(LIFETIME_GLIDE_WORDS, 0) + glideWords)
+                    .coerceAtMost(totalWords)
             val totalBackspaces = prefs.getLong(LIFETIME_BACKSPACES, 0) + backspaces
             val accepted = prefs.getLong(LIFETIME_ACCEPTED, 0) + autocorrectsAccepted
             val undone = prefs.getLong(LIFETIME_UNDONE, 0) + autocorrectsUndone
@@ -184,6 +199,13 @@ class TypingStatsStore
                         prefs.getLong(dayKey(day), 0) + if (day == today) keystrokes else 0
                     },
                 latency = latency,
+                glideWords = totalGlideWords,
+                glidePercent =
+                    if (totalWords == 0L) {
+                        null
+                    } else {
+                        ((100L * totalGlideWords) / totalWords).coerceIn(0L, 100L).toInt()
+                    },
             )
         }
 
@@ -192,6 +214,7 @@ class TypingStatsStore
             prefs.edit().clear().apply()
             keystrokes = 0
             words = 0
+            glideWords = 0
             backspaces = 0
             autocorrectsAccepted = 0
             autocorrectsUndone = 0
@@ -230,6 +253,7 @@ class TypingStatsStore
 
             private const val LIFETIME_KEYSTROKES = "lifetime_keystrokes"
             private const val LIFETIME_WORDS = "lifetime_words"
+            private const val LIFETIME_GLIDE_WORDS = "lifetime_glide_words"
             private const val LIFETIME_BACKSPACES = "lifetime_backspaces"
             private const val LIFETIME_ACCEPTED = "lifetime_autocorrects_accepted"
             private const val LIFETIME_UNDONE = "lifetime_autocorrects_undone"
@@ -265,4 +289,6 @@ data class TypingStatsSnapshot(
     /** Oldest first, [TypingStatsStore.WINDOW_DAYS] entries, ending with today. */
     val keystrokesByDay: List<Long>,
     val latency: LatencySnapshot,
+    val glideWords: Long = 0L,
+    val glidePercent: Int? = null,
 )

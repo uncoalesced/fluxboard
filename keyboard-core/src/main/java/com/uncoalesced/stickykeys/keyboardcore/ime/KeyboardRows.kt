@@ -537,45 +537,57 @@ private fun AlternatesStrip(
     if (options.isEmpty()) return
 
     val density = LocalDensity.current
-    // Taken from the state, not from the constant. The gesture machine may have had to shrink
-    // the cells to fit a long strip on screen, and drawing at the preferred width while
-    // selecting at the shrunk one would highlight a different cell than the finger is over.
+    val cols = alternatesColumnCount(options.size)
+    val rows = alternatesRowCount(options.size)
     val cellWidthPx = state.cellWidthPx
     val cellWidth = with(density) { cellWidthPx.toDp() }
-    val stripHeight = 44.dp
+    val rowHeight = 44.dp
+    val totalHeight = rowHeight * rows
 
-    // Already clamped on screen by the state, which selection reads too.
     val left = state.stripLeftPx - gridOrigin.x
-    val above = anchor.top - gridOrigin.y - with(density) { stripHeight.toPx() }
+    val above = anchor.top - gridOrigin.y - with(density) { totalHeight.toPx() }
     val top = if (above >= 0f) above else anchor.bottom - gridOrigin.y
 
-    Row(
+    androidx.compose.foundation.layout.Column(
         modifier =
             Modifier
                 .offset { IntOffset(left.toInt(), top.toInt()) }
-                .height(stripHeight)
-                .background(palette.surfaceVariant, StickyKeysTheme.shapes.medium),
-        verticalAlignment = Alignment.CenterVertically,
+                .height(totalHeight)
+                .background(
+                    palette.surfaceVariant,
+                    androidx.compose.foundation.shape
+                        .RoundedCornerShape(16.dp),
+                ),
     ) {
-        options.forEachIndexed { index, option ->
-            val selected = index == state.selectedIndex
-            Box(
-                modifier =
-                    Modifier
-                        .width(cellWidth)
-                        .fillMaxHeight()
-                        .padding(3.dp)
-                        .background(
-                            if (selected) palette.primary else Color.Transparent,
-                            StickyKeysTheme.shapes.small,
-                        ),
-                contentAlignment = Alignment.Center,
+        for (r in 0 until rows) {
+            Row(
+                modifier = Modifier.height(rowHeight),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = option,
-                    color = if (selected) palette.onPrimary else palette.onSurfaceVariant,
-                    style = StickyKeysTheme.typography.keyboardKey,
-                )
+                for (c in 0 until cols) {
+                    val index = r * cols + c
+                    if (index >= options.size) break
+                    val option = options[index]
+                    val selected = index == state.selectedIndex
+                    Box(
+                        modifier =
+                            Modifier
+                                .width(cellWidth)
+                                .fillMaxHeight()
+                                .padding(3.dp)
+                                .background(
+                                    if (selected) palette.primary else Color.Transparent,
+                                    androidx.compose.foundation.shape.CircleShape,
+                                ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = option,
+                            color = if (selected) palette.onPrimary else palette.onSurfaceVariant,
+                            style = StickyKeysTheme.typography.keyboardKey,
+                        )
+                    }
+                }
             }
         }
     }

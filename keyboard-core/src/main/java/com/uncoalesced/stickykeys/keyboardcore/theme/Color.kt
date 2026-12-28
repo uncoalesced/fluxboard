@@ -48,14 +48,28 @@ val WatermelonTint = Color(0xFFF47790)
 val DarkBackground = Color(0xFF000000)
 val DarkBorder = Color(0xFF2E2E2E)
 val DarkInkMuted = Color(0xFFB4B5B3)
-val LightSurface = Color(0xFFF1F3F0)
-val LightBorder = Color(0xFFDFE0DE)
-val LightInkMuted = Color(0xFF5C5E5C)
+
+// Intentional high-contrast daylight palette (not an inverted dark theme):
+// crisp off-white canvas (#F7F7F8) supporting pure white elevated cards (#FFFFFF) with
+// subtle hairline borders (#E4E6EB), deep ink primary text (#111318, >17:1), crisp slate
+// secondary ink (#525866, ~7:1), and light-surface Watermelon accent (#D91E48, ~5.3:1
+// with white labels).
+val LightCanvas = Color(0xFFF7F7F8)
+val LightCardSurface = Color(0xFFFFFFFF)
+val LightSurface = Color(0xFFFFFFFF)
+val LightSurfaceVariant = Color(0xFFEEF0F3)
+val LightBorder = Color(0xFFE4E6EB)
+val LightInk = Color(0xFF111318)
+val LightInkMuted = Color(0xFF525866)
+val LightAccentFill = Color(0xFFD91E48)
+val LightAccentText = Color(0xFFC81A41)
+val LightAccentContainer = Color(0xFFFCE8EE)
+val LightOnAccentContainer = Color(0xFF7A0E28)
 
 /** Label colour on an accent fill. 5.18 on Watermelon, where Porcelain manages 4.03. */
 val OnAccent = Color(0xFF000000)
 
-val ErrorRed = Color(0xFFEF4444)
+val ErrorRed = Color(0xFFDC2626)
 val ErrorRedDark = Color(0xFFDC2626)
 
 /**
@@ -117,21 +131,21 @@ fun darkStickyKeysColors() =
 
 fun lightStickyKeysColors() =
     StickyKeysColors(
-        primary = Watermelon,
-        primaryVariant = WatermelonShade,
-        secondary = LightBorder,
-        background = Porcelain,
-        surface = LightSurface,
-        surfaceVariant = LightBorder,
+        primary = LightAccentFill,
+        primaryVariant = LightAccentContainer,
+        secondary = LightSurfaceVariant,
+        background = LightCanvas,
+        surface = LightCardSurface,
+        surfaceVariant = LightSurfaceVariant,
         error = ErrorRed,
-        onPrimary = OnAccent,
-        onSecondary = Graphite,
-        onBackground = Graphite,
-        onSurface = Graphite,
+        onPrimary = Color.White,
+        onSecondary = LightInk,
+        onBackground = LightInk,
+        onSurface = LightInk,
         onSurfaceVariant = LightInkMuted,
         onError = Color.White,
         isLight = true,
-        accentText = WatermelonShade,
-        onAccentText = Porcelain,
+        accentText = LightAccentText,
+        onAccentText = Color.White,
         outline = LightBorder,
     )

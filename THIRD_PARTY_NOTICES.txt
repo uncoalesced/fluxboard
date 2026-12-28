@@ -97,28 +97,14 @@ pipeline.
     delta into dict_delta_en_IN.flc2.
 
 
-2. Optional On-Device Sticker Segmentation Models (sticker-models-v1)
---------------------------------------------------------------------
+2. Optional On-Device Sticker Segmentation Model (Studio)
+---------------------------------------------------------
 
-These models are NOT bundled in the APK. They are downloaded on demand only
-when requested by the user (or sideloaded locally) and verified by SHA-256.
+This model is NOT bundled in the APK. It is downloaded automatically on first
+use in the sticker cutout flow (or sideloaded locally) and verified by SHA-256.
 Manifest: sticker-core/src/main/assets/segmentation_manifest.json
 
-2.1 U2NetP (Fast, 320px) — u2netp.onnx (4,574,861 bytes)
-    License: Apache License 2.0
-    Notice: Upstream xuebinqin/U-2-Net (Apache-2.0); ONNX distributed by
-    danielgatis/rembg v0.0.0 (MIT).
-    Source: https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx
-
-2.2 ISNet General INT8 QDQ (Balanced, 1024px) — isnet-general-use-qdq-int8.onnx
-    (44,229,662 bytes)
-    License: MIT License
-    Notice: Copyright (c) imgly GmbH (MIT, xrds/isnet-general-onnx-int8
-    weight-only QDQ of imgly/isnet-general-onnx); upstream architecture
-    xuebinqin/DIS (Apache-2.0).
-    Source: https://huggingface.co/xrds/isnet-general-onnx-int8/resolve/main/onnx/model_quantized.onnx
-
-2.3 BiRefNet-Lite FP16 (Studio, 512px) — birefnet-lite-512-fp16.onnx
+2.1 BiRefNet-Lite FP16 (Studio, 512px) — birefnet-lite-512-fp16.onnx
     (98,484,532 bytes)
     License: MIT License
     Notice: Copyright (c) 2024 ZhengPeng; Copyright (c) 2026 Studio Ludens

@@ -91,7 +91,41 @@ internal const val REPEAT_HOLD_MS = 300L
  * Kept at the value the single threshold used to have, so a glide has exactly the time it
  * always had. Only a finger that has already travelled [GLIDE_STIR_DP] ever reaches it.
  */
-internal const val GLIDE_WATCH_MS = 350L
+internal const val GLIDE_WATCH_MS = 500L
+
+/** Outcome of the pre-glide pointer watch loop before entering long-press handling. */
+internal enum class PreGlideAction {
+    GLIDE,
+    COMMIT_TAP,
+    LONG_PRESS,
+}
+
+/**
+ * Computes remaining watch time in milliseconds from the gesture start timestamp so Phase 2
+ * cannot grant an unintended fixed duration independent of when movement began.
+ */
+internal fun remainingGlideWatchMs(
+    startUptimeMs: Long,
+    nowUptimeMs: Long,
+    watchWindowMs: Long = GLIDE_WATCH_MS,
+): Long = (watchWindowMs - (nowUptimeMs - startUptimeMs).coerceAtLeast(0L)).coerceAtLeast(0L)
+
+/**
+ * Decides the post-watch action for a key press.
+ *
+ * A finger that has already exceeded [GLIDE_STIR_DP] is treated as moving rather than a
+ * stationary hold, so a slow short glide never misfires the key's alternate glyph.
+ */
+internal fun resolvePreGlideAction(
+    glided: Boolean,
+    lifted: Boolean,
+    stirred: Boolean,
+): PreGlideAction =
+    when {
+        glided -> PreGlideAction.GLIDE
+        lifted || stirred -> PreGlideAction.COMMIT_TAP
+        else -> PreGlideAction.LONG_PRESS
+    }
 
 /**
  * How far a finger must travel inside its own key before it stops looking like a hold.

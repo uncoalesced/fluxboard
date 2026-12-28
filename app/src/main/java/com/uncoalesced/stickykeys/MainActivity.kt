@@ -25,7 +25,6 @@ import com.uncoalesced.stickykeys.keyboardcore.theme.LocalAnimatorScale
 import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysTheme
 import com.uncoalesced.stickykeys.keyboardcore.theme.rememberSystemAnimatorScale
 import com.uncoalesced.stickykeys.navigation.AppNavGraph
-import com.uncoalesced.stickykeys.stickercore.capture.ScreenshotObserver
 import com.uncoalesced.stickykeys.ui.components.purgeEditCache
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
@@ -48,7 +47,6 @@ class MainActivity : ComponentActivity() {
      * user back to the Keyboard tab every time they rotate the phone.
      */
     private var initialRoute by mutableStateOf<String?>(null)
-    private var screenshotObserver: ScreenshotObserver? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,17 +55,6 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             handleIntent(intent)
             lifecycleScope.launch(Dispatchers.IO) { purgeEditCache(cacheDir) }
-        }
-
-        // Phase 9 primary path: a screenshot taken while this activity exists
-        // (foreground or backgrounded) lands directly in the creation flow.
-        val observer = ScreenshotObserver(applicationContext)
-        screenshotObserver = observer
-        observer.start()
-        lifecycleScope.launch {
-            observer.screenshots.collect { uri ->
-                sharedImageUri = uri.toString()
-            }
         }
 
         setContent {
@@ -109,12 +96,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-    }
-
-    override fun onDestroy() {
-        screenshotObserver?.stop()
-        screenshotObserver = null
-        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {

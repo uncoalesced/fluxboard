@@ -441,7 +441,18 @@ class VoiceSessionController(
             val agc = SoftwareAgc()
             while (listening.get() && isCurrentToken(token)) {
                 val read = source.readChunk(pcmChunk)
-                if (read <= 0) {
+                if (read < 0) {
+                    android.util.Log.e(
+                        "FluxBoardVoice",
+                        "AudioRecord read failed with code=$read",
+                    )
+                    if (isCurrentToken(token)) {
+                        _state.value = VoiceSessionState.Error("Microphone capture error")
+                    }
+                    listening.set(false)
+                    break
+                }
+                if (read == 0) {
                     delay(10)
                     continue
                 }
@@ -499,7 +510,12 @@ class VoiceSessionController(
                     null
                 }
             val recognizer =
-                runCatching { obtainRecognizer(spec, modelDir, hotwordsFile) }.getOrElse {
+                runCatching { obtainRecognizer(spec, modelDir, hotwordsFile) }.getOrElse { t ->
+                    android.util.Log.e(
+                        "FluxBoardVoice",
+                        "Failed to initialize speech engine for ${spec.id}",
+                        t,
+                    )
                     listening.set(false)
                     if (isCurrentToken(token)) {
                         _state.value = VoiceSessionState.Error("Failed to initialize speech engine")
@@ -507,7 +523,12 @@ class VoiceSessionController(
                     return
                 }
             val vad =
-                runCatching { obtainVad(manifest.vad.assetPath) }.getOrElse {
+                runCatching { obtainVad(manifest.vad.assetPath) }.getOrElse { t ->
+                    android.util.Log.e(
+                        "FluxBoardVoice",
+                        "Failed to initialize voice detector (${manifest.vad.assetPath})",
+                        t,
+                    )
                     listening.set(false)
                     if (isCurrentToken(token)) {
                         _state.value =
@@ -629,7 +650,7 @@ class VoiceSessionController(
                     } else {
                         lastPartialText = ""
                     }
-                } else if (audioChannel.isEmpty && isCurrentToken(token)) {
+                } else if (speechActive && audioChannel.isEmpty && isCurrentToken(token)) {
                     val now = System.currentTimeMillis()
                     if (bufferedSamples >= MIN_PARTIAL_SAMPLES &&
                         now - lastPartialDecodeMs >= PARTIAL_INTERVAL_MS

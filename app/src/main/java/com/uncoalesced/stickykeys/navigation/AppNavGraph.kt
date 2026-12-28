@@ -424,8 +424,8 @@ fun AppNavGraph(
                     onClick = { showKeyboardTestOverlay = true },
                     modifier =
                         Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(start = 16.dp, bottom = 16.dp),
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 16.dp, bottom = 16.dp),
                 )
             }
         }
@@ -434,7 +434,10 @@ fun AppNavGraph(
             visible = showKeyboardTestOverlay,
             value = testKeyboardText,
             onValueChange = { testKeyboardText = it },
-            onDismiss = { showKeyboardTestOverlay = false },
+            onDismiss = {
+                testKeyboardText = TextFieldValue("")
+                showKeyboardTestOverlay = false
+            },
         )
     }
 }

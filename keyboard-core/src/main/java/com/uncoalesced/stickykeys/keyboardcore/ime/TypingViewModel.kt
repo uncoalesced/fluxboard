@@ -11,11 +11,17 @@ import com.uncoalesced.stickykeys.keyboardcore.diagnostics.TypingStatsStore
 import com.uncoalesced.stickykeys.keyboardcore.diagnostics.UsageRecorder
 import com.uncoalesced.stickykeys.keyboardcore.domain.decoder.ContextSequence
 import com.uncoalesced.stickykeys.keyboardcore.domain.decoder.DecodeCoordinator
+import com.uncoalesced.stickykeys.keyboardcore.domain.decoder.DecodeGlideSample
+import com.uncoalesced.stickykeys.keyboardcore.domain.decoder.DecodeInputHistory
+import com.uncoalesced.stickykeys.keyboardcore.domain.decoder.DecodeMode
+import com.uncoalesced.stickykeys.keyboardcore.domain.decoder.DecodeOptions
 import com.uncoalesced.stickykeys.keyboardcore.domain.decoder.DecodeRequest
 import com.uncoalesced.stickykeys.keyboardcore.domain.decoder.DecodeResponse
+import com.uncoalesced.stickykeys.keyboardcore.domain.decoder.DecodeTapSample
 import com.uncoalesced.stickykeys.keyboardcore.domain.decoder.DecoderEngine
 import com.uncoalesced.stickykeys.keyboardcore.domain.decoder.KotlinBloomDecoderEngine
 import com.uncoalesced.stickykeys.keyboardcore.domain.decoder.PrivacyMode
+import com.uncoalesced.stickykeys.keyboardcore.domain.decoder.RustDecoderEngine
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.PredictionEngine
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.SmartKeyHitbox
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.TouchPoint
@@ -68,6 +74,82 @@ class TypingViewModel
             KotlinBloomDecoderEngine(predictionEngine)
         private val decodeCoordinator = DecodeCoordinator(kotlinEngine = kotlinDecoderEngine)
 
+        @Volatile
+        private var rustDecoderEngine: RustDecoderEngine? = null
+
+        @Volatile
+        private var nativeDecodeLogEmitted = false
+
+        /** Attaches and warms up the native Rust decoder, keeping Kotlin Bloom as fallback. */
+        fun attachNativeDecoderEngine(engine: RustDecoderEngine) {
+            rustDecoderEngine = engine
+            decodeCoordinator.attachNativeEngine(engine)
+            val localeTag = _englishVariant.value.tag
+            viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { engine.warmup(localeTag) }
+                if (engine.isReadyForTouch()) {
+                    android.util.Log.i(
+                        "FluxBoardDecoder",
+                        "RustDecoderEngine active for locale=$localeTag",
+                    )
+                } else {
+                    android.util.Log.w(
+                        "FluxBoardDecoder",
+                        "RustDecoderEngine unavailable; falling back to KotlinBloomDecoderEngine",
+                    )
+                }
+            }
+        }
+
+        /** Detaches the native Rust decoder engine cleanly (e.g. on service teardown). */
+        fun detachNativeDecoderEngine() {
+            decodeCoordinator.attachNativeEngine(null)
+            rustDecoderEngine = null
+        }
+
+        private fun isNativeDecoderActive(): Boolean {
+            val engine = rustDecoderEngine ?: return false
+            return decodeCoordinator.useNativeDecoder && engine.isReadyForTouch()
+        }
+
+        private fun effectivePrivacyMode(): PrivacyMode =
+            when {
+                _fieldKind.value.isSensitive -> PrivacyMode.SENSITIVE_PASSWORD
+                incognitoState.active.value -> PrivacyMode.INCOGNITO
+                else -> PrivacyMode.NORMAL
+            }
+
+        private fun buildGlideSamples(
+            stroke: com.uncoalesced.stickykeys.keyboardcore.domain.engine.GlideStroke,
+        ): List<DecodeGlideSample> {
+            val traj = stroke.bloomTrajectory
+            if (traj != null && traj.count >= 2) {
+                return List(traj.count) { i ->
+                    DecodeGlideSample(
+                        x = traj.getX(i),
+                        y = traj.getY(i),
+                        timestampMs = i.toLong() * 10L,
+                    )
+                }
+            }
+            if (stroke.keys.size >= 2 && stroke.keyCentroids.isNotEmpty()) {
+                val out = mutableListOf<DecodeGlideSample>()
+                stroke.keys.forEachIndexed { i, ch ->
+                    val pt = stroke.keyCentroids[ch.lowercaseChar()] ?: return@forEachIndexed
+                    out.add(
+                        DecodeGlideSample(
+                            x = pt.first,
+                            y = pt.second,
+                            timestampMs = i * 20L,
+                            keyChar = ch,
+                        ),
+                    )
+                }
+                if (out.size >= 2) return out
+            }
+            return emptyList()
+        }
+
         /**
          * Hook invoked when a non-incognito autocorrection is undone or backspace-reverted.
          */
@@ -83,6 +165,13 @@ class TypingViewModel
                         twoWordsBack = twoWordsBack,
                         typed = orig,
                         wrong = corr,
+                    )
+                    rustDecoderEngine?.recordOverrideOrRevert(
+                        typedWord = orig,
+                        rejectedCorrection = corr,
+                        prevWord = prior,
+                        twoWordsBack = twoWordsBack,
+                        privacyMode = effectivePrivacyMode(),
                     )
                 }
             }
@@ -102,6 +191,13 @@ class TypingViewModel
                         twoWordsBack = twoWordsBack,
                         typed = typed,
                         offeredCorrection = offered,
+                    )
+                    rustDecoderEngine?.recordOverrideOrRevert(
+                        typedWord = typed,
+                        rejectedCorrection = offered,
+                        prevWord = prior,
+                        twoWordsBack = twoWordsBack,
+                        privacyMode = effectivePrivacyMode(),
                     )
                 }
             }
@@ -243,6 +339,29 @@ class TypingViewModel
 
         /** Whether the always-visible digit row is drawn above the letters. */
         val showNumberRow: StateFlow<Boolean> = keyboardPreferences.showNumberRow
+
+        /** Whether the optional bottom navigation arrow row is drawn below the spacebar row. */
+        val showArrowRow: StateFlow<Boolean> = keyboardPreferences.showArrowRow
+
+        /** Current one-handed docking mode (`OFF`, `LEFT`, or `RIGHT`). */
+        val oneHandedMode:
+            StateFlow<com.uncoalesced.stickykeys.keyboardcore.data.local.OneHandedMode> =
+            keyboardPreferences.oneHandedMode
+
+        /** Width fraction applied while in left/right one-handed mode (`0.65f..0.95f`). */
+        val oneHandedWidthFraction: StateFlow<Float> = keyboardPreferences.oneHandedWidthFraction
+
+        /** Whether the media volume capsule sits on the left side instead of the right. */
+        val volumeControlsOnLeft: StateFlow<Boolean> = keyboardPreferences.volumeControlsOnLeft
+
+        fun setOneHandedMode(
+            mode: com.uncoalesced.stickykeys.keyboardcore.data.local.OneHandedMode,
+        ) = keyboardPreferences.setOneHandedMode(mode)
+
+        fun setOneHandedWidthFraction(fraction: Float) =
+            keyboardPreferences.setOneHandedWidthFraction(fraction)
+
+        fun resetOneHandedSize() = keyboardPreferences.resetOneHandedSize()
 
         /** Whether keys draw their corner symbol. Presentation only; long-press is unaffected. */
         val showKeyHints: StateFlow<Boolean> = keyboardPreferences.showKeyHints
@@ -387,8 +506,16 @@ class TypingViewModel
         fun setEnglishVariant(variant: EnglishVariant) {
             if (_englishVariant.value == variant) return
             _englishVariant.value = variant
-            viewModelScope.launch {
+            viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
                 predictionEngine.setEnglishVariant(variant)
+                val engine = rustDecoderEngine ?: return@launch
+                runCatching { engine.warmup(variant.tag) }
+                if (engine.isReadyForTouch()) {
+                    android.util.Log.i(
+                        "FluxBoardDecoder",
+                        "RustDecoderEngine active for locale=${variant.tag}",
+                    )
+                }
             }
         }
 
@@ -616,6 +743,51 @@ class TypingViewModel
             stroke: com.uncoalesced.stickykeys.keyboardcore.domain.engine.GlideStroke,
         ): List<String> {
             if (_fieldKind.value.isSensitive) return emptyList()
+            if (isNativeDecoderActive()) {
+                val samples = buildGlideSamples(stroke)
+                if (samples.size >= 2) {
+                    val req =
+                        DecodeRequest(
+                            sessionId = _inputSession.value,
+                            generation = generation,
+                            mode = DecodeMode.GLIDE,
+                            context =
+                                ContextSequence(
+                                    previousWord = previousWord,
+                                    twoWordsBack = twoWordsBack,
+                                    textBeforeCaret = textTail.ifEmpty { null },
+                                    atSentenceStart = atSentenceStart,
+                                ),
+                            inputHistory =
+                                DecodeInputHistory(
+                                    glideSamples = samples,
+                                    legacyStroke = stroke,
+                                ),
+                            privacyMode = effectivePrivacyMode(),
+                            options =
+                                DecodeOptions(
+                                    maxCandidates = 4,
+                                    autoCorrectEnabled =
+                                        keyboardPreferences.autoCorrectEnabled.value,
+                                    localeTag = _englishVariant.value.tag,
+                                ),
+                        )
+                    val resp = decodeCoordinator.decode(req)
+                    if (!nativeDecodeLogEmitted && resp.metadata.engineId == "rust-native-core") {
+                        nativeDecodeLogEmitted = true
+                        android.util.Log.i(
+                            "FluxBoardDecoder",
+                            "RustDecoderEngine served live glide decode",
+                        )
+                    }
+                    if (!resp.metadata.degraded &&
+                        !resp.metadata.usedFallback &&
+                        resp.candidates.isNotEmpty()
+                    ) {
+                        return resp.candidates.map { it.text }
+                    }
+                }
+            }
             return predictionEngine.decodeGlide(stroke, previousWord, twoWordsBack)
         }
 
@@ -639,6 +811,7 @@ class TypingViewModel
             atSentenceStart = capitalAfter(textTail)
             publishAutoCapitalize()
             learn(word)
+            typingStats.recordGlideWord()
             // The vault stores the word with its path, so it obeys the same write gates as
             // learn(): incognito and literal fields write nothing.
             if (stroke != null &&
@@ -790,6 +963,12 @@ class TypingViewModel
             val prev = previousWord
             val twoBack = twoWordsBack
             val wasSentenceStart = atSentenceStartBeforeKey
+            rustDecoderEngine?.recordCommit(
+                word = word,
+                prevWord = prev,
+                twoWordsBack = twoBack,
+                privacyMode = effectivePrivacyMode(),
+            )
             if (word.contains(' ')) {
                 val parts = word.trim().split(' ').filter { it.isNotBlank() }
                 if (parts.isEmpty()) return
@@ -1370,7 +1549,40 @@ class TypingViewModel
         ) {
             val token = generation
             viewModelScope.launch {
-                val offers = predictionEngine.getCorrectionOffers(word)
+                val offers =
+                    if (isNativeDecoderActive()) {
+                        val req =
+                            DecodeRequest(
+                                sessionId = _inputSession.value,
+                                generation = token,
+                                mode = DecodeMode.COMPLETION,
+                                typedText = word,
+                                context =
+                                    ContextSequence(
+                                        previousWord = priorWord,
+                                        twoWordsBack = twoWordsBack,
+                                        atSentenceStart = atSentenceStart,
+                                    ),
+                                privacyMode = effectivePrivacyMode(),
+                                options =
+                                    DecodeOptions(
+                                        maxCandidates = MAX_STRIP_SUGGESTIONS,
+                                        autoCorrectEnabled = false,
+                                        localeTag = _englishVariant.value.tag,
+                                    ),
+                            )
+                        val resp = decodeCoordinator.decode(req)
+                        if (!resp.metadata.degraded &&
+                            !resp.metadata.usedFallback &&
+                            resp.candidates.isNotEmpty()
+                        ) {
+                            resp.candidates.map { it.text }
+                        } else {
+                            predictionEngine.getCorrectionOffers(word)
+                        }
+                    } else {
+                        predictionEngine.getCorrectionOffers(word)
+                    }
                 if (token != generation || _fieldKind.value.isSensitive || literalField) {
                     return@launch
                 }
@@ -1429,6 +1641,58 @@ class TypingViewModel
             if (word.isBlank() || !keyboardPreferences.autoCorrectEnabled.value) return null
             val touches =
                 touchesSnapshot ?: synchronized(currentWordTouches) { currentWordTouches.toList() }
+            if (isNativeDecoderActive()) {
+                val req =
+                    DecodeRequest(
+                        sessionId = _inputSession.value,
+                        generation = generation,
+                        mode = DecodeMode.TAP,
+                        typedText = word,
+                        context =
+                            ContextSequence(
+                                previousWord = previousWord,
+                                twoWordsBack = twoWordsBack,
+                                textBeforeCaret = textTail.ifEmpty { null },
+                                atSentenceStart = atSentenceStart,
+                            ),
+                        inputHistory =
+                            DecodeInputHistory(
+                                taps =
+                                    touches.map {
+                                        DecodeTapSample(
+                                            char = it.char,
+                                            normalizedX = it.normalizedX,
+                                            normalizedY = it.normalizedY,
+                                            timestampMs = it.timestamp,
+                                        )
+                                    },
+                                rawTouches = touches,
+                            ),
+                        privacyMode = effectivePrivacyMode(),
+                        options =
+                            DecodeOptions(
+                                maxCandidates = 3,
+                                autoCorrectEnabled = true,
+                                startsClause = startsClause,
+                                adaptiveThresholdOffset =
+                                    predictionEngine.adaptiveThresholdOffset(),
+                                localeTag = _englishVariant.value.tag,
+                            ),
+                    )
+                val resp = decodeCoordinator.decode(req)
+                if (!resp.metadata.degraded && !resp.metadata.usedFallback) {
+                    val decision =
+                        evaluateAutoCorrectPolicy(
+                            response = resp,
+                            typedText = word,
+                            isRevertedVerbatim = predictionEngine.isReverted(word.lowercase()),
+                        )
+                    return when (decision) {
+                        is PolicyDecision.AutoCommit -> decision.candidate.replacementText
+                        else -> null
+                    }
+                }
+            }
             return predictionEngine.getAutoCorrection(
                 word,
                 previousWord,
@@ -1805,8 +2069,71 @@ class TypingViewModel
                             // a field without caps flags still has sentences.
                             if (pastSentenceEnd()) {
                                 emptyList()
+                            } else if (isNativeDecoderActive()) {
+                                val resp =
+                                    decodeCoordinator.decode(
+                                        DecodeRequest(
+                                            sessionId = _inputSession.value,
+                                            generation = token,
+                                            mode = DecodeMode.NEXT_WORD,
+                                            typedText = "",
+                                            context =
+                                                ContextSequence(
+                                                    previousWord = previousWord,
+                                                    twoWordsBack = twoWordsBack,
+                                                    atSentenceStart = atSentenceStart,
+                                                ),
+                                            privacyMode = effectivePrivacyMode(),
+                                            options =
+                                                DecodeOptions(
+                                                    maxCandidates = MAX_STRIP_SUGGESTIONS,
+                                                    localeTag = _englishVariant.value.tag,
+                                                ),
+                                        ),
+                                    )
+                                if (!resp.metadata.degraded &&
+                                    !resp.metadata.usedFallback &&
+                                    resp.candidates.isNotEmpty()
+                                ) {
+                                    resp.candidates.map { it.text }
+                                } else {
+                                    predictionEngine.getNextWordSuggestions(
+                                        previousWord,
+                                        twoWordsBack,
+                                    )
+                                }
                             } else {
                                 predictionEngine.getNextWordSuggestions(previousWord, twoWordsBack)
+                            }
+                        } else if (isNativeDecoderActive()) {
+                            val resp =
+                                decodeCoordinator.decode(
+                                    DecodeRequest(
+                                        sessionId = _inputSession.value,
+                                        generation = token,
+                                        mode = DecodeMode.COMPLETION,
+                                        typedText = prefix,
+                                        context =
+                                            ContextSequence(
+                                                previousWord = previousWord,
+                                                twoWordsBack = twoWordsBack,
+                                                atSentenceStart = atSentenceStart,
+                                            ),
+                                        privacyMode = effectivePrivacyMode(),
+                                        options =
+                                            DecodeOptions(
+                                                maxCandidates = MAX_STRIP_SUGGESTIONS,
+                                                localeTag = _englishVariant.value.tag,
+                                            ),
+                                    ),
+                                )
+                            if (!resp.metadata.degraded &&
+                                !resp.metadata.usedFallback &&
+                                resp.candidates.isNotEmpty()
+                            ) {
+                                resp.candidates.map { it.text }
+                            } else {
+                                predictionEngine.getSuggestions(prefix, previousWord)
                             }
                         } else {
                             predictionEngine.getSuggestions(prefix, previousWord)

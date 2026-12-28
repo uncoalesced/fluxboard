@@ -250,74 +250,87 @@ internal fun Modifier.keyGestures(
                         } ?: false
 
                     if (stirred && !glided) {
-                        withTimeoutOrNull(GLIDE_WATCH_MS - LONG_PRESS_MS) {
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                val change =
-                                    event.changes.firstOrNull { it.id == down.id } ?: break
-                                processGlideSamples(change, forceLast = !change.pressed)
-                                if (!change.pressed) {
-                                    lifted = !glided
-                                    if (glided) change.consume()
-                                    break
-                                }
-                                if (glided) {
-                                    change.consume()
-                                    break
-                                }
-                            }
-                        }
-                    }
-
-                    if (glided) {
-                        // The letter this press already put on screen was the first key of a
-                        // stroke, not a keystroke. Taken back before the stroke can finish, so
-                        // the word the decoder commits is not prefixed by its own first letter.
-                        if (committedOnPress) {
-                            committedOnPress = false
-                            onRevoke(activeKeyOutput)
-                            outcome = PressOutcome.NOTHING
-                        }
-                        if (lifted) {
-                            glide.finishDeferred()?.let {
-                                outcome = PressOutcome.GLIDE
-                                onGlide(it)
-                            }
-                            return@awaitEachGesture
-                        }
+                        // Long-press timer is cancelled as soon as movement passes stir slop:
+                        // continue tracking until the finger either crosses the escape boundary
+                        // into a glide or lifts as a tap, preventing slow short glides from
+                        // misfiring alternate glyphs.
                         while (true) {
                             val event = awaitPointerEvent()
                             val change =
                                 event.changes.firstOrNull { it.id == down.id } ?: break
                             processGlideSamples(change, forceLast = !change.pressed)
-                            change.consume()
                             if (!change.pressed) {
+                                lifted = !glided
+                                if (glided) change.consume()
+                                break
+                            }
+                            if (glided) {
+                                change.consume()
+                                break
+                            }
+                        }
+                    }
+
+                    when (
+                        resolvePreGlideAction(
+                            glided = glided,
+                            lifted = lifted,
+                            stirred = stirred,
+                        )
+                    ) {
+                        PreGlideAction.GLIDE -> {
+                            // The letter this press already put on screen was the first key of a
+                            // stroke, not a keystroke. Taken back before the stroke can finish, so
+                            // the word the decoder commits is not prefixed by its own first letter.
+                            if (committedOnPress) {
+                                committedOnPress = false
+                                onRevoke(activeKeyOutput)
+                                outcome = PressOutcome.NOTHING
+                            }
+                            if (lifted) {
                                 glide.finishDeferred()?.let {
                                     outcome = PressOutcome.GLIDE
                                     onGlide(it)
                                 }
                                 return@awaitEachGesture
                             }
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change =
+                                    event.changes.firstOrNull { it.id == down.id } ?: break
+                                processGlideSamples(change, forceLast = !change.pressed)
+                                change.consume()
+                                if (!change.pressed) {
+                                    glide.finishDeferred()?.let {
+                                        outcome = PressOutcome.GLIDE
+                                        onGlide(it)
+                                    }
+                                    return@awaitEachGesture
+                                }
+                            }
+                            glide.cancel()
+                            return@awaitEachGesture
                         }
-                        glide.cancel()
-                        return@awaitEachGesture
+                        PreGlideAction.COMMIT_TAP -> {
+                            // Already on screen for an eligible key; this is the lift that only
+                            // confirms it.
+                            if (!committedOnPress) commitKey(activeKeyOutput)
+                            outcome = PressOutcome.COMMITTED
+                            return@awaitEachGesture
+                        }
+                        PreGlideAction.LONG_PRESS -> {
+                            // Still down, stationary on the key: this is a hold, and the window
+                            // has already been spent waiting it out. A hold commits the alternate
+                            // rather than the key's own character, so the letter shown on press
+                            // comes back off.
+                            if (committedOnPress) {
+                                committedOnPress = false
+                                onRevoke(activeKeyOutput)
+                                outcome = PressOutcome.NOTHING
+                            }
+                            heldPastThreshold = true
+                        }
                     }
-                    if (lifted) {
-                        // Already on screen for an eligible key; this is the lift that only
-                        // confirms it.
-                        if (!committedOnPress) commitKey(activeKeyOutput)
-                        outcome = PressOutcome.COMMITTED
-                        return@awaitEachGesture
-                    }
-                    // Still down, still on the key: this is a hold, and the window has already
-                    // been spent waiting it out. A hold commits the alternate rather than the
-                    // key's own character, so the letter shown on press comes back off.
-                    if (committedOnPress) {
-                        committedOnPress = false
-                        onRevoke(activeKeyOutput)
-                        outcome = PressOutcome.NOTHING
-                    }
-                    heldPastThreshold = true
                 }
 
                 // null  -> the threshold elapsed, this is a hold
@@ -477,41 +490,51 @@ internal fun Modifier.keyGestures(
                             onRevoke(activeKeyOutput)
                             outcome = PressOutcome.NOTHING
                         }
+                        val cols = alternatesColumnCount(longPress.options.size)
+                        val adjustedCellWidthPx =
+                            if (longPress.options.size > cols) {
+                                alternateCellWidthPx(
+                                    cols,
+                                    alternates.maxRightPx,
+                                    cellWidthPx,
+                                )
+                            } else {
+                                cellWidthPx
+                            }
+                        val rowHeightPx = 44.dp.toPx()
                         alternates.show(
                             longPress.options,
                             keyBounds(),
-                            cellWidthPx,
+                            adjustedCellWidthPx,
                             longPress.defaultIndex,
+                            cellHeightPx = rowHeightPx,
                         )
                         val origin = keyBounds().left
+                        val originY = keyBounds().top
                         var committed = false
                         // The finger has to actually move before it starts choosing cells.
-                        //
-                        // This loop used to call moveTo on every pointer event, and the
-                        // release is a pointer event -- it carries the finger's position,
-                        // which for a hold-and-release has never left the key. So the very
-                        // first thing that reached moveTo overwrote defaultIndex with the cell
-                        // under the finger, and a plain hold could only ever commit whichever
-                        // cell the key sits over.
-                        //
-                        // Invisible on every digit, because their defaultIndex is 0 and cell 0
-                        // is the one under the finger, so both answers agree. The currency key
-                        // is the single case where they differ, and it was wrong: the strip
-                        // drew "$" highlighted and committed "€". Worse, the TalkBack path
-                        // commits options[defaultIndex] directly, so touch and screen reader
-                        // produced different characters from the same key -- the exact
-                        // inconsistency defaultIndex exists to prevent.
                         val startX = down.position.x
+                        val startY = down.position.y
                         val slopPx = ALTERNATE_DRAG_SLOP_DP.dp.toPx()
                         var tracking = false
                         while (true) {
                             val event = awaitPointerEvent()
                             val change =
                                 event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!tracking && abs(change.position.x - startX) > slopPx) {
+                            if (!tracking &&
+                                (
+                                    abs(change.position.x - startX) > slopPx ||
+                                        abs(change.position.y - startY) > slopPx
+                                )
+                            ) {
                                 tracking = true
                             }
-                            if (tracking) alternates.moveTo(origin + change.position.x)
+                            if (tracking) {
+                                alternates.moveTo(
+                                    x = origin + change.position.x,
+                                    y = originY + change.position.y,
+                                )
+                            }
                             if (!change.pressed) {
                                 committed = true
                                 break

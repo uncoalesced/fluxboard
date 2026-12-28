@@ -12,6 +12,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import javax.inject.Inject
 import javax.inject.Singleton
 
+enum class OneHandedMode {
+    OFF,
+    LEFT,
+    RIGHT,
+}
+
 @Singleton
 class KeyboardPreferences
     @Inject
@@ -90,6 +96,32 @@ class KeyboardPreferences
          */
         private val _showNumberRow = MutableStateFlow(prefs.getBoolean("show_number_row", true))
         val showNumberRow: StateFlow<Boolean> = _showNumberRow.asStateFlow()
+
+        private val _showArrowRow = MutableStateFlow(prefs.getBoolean("show_arrow_row", false))
+        val showArrowRow: StateFlow<Boolean> = _showArrowRow.asStateFlow()
+
+        private val _oneHandedMode =
+            MutableStateFlow(
+                runCatching {
+                    OneHandedMode.valueOf(
+                        prefs.getString("one_handed_mode", OneHandedMode.OFF.name)
+                            ?: OneHandedMode.OFF.name,
+                    )
+                }.getOrDefault(OneHandedMode.OFF),
+            )
+        val oneHandedMode: StateFlow<OneHandedMode> = _oneHandedMode.asStateFlow()
+
+        private val _oneHandedWidthFraction =
+            MutableStateFlow(
+                prefs
+                    .getFloat("one_handed_width_fraction", DEFAULT_ONE_HANDED_WIDTH_FRACTION)
+                    .coerceIn(MIN_ONE_HANDED_WIDTH_FRACTION, MAX_ONE_HANDED_WIDTH_FRACTION),
+            )
+        val oneHandedWidthFraction: StateFlow<Float> = _oneHandedWidthFraction.asStateFlow()
+
+        private val _volumeControlsOnLeft =
+            MutableStateFlow(prefs.getBoolean("volume_controls_on_left", false))
+        val volumeControlsOnLeft: StateFlow<Boolean> = _volumeControlsOnLeft.asStateFlow()
 
         /**
          * Whether two quick spaces become a full stop and a space.
@@ -222,7 +254,7 @@ class KeyboardPreferences
         val voiceOnboardingDone: StateFlow<Boolean> = _voiceOnboardingDone.asStateFlow()
 
         private val _voiceWifiOnlyDownloads =
-            MutableStateFlow(prefs.getBoolean("voice_wifi_only_downloads", true))
+            MutableStateFlow(prefs.getBoolean("voice_wifi_only_downloads", false))
         val voiceWifiOnlyDownloads: StateFlow<Boolean> = _voiceWifiOnlyDownloads.asStateFlow()
 
         private val _voiceAutoStopDelayMs =
@@ -409,6 +441,33 @@ class KeyboardPreferences
             _showNumberRow.value = show
         }
 
+        fun setShowArrowRow(show: Boolean) {
+            prefs.edit().putBoolean("show_arrow_row", show).apply()
+            _showArrowRow.value = show
+        }
+
+        fun setOneHandedMode(mode: OneHandedMode) {
+            prefs.edit().putString("one_handed_mode", mode.name).apply()
+            _oneHandedMode.value = mode
+        }
+
+        fun setOneHandedWidthFraction(fraction: Float) {
+            val clamped =
+                fraction.coerceIn(MIN_ONE_HANDED_WIDTH_FRACTION, MAX_ONE_HANDED_WIDTH_FRACTION)
+            prefs.edit().putFloat("one_handed_width_fraction", clamped).apply()
+            _oneHandedWidthFraction.value = clamped
+        }
+
+        fun resetOneHandedSize() {
+            setOneHandedWidthFraction(DEFAULT_ONE_HANDED_WIDTH_FRACTION)
+            resetKeyboardSize()
+        }
+
+        fun setVolumeControlsOnLeft(onLeft: Boolean) {
+            prefs.edit().putBoolean("volume_controls_on_left", onLeft).apply()
+            _volumeControlsOnLeft.value = onLeft
+        }
+
         /** [intensity] is a slider percentage, 0-100. Zero is valid and means silent. */
         fun setHapticsIntensity(intensity: Int) {
             val clamped = intensity.coerceIn(0, 100)
@@ -541,6 +600,10 @@ class KeyboardPreferences
             const val MAX_KEY_SIZE_PERCENT = 130
 
             const val DEFAULT_KEYBOARD_HEIGHT_PERCENT = 100
+
+            const val DEFAULT_ONE_HANDED_WIDTH_FRACTION = 0.82f
+            const val MIN_ONE_HANDED_WIDTH_FRACTION = 0.65f
+            const val MAX_ONE_HANDED_WIDTH_FRACTION = 0.95f
 
             /** Below this the keys are too short to hit; above it the host app disappears. */
             const val MIN_KEYBOARD_HEIGHT_PERCENT = 70

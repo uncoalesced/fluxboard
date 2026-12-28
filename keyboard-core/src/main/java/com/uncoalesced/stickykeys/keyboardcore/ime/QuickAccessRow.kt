@@ -144,6 +144,7 @@ internal fun QuickAccessRow(
     palette: StickyKeysColors,
     privateMode: Boolean,
     fieldKind: FieldKind = FieldKind.NORMAL,
+    volumeControlsOnLeft: Boolean = false,
     onAction: (QuickAction) -> Unit,
     onMedia: (MediaTransport.Action) -> Unit,
     isMediaPlaying: () -> Boolean,
@@ -158,6 +159,7 @@ internal fun QuickAccessRow(
         Column(modifier = Modifier.fillMaxWidth()) {
             MediaRow(
                 palette = palette,
+                volumeControlsOnLeft = volumeControlsOnLeft,
                 onMedia = onMedia,
                 isMediaPlaying = isMediaPlaying,
             )
@@ -224,6 +226,7 @@ internal fun QuickAccessRow(
 @Composable
 private fun MediaRow(
     palette: StickyKeysColors,
+    volumeControlsOnLeft: Boolean = false,
     onMedia: (MediaTransport.Action) -> Unit,
     isMediaPlaying: () -> Boolean,
 ) {
@@ -232,13 +235,14 @@ private fun MediaRow(
     var playing by remember { mutableStateOf(false) }
     var speakerExpanded by remember { mutableStateOf(false) }
     var volumeTapCounter by remember { mutableIntStateOf(0) }
+    var volumeHoldActive by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         playing = withContext(Dispatchers.IO) { isMediaPlaying() }
     }
 
-    LaunchedEffect(speakerExpanded, volumeTapCounter) {
-        if (speakerExpanded) {
+    LaunchedEffect(speakerExpanded, volumeTapCounter, volumeHoldActive) {
+        if (speakerExpanded && !volumeHoldActive) {
             delay(3_500L)
             speakerExpanded = false
         }
@@ -335,11 +339,12 @@ private fun MediaRow(
             }
         }
 
-        // Right-corner expandable Speaker volume control (- on left, + on right)
+        // Corner expandable Speaker volume control (- on left, + on right); supports Left/Right
+        // placement toggle so LineageOS's right-side OS volume rocker does not cover it.
         Row(
             modifier =
                 Modifier
-                    .align(Alignment.CenterEnd)
+                    .align(if (volumeControlsOnLeft) Alignment.CenterStart else Alignment.CenterEnd)
                     .height(34.dp)
                     .clip(RoundedCornerShape(50))
                     .background(capsuleBg)
@@ -381,6 +386,13 @@ private fun MediaRow(
                     burstColor = capsuleAccent,
                     description = "Decrease volume",
                     onPressDown = { haptics?.performVolumeStepHaptic(isUp = false) },
+                    repeatOnHold = true,
+                    onHoldStateChange = { holding -> volumeHoldActive = holding },
+                    onRepeatTick = {
+                        MediaTransport.adjustVolume(context, raise = false)
+                        haptics?.performVolumeStepHaptic(isUp = false)
+                        volumeTapCounter++
+                    },
                     onClick = {
                         MediaTransport.adjustVolume(context, raise = false)
                         volumeTapCounter++
@@ -399,6 +411,13 @@ private fun MediaRow(
                     burstColor = capsuleAccent,
                     description = "Increase volume",
                     onPressDown = { haptics?.performVolumeStepHaptic(isUp = true) },
+                    repeatOnHold = true,
+                    onHoldStateChange = { holding -> volumeHoldActive = holding },
+                    onRepeatTick = {
+                        MediaTransport.adjustVolume(context, raise = true)
+                        haptics?.performVolumeStepHaptic(isUp = true)
+                        volumeTapCounter++
+                    },
                     onClick = {
                         MediaTransport.adjustVolume(context, raise = true)
                         volumeTapCounter++
@@ -428,6 +447,9 @@ private fun CircularTapBurstButton(
     onPressDown: () -> Unit,
     onClick: () -> Unit,
     containerColor: Color = Color.Transparent,
+    repeatOnHold: Boolean = false,
+    onHoldStateChange: (Boolean) -> Unit = {},
+    onRepeatTick: () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -447,6 +469,17 @@ private fun CircularTapBurstButton(
                     )
                 }
             }
+        }
+    }
+
+    LaunchedEffect(pressed, repeatOnHold) {
+        if (!repeatOnHold) return@LaunchedEffect
+        onHoldStateChange(pressed)
+        if (!pressed) return@LaunchedEffect
+        delay(300L)
+        while (true) {
+            onRepeatTick()
+            delay(90L)
         }
     }
 

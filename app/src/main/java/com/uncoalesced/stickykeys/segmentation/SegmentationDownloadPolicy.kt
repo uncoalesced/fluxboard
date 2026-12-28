@@ -38,21 +38,35 @@ object SegmentationDownloadPolicy {
             "objects.githubusercontent.com",
             "release-assets.githubusercontent.com",
             "github-releases.githubusercontent.com",
+            "huggingface.co",
         )
 
-    fun isAllowedUrl(downloadUrl: String): Boolean =
-        downloadUrl.startsWith(SegmentationManifest.ALLOWED_MODELS_BASE_URL) &&
+    private val ALLOWED_REDIRECT_SUFFIXES =
+        listOf(
+            ".hf.co",
+            ".huggingface.co",
+        )
+
+    fun isAllowedUrl(downloadUrl: String): Boolean {
+        val allowedPrefix =
+            downloadUrl.startsWith(SegmentationManifest.ALLOWED_MODELS_BASE_URL) ||
+                downloadUrl.startsWith("https://huggingface.co/studioludens/")
+        return allowedPrefix &&
             !downloadUrl.contains("..") &&
             !downloadUrl.contains('?') &&
             !downloadUrl.contains('#') &&
             !downloadUrl.contains('@')
+    }
 
     fun isAllowedRedirectUrl(redirectUrl: String): Boolean {
         val uri = runCatching { URI(redirectUrl) }.getOrNull() ?: return false
         if (!uri.scheme.equals("https", ignoreCase = true)) return false
         if (uri.userInfo != null) return false
         val host = uri.host?.lowercase() ?: return false
-        if (host !in ALLOWED_REDIRECT_HOSTS) return false
+        val hostAllowed =
+            host in ALLOWED_REDIRECT_HOSTS ||
+                ALLOWED_REDIRECT_SUFFIXES.any { suffix -> host.endsWith(suffix) }
+        if (!hostAllowed) return false
         if (uri.path.orEmpty().contains("..")) return false
         return true
     }

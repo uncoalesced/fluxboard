@@ -37,7 +37,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -480,7 +479,7 @@ fun AppSettingsScreen(
                     text = "${stringResource(R.string.app_name)} ${BuildConfig.VERSION_NAME}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 4.dp, bottom = 24.dp),
+                    modifier = Modifier.padding(start = 4.dp, bottom = 88.dp),
                 )
             }
         }
@@ -559,9 +558,7 @@ private fun ThirdPartyNoticesDialog(onDismiss: () -> Unit) {
                 )
                 Text(
                     text =
-                        "Optional cutout models (sticker-models-v1):\n" +
-                            "- U2NetP Fast 320px (Apache-2.0; rembg ONNX MIT)\n" +
-                            "- ISNet General INT8 QDQ (MIT; DIS Apache-2.0)\n" +
+                        "Optional cutout model (Studio):\n" +
                             "- BiRefNet-Lite FP16 512px (MIT)",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -688,11 +685,17 @@ private fun CutoutModelTierSection(viewModel: AppSettingsViewModel) {
     )
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        manifest?.models?.forEach { spec ->
+        val studioModels =
+            manifest
+                ?.models
+                ?.filter {
+                    it.tier ==
+                        com.uncoalesced.stickykeys.stickercore.segmentation.SegmentationTier.STUDIO
+                }.orEmpty()
+        studioModels.forEach { spec ->
             val installed = spec.id in installedIds
             val progress = downloads[spec.id]
             val isRunning = progress?.isRunning == true
-            val isSelected = selectedTier == spec.tier
             val error = progress?.errorMessage
             val needsMeteredConfirm = error?.contains("mobile data", ignoreCase = true) == true
 
@@ -702,35 +705,26 @@ private fun CutoutModelTierSection(viewModel: AppSettingsViewModel) {
                 border =
                     BorderStroke(
                         1.dp,
-                        if (isSelected) {
+                        if (installed) {
                             StickyKeysTheme.colors.primary
                         } else {
                             StickyKeysTheme.colors.outline
                         },
                     ),
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable(role = Role.RadioButton) {
-                            viewModel.selectCutoutTier(spec.tier)
-                        },
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RadioButton(
-                            selected = isSelected,
-                            onClick = { viewModel.selectCutoutTier(spec.tier) },
-                        )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text =
-                                    "${spec.tier.displayLabel} · " +
+                                    "BiRefNet-Lite FP16 · " +
                                         "${formatModelSizeMb(spec.diskBytes)}",
                                 style = MaterialTheme.typography.titleSmall,
                             )

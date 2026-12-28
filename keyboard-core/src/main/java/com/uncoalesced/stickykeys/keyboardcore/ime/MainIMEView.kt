@@ -159,6 +159,7 @@ fun MainIMEView(
     val heightPercent by typingViewModel.keyboardHeightPercent.collectAsState()
     val bottomPaddingDp by typingViewModel.keyboardBottomPaddingDp.collectAsState()
     val numberRowShown by typingViewModel.showNumberRow.collectAsState()
+    val arrowRowShown by typingViewModel.showArrowRow.collectAsState()
     val keySizePercent by typingViewModel.keySizePercent.collectAsState()
     val showKeyHints by typingViewModel.showKeyHints.collectAsState()
     // Session-scoped, and cleared by the view model along with every other latch when a new
@@ -169,6 +170,7 @@ fun MainIMEView(
             heightPercent,
             bottomPaddingDp,
             numberRowShown,
+            arrowRowShown,
             keySizePercent,
             showKeyHints,
         ) {
@@ -190,6 +192,7 @@ fun MainIMEView(
                 // which is what `dimens.xml` says the value is for: one number, every mode, so
                 // switching changes what is drawn and never how tall the window is.
                 showNumberRow = numberRowShown,
+                showArrowRow = arrowRowShown,
                 showKeyHints = showKeyHints,
             )
         }

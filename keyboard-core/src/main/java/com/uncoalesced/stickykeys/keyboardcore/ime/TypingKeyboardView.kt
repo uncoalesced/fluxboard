@@ -18,8 +18,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -55,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.uncoalesced.stickykeys.keyboardcore.R
 import com.uncoalesced.stickykeys.keyboardcore.clipboard.visibleClip
+import com.uncoalesced.stickykeys.keyboardcore.data.local.OneHandedMode
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.TouchPoint
 import com.uncoalesced.stickykeys.keyboardcore.theme.KeyStyle
 import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysTheme
@@ -430,24 +436,24 @@ fun TypingKeyboardView(
     // keyboard.
     val resizing by typingViewModel.resizeMode.collectAsState()
     val heightPercent by typingViewModel.keyboardHeightPercent.collectAsState()
+    val showArrowRow by typingViewModel.showArrowRow.collectAsState()
+    val oneHandedMode by typingViewModel.oneHandedMode.collectAsState()
+    val oneHandedWidthFraction by typingViewModel.oneHandedWidthFraction.collectAsState()
+    val volumeControlsOnLeft by typingViewModel.volumeControlsOnLeft.collectAsState()
+    val isOneHanded = !isEmojiSearchKeyboard && oneHandedMode != OneHandedMode.OFF
+    val screenWidthPx = with(density) { configuration.screenWidthDp.dp.toPx() }.coerceAtLeast(1f)
 
     Column(modifier = Modifier.fillMaxWidth()) {
         if (!isEmojiSearchKeyboard) {
             if (resizing) {
                 Spacer(modifier = Modifier.height(rememberResizeHeadroom(panelHeight)))
-                KeyboardResizeBar(
-                    onHeightDelta = { steps ->
-                        typingViewModel.setKeyboardHeightPercent(heightPercent + steps)
-                    },
-                    onReset = typingViewModel::resetKeyboardSize,
-                    onDone = { typingViewModel.setResizeMode(false) },
-                )
             } else {
                 QuickAccessRow(
                     expanded = quickExpanded,
                     palette = StickyKeysTheme.colors,
                     privateMode = privateMode,
                     fieldKind = fieldKind,
+                    volumeControlsOnLeft = volumeControlsOnLeft,
                     onAction = onQuickAction,
                     onMedia = onMediaAction,
                     isMediaPlaying = isMediaPlayingCheck,
@@ -455,185 +461,436 @@ fun TypingKeyboardView(
             }
         }
 
-        // Everything below here is the unchanging part: one fixed height, shared with the
-        // sticker and clipboard panels, so switching mode changes what is drawn and never
-        // how tall this section is.
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .height(
-                        if (isEmojiSearchKeyboard) {
-                            (panelHeight - stripHeight).coerceAtLeast(140.dp)
-                        } else {
-                            panelHeight
-                        },
-                    ),
-        ) {
-            if (bgBitmap != null) {
-                Image(
-                    bitmap = bgBitmap,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    // Fades the image itself. Distinct from imageOverlayOpacity below, which
-                    // darkens *over* it for legibility -- so a busy photo can be softened
-                    // without also blackening the keyboard.
-                    alpha = (activeTheme?.keyStyle ?: KeyStyle.Default).backgroundImageOpacity,
-                    modifier = Modifier.matchParentSize(),
-                )
-                // Legibility scrim: light frosted on light themes, dark on dark themes.
-                val scrimColor =
-                    if (activeTheme?.isLight == true) Color.White else Color.Black
-                Box(
-                    modifier =
-                        Modifier
-                            .matchParentSize()
-                            .background(
-                                scrimColor.copy(
-                                    alpha =
-                                        activeTheme?.imageOverlayOpacity ?: 0.4f,
-                                ),
-                            ),
-                )
-            }
-
-            val bgGradient = StickyKeysTheme.backgroundGradient
-            val panelBackgroundModifier =
-                when {
-                    bgBitmap != null -> Modifier.background(Color.Transparent)
-                    bgGradient.colors.size >= 2 -> {
-                        Modifier.drawBehind {
-                            val rad = Math.toRadians(bgGradient.angleDegrees.toDouble())
-                            val dx = cos(rad).toFloat() * size.width * 0.5f
-                            val dy = sin(rad).toFloat() * size.height * 0.5f
-                            val center = Offset(size.width * 0.5f, size.height * 0.5f)
-                            drawRect(
-                                brush =
-                                    Brush.linearGradient(
-                                        colors = bgGradient.colors,
-                                        start = Offset(center.x - dx, center.y - dy),
-                                        end = Offset(center.x + dx, center.y + dy),
-                                    ),
-                            )
-                        }
-                    }
-                    else -> Modifier.background(StickyKeysTheme.colors.background)
-                }
-            val stripColor =
-                StickyKeysTheme.roleColors.toolbarSurface ?: StickyKeysTheme.colors.surface
-
-            Column(
+        val keyboardPanelContent: @Composable () -> Unit = {
+            // Everything below here is the unchanging part: one fixed height, shared with the
+            // sticker and clipboard panels, so switching mode changes what is drawn and never
+            // how tall this section is.
+            Box(
                 modifier =
                     Modifier
-                        .fillMaxSize()
-                        .then(panelBackgroundModifier)
-                        // Vertical only. The side margin is handed to the key grid as
-                        // edgeInset instead, so the outermost keys own it rather than it
-                        // being a strip down each edge where a tap types nothing (4R.1).
-                        .padding(vertical = contentPadding),
+                        .fillMaxWidth()
+                        .height(
+                            if (isEmojiSearchKeyboard) {
+                                (panelHeight - stripHeight).coerceAtLeast(140.dp)
+                            } else {
+                                panelHeight
+                            },
+                        ),
             ) {
-                // Suggestion strip; also carries the passive incognito indicator.
-                if (!isEmojiSearchKeyboard) {
-                    Row(
+                if (bgBitmap != null) {
+                    Image(
+                        bitmap = bgBitmap,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        alpha = (activeTheme?.keyStyle ?: KeyStyle.Default).backgroundImageOpacity,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                    val scrimColor =
+                        if (activeTheme?.isLight == true) Color.White else Color.Black
+                    Box(
                         modifier =
                             Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = contentPadding)
-                                .height(stripHeight)
-                                .background(stripColor)
-                                .padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        QuickAccessToggle(
-                            expanded = quickExpanded,
-                            palette = StickyKeysTheme.colors,
-                            onToggle = { quickExpanded = !quickExpanded },
-                            modifier = Modifier.padding(end = 6.dp),
-                        )
-                        if (incognito) {
-                            Icon(
-                                imageVector = Icons.Default.Lock,
-                                contentDescription =
-                                    if (privateMode) {
-                                        "Private mode on: nothing typed is being learned"
-                                    } else {
-                                        "Incognito: typing is not being learned"
-                                    },
-                                tint = StickyKeysTheme.colors.onSurfaceVariant,
-                                modifier =
-                                    Modifier
-                                        .padding(end = 8.dp)
-                                        .size(16.dp)
-                                        .semantics { liveRegion = LiveRegionMode.Polite },
-                            )
-                        }
-                        SuggestionAndVoiceStrip(
-                            voiceState = voiceState,
-                            suggestionsState = typingViewModel.suggestions,
-                            undoStateFlow = typingViewModel.undoState,
-                            incognito = incognito,
-                            fieldKind = fieldKind,
-                            shownClip = shownClip,
-                            clipPreview = clipPreview,
-                            onSuggestionTap = onSuggestionTap,
-                            onClipChipTap = onClipChipTap,
-                            onUndoTap = onUndoTap,
-                            onMicClick = onMicClick,
-                            onVoiceStopClick = onVoiceStopClick,
-                            onVoiceCancelClick = onVoiceCancelClick,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                                .matchParentSize()
+                                .background(
+                                    scrimColor.copy(
+                                        alpha =
+                                            activeTheme?.imageOverlayOpacity ?: 0.4f,
+                                    ),
+                                ),
+                    )
                 }
 
-                // Grid and trail share one Box so the trail can be drawn in the same
-                // coordinate space without the grid knowing it exists.
-                val numpad = mode == KeyboardMode.NUMPAD
-                val gridWeight = if (numpad) NUMPAD_GRID_UNITS else 1f
-                Row(modifier = Modifier.weight(1f)) {
-                    if (numpad) {
-                        NumpadSymbolColumn(
-                            symbols = numpadSymbols,
-                            hasBackgroundImage = bgBitmap != null,
-                            onKeyPress = onKeyPress,
+                val bgGradient = StickyKeysTheme.backgroundGradient
+                val panelBackgroundModifier =
+                    when {
+                        bgBitmap != null -> Modifier.background(Color.Transparent)
+                        bgGradient.colors.size >= 2 -> {
+                            Modifier.drawBehind {
+                                val rad = Math.toRadians(bgGradient.angleDegrees.toDouble())
+                                val dx = cos(rad).toFloat() * size.width * 0.5f
+                                val dy = sin(rad).toFloat() * size.height * 0.5f
+                                val center = Offset(size.width * 0.5f, size.height * 0.5f)
+                                drawRect(
+                                    brush =
+                                        Brush.linearGradient(
+                                            colors = bgGradient.colors,
+                                            start = Offset(center.x - dx, center.y - dy),
+                                            end = Offset(center.x + dx, center.y + dy),
+                                        ),
+                                )
+                            }
+                        }
+                        else -> Modifier.background(StickyKeysTheme.colors.background)
+                    }
+                val stripColor =
+                    StickyKeysTheme.roleColors.toolbarSurface ?: StickyKeysTheme.colors.surface
+
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .then(panelBackgroundModifier)
+                            .padding(vertical = contentPadding),
+                ) {
+                    if (!isEmojiSearchKeyboard) {
+                        Row(
                             modifier =
                                 Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .padding(start = contentPadding),
-                        )
-                    }
-                    Box(modifier = Modifier.weight(gridWeight).fillMaxHeight()) {
-                        KeyboardRowsView(
-                            keyRows = keyRows,
-                            mode = mode,
-                            palette = StickyKeysTheme.colors,
-                            hasBackgroundImage = bgBitmap != null,
-                            onKeyPress = onKeyPress,
-                            onKeyRevoke = onKeyRevoke,
-                            modifier = Modifier.fillMaxSize(),
-                            onScrub = onScrub,
-                            onDeleteWord = onDeleteWord,
-                            glide = if (glideEnabled) glideTracker else null,
-                            onGlide = onGlide,
-                            enterAction = enterAction,
-                            edgeInset = contentPadding,
-                            startEdgeInset = if (numpad) 0.dp else contentPadding,
-                            onTouchPress = onTouchPress,
-                        )
-                        if (glideEnabled) {
-                            GlideTrailOverlay(glideTracker = glideTracker)
+                                    .fillMaxWidth()
+                                    .padding(horizontal = contentPadding)
+                                    .height(stripHeight)
+                                    .background(stripColor)
+                                    .padding(horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            QuickAccessToggle(
+                                expanded = quickExpanded,
+                                palette = StickyKeysTheme.colors,
+                                onToggle = { quickExpanded = !quickExpanded },
+                                modifier = Modifier.padding(end = 6.dp),
+                            )
+                            if (incognito) {
+                                Icon(
+                                    imageVector = Icons.Default.Lock,
+                                    contentDescription =
+                                        if (privateMode) {
+                                            "Private mode on: nothing typed is being learned"
+                                        } else {
+                                            "Incognito: typing is not being learned"
+                                        },
+                                    tint = StickyKeysTheme.colors.onSurfaceVariant,
+                                    modifier =
+                                        Modifier
+                                            .padding(end = 8.dp)
+                                            .size(16.dp)
+                                            .semantics { liveRegion = LiveRegionMode.Polite },
+                                )
+                            }
+                            SuggestionAndVoiceStrip(
+                                voiceState = voiceState,
+                                suggestionsState = typingViewModel.suggestions,
+                                undoStateFlow = typingViewModel.undoState,
+                                incognito = incognito,
+                                fieldKind = fieldKind,
+                                shownClip = shownClip,
+                                clipPreview = clipPreview,
+                                onSuggestionTap = onSuggestionTap,
+                                onClipChipTap = onClipChipTap,
+                                onUndoTap = onUndoTap,
+                                onMicClick = onMicClick,
+                                onVoiceStopClick = onVoiceStopClick,
+                                onVoiceCancelClick = onVoiceCancelClick,
+                                modifier = Modifier.weight(1f),
+                            )
                         }
                     }
+
+                    val numpad = mode == KeyboardMode.NUMPAD
+                    val gridWeight = if (numpad) NUMPAD_GRID_UNITS else 1f
+                    Row(modifier = Modifier.weight(1f)) {
+                        if (numpad) {
+                            NumpadSymbolColumn(
+                                symbols = numpadSymbols,
+                                hasBackgroundImage = bgBitmap != null,
+                                onKeyPress = onKeyPress,
+                                modifier =
+                                    Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .padding(start = contentPadding),
+                            )
+                        }
+                        Box(modifier = Modifier.weight(gridWeight).fillMaxHeight()) {
+                            KeyboardRowsView(
+                                keyRows = keyRows,
+                                mode = mode,
+                                palette = StickyKeysTheme.colors,
+                                hasBackgroundImage = bgBitmap != null,
+                                onKeyPress = onKeyPress,
+                                onKeyRevoke = onKeyRevoke,
+                                modifier = Modifier.fillMaxSize(),
+                                onScrub = onScrub,
+                                onDeleteWord = onDeleteWord,
+                                glide = if (glideEnabled) glideTracker else null,
+                                onGlide = onGlide,
+                                enterAction = enterAction,
+                                edgeInset = contentPadding,
+                                startEdgeInset = if (numpad) 0.dp else contentPadding,
+                                onTouchPress = onTouchPress,
+                            )
+                            if (glideEnabled) {
+                                GlideTrailOverlay(glideTracker = glideTracker)
+                            }
+                        }
+                    }
+
+                    if (!isEmojiSearchKeyboard && showArrowRow) {
+                        NavigationArrowRow(
+                            onMoveCursor = { move ->
+                                typingViewModel.performKeyPressHaptic()
+                                keyboardController.moveCursor(move, extend = false)
+                            },
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(ARROW_ROW_HEIGHT)
+                                    .padding(horizontal = contentPadding),
+                        )
+                    }
+                }
+
+                if (!isEmojiSearchKeyboard) {
+                    VoiceAuroraOverlay(
+                        voiceStateFlow = voiceState,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                }
+
+                if (!isEmojiSearchKeyboard && resizing) {
+                    KeyboardResizeOverlay(
+                        oneHanded = isOneHanded,
+                        dockRight = oneHandedMode == OneHandedMode.RIGHT,
+                        onHeightDelta = { steps ->
+                            typingViewModel.setKeyboardHeightPercent(heightPercent + steps)
+                        },
+                        onWidthDeltaPx = { deltaPx ->
+                            typingViewModel.setOneHandedWidthFraction(
+                                oneHandedWidthFraction + (deltaPx / screenWidthPx),
+                            )
+                        },
+                        onReset = {
+                            if (isOneHanded) {
+                                typingViewModel.resetOneHandedSize()
+                            } else {
+                                typingViewModel.resetKeyboardSize()
+                            }
+                        },
+                        onDone = { typingViewModel.setResizeMode(false) },
+                        modifier = Modifier.matchParentSize(),
+                    )
                 }
             }
+        }
 
-            if (!isEmojiSearchKeyboard) {
-                VoiceAuroraOverlay(
-                    voiceStateFlow = voiceState,
-                    modifier = Modifier.matchParentSize(),
+        if (isOneHanded) {
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .background(StickyKeysTheme.colors.background),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (oneHandedMode == OneHandedMode.RIGHT) {
+                    OneHandedSideGutter(
+                        dockedRight = true,
+                        onExpand = { typingViewModel.setOneHandedMode(OneHandedMode.OFF) },
+                        onSwitchSide = { typingViewModel.setOneHandedMode(OneHandedMode.LEFT) },
+                        onResize = { typingViewModel.setResizeMode(!resizing) },
+                        modifier =
+                            Modifier
+                                .weight((1f - oneHandedWidthFraction).coerceAtLeast(0.05f))
+                                .height(panelHeight),
+                    )
+                }
+                Box(modifier = Modifier.weight(oneHandedWidthFraction.coerceIn(0.65f, 0.95f))) {
+                    keyboardPanelContent()
+                }
+                if (oneHandedMode == OneHandedMode.LEFT) {
+                    OneHandedSideGutter(
+                        dockedRight = false,
+                        onExpand = { typingViewModel.setOneHandedMode(OneHandedMode.OFF) },
+                        onSwitchSide = { typingViewModel.setOneHandedMode(OneHandedMode.RIGHT) },
+                        onResize = { typingViewModel.setResizeMode(!resizing) },
+                        modifier =
+                            Modifier
+                                .weight((1f - oneHandedWidthFraction).coerceAtLeast(0.05f))
+                                .height(panelHeight),
+                    )
+                }
+            }
+        } else {
+            keyboardPanelContent()
+        }
+    }
+}
+
+@Composable
+private fun NavigationArrowRow(
+    onMoveCursor: (CursorMove) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val iconTint = StickyKeysTheme.colors.onSurfaceVariant
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ArrowNavKey(
+            icon = Icons.Default.KeyboardArrowUp,
+            description = "Cursor up",
+            tint = iconTint,
+            onClick = { onMoveCursor(CursorMove.UP) },
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+        )
+        ArrowNavKey(
+            icon = Icons.Default.KeyboardArrowDown,
+            description = "Cursor down",
+            tint = iconTint,
+            onClick = { onMoveCursor(CursorMove.DOWN) },
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+        )
+        ArrowNavKey(
+            icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+            description = "Cursor left",
+            tint = iconTint,
+            onClick = { onMoveCursor(CursorMove.LEFT) },
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+        )
+        ArrowNavKey(
+            icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            description = "Cursor right",
+            tint = iconTint,
+            onClick = { onMoveCursor(CursorMove.RIGHT) },
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+        )
+    }
+}
+
+@Composable
+private fun ArrowNavKey(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    description: String,
+    tint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier =
+            modifier
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(22.dp),
+        )
+    }
+}
+
+@Composable
+private fun OneHandedSideGutter(
+    dockedRight: Boolean,
+    onExpand: () -> Unit,
+    onSwitchSide: () -> Unit,
+    onResize: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val bg = StickyKeysTheme.colors.surfaceVariant.copy(alpha = 0.72f)
+    val fg = StickyKeysTheme.colors.onSurfaceVariant
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceEvenly,
+    ) {
+        OneHandedGutterButton(
+            description = "Expand to full keyboard",
+            containerColor = bg,
+            contentColor = fg,
+            onClick = onExpand,
+        ) {
+            androidx.compose.foundation.Canvas(modifier = Modifier.size(18.dp)) {
+                val stroke = 2.dp.toPx()
+                val p = size.minDimension * 0.14f
+                val arm = size.minDimension * 0.28f
+                val w = size.width
+                val h = size.height
+                val cap = androidx.compose.ui.graphics.StrokeCap.Round
+                // Diagonal shaft
+                drawLine(fg, Offset(p, h - p), Offset(w - p, p), stroke, cap)
+                // Top-right corner
+                drawLine(fg, Offset(w - p - arm, p), Offset(w - p, p), stroke, cap)
+                drawLine(fg, Offset(w - p, p), Offset(w - p, p + arm), stroke, cap)
+                // Bottom-left corner
+                drawLine(fg, Offset(p, h - p - arm), Offset(p, h - p), stroke, cap)
+                drawLine(fg, Offset(p, h - p), Offset(p + arm, h - p), stroke, cap)
+            }
+        }
+        OneHandedGutterButton(
+            description = if (dockedRight) "Dock keyboard left" else "Dock keyboard right",
+            containerColor = bg,
+            contentColor = fg,
+            onClick = onSwitchSide,
+        ) {
+            Icon(
+                imageVector =
+                    if (dockedRight) {
+                        Icons.AutoMirrored.Filled.KeyboardArrowLeft
+                    } else {
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight
+                    },
+                contentDescription = null,
+                tint = fg,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        OneHandedGutterButton(
+            description = "Resize one-handed keyboard",
+            containerColor = bg,
+            contentColor = fg,
+            onClick = onResize,
+        ) {
+            androidx.compose.foundation.Canvas(modifier = Modifier.size(18.dp)) {
+                val stroke = 2.dp.toPx()
+                val dash =
+                    androidx.compose.ui.graphics.PathEffect.dashPathEffect(
+                        floatArrayOf(3.dp.toPx(), 3.dp.toPx()),
+                    )
+                drawRoundRect(
+                    color = fg,
+                    topLeft = Offset(1.dp.toPx(), 2.dp.toPx()),
+                    size =
+                        androidx.compose.ui.geometry.Size(
+                            size.width - 2.dp.toPx(),
+                            size.height - 4.dp.toPx(),
+                        ),
+                    cornerRadius =
+                        androidx.compose.ui.geometry
+                            .CornerRadius(3.dp.toPx()),
+                    style =
+                        androidx.compose.ui.graphics.drawscope.Stroke(
+                            width = stroke,
+                            pathEffect = dash,
+                        ),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun OneHandedGutterButton(
+    description: String,
+    containerColor: Color,
+    contentColor: Color,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        shape = CircleShape,
+        color = containerColor,
+        contentColor = contentColor,
+        modifier =
+            Modifier
+                .size(40.dp)
+                .clickable(role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = description },
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            content()
         }
     }
 }

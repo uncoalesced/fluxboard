@@ -21,13 +21,21 @@ import java.util.concurrent.atomic.AtomicLong
 @OptIn(ExperimentalCoroutinesApi::class)
 class DecodeCoordinator(
     private val kotlinEngine: DecoderEngine,
-    private val nativeEngine: DecoderEngine? = null,
+    nativeEngine: DecoderEngine? = null,
     private val decodeDispatcher: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1),
-    initialUseNativeDecoder: Boolean = false,
+    initialUseNativeDecoder: Boolean = true,
 ) {
+    @Volatile
+    private var nativeEngine: DecoderEngine? = nativeEngine
+
     /** Runtime kill-switch selecting the native decoder when loaded and ready. */
     @Volatile
     var useNativeDecoder: Boolean = initialUseNativeDecoder
+
+    /** Attaches or clears the native [DecoderEngine] at runtime without recreating the coordinator. */
+    fun attachNativeEngine(engine: DecoderEngine?) {
+        nativeEngine = engine
+    }
 
     private val requestCounter = AtomicLong(0L)
     private val cancelEpoch = AtomicLong(0L)
@@ -287,9 +295,17 @@ class DecodeCoordinator(
         }
     }
 
-    private fun shouldPreferNative(): Boolean =
-        useNativeDecoder && nativeEngine != null && nativeEngine.isReadyForTouch()
+    private fun shouldPreferNative(): Boolean {
+        val engine = nativeEngine
+        return useNativeDecoder && engine != null && engine.isReadyForTouch()
+    }
 
-    private fun selectEngineForWarm(): DecoderEngine =
-        if (shouldPreferNative()) nativeEngine!! else kotlinEngine
+    private fun selectEngineForWarm(): DecoderEngine {
+        val engine = nativeEngine
+        return if (useNativeDecoder && engine != null && engine.isReadyForTouch()) {
+            engine
+        } else {
+            kotlinEngine
+        }
+    }
 }

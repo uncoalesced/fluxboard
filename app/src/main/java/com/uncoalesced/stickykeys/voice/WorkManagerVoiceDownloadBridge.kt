@@ -2,6 +2,7 @@
 package com.uncoalesced.stickykeys.voice
 
 import android.content.Context
+import android.net.ConnectivityManager
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -32,6 +34,8 @@ class WorkManagerVoiceDownloadBridge
     ) : VoiceDownloadBridge {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         private val flows = ConcurrentHashMap<String, StateFlow<VoiceDownloadProgress>>()
+        private val activeWorkIds = ConcurrentHashMap<String, UUID>()
+        private val allowMeteredByModel = ConcurrentHashMap<String, Boolean>()
 
         override fun enqueueDownload(
             modelId: String,
@@ -39,6 +43,9 @@ class WorkManagerVoiceDownloadBridge
         ) {
             val networkType =
                 if (allowMetered) NetworkType.CONNECTED else NetworkType.UNMETERED
+            // Avoid setRequiresStorageNotLow(true) on expedited WorkRequests: Android 12+
+            // JobInfo.Builder rejects that constraint combination. Disk space is checked inside
+            // VoiceModelDownloadWorker via StatFs before downloading.
             val request =
                 OneTimeWorkRequestBuilder<VoiceModelDownloadWorker>()
                     .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
@@ -46,7 +53,6 @@ class WorkManagerVoiceDownloadBridge
                         Constraints
                             .Builder()
                             .setRequiredNetworkType(networkType)
-                            .setRequiresStorageNotLow(true)
                             .build(),
                     ).setInputData(
                         workDataOf(
@@ -56,12 +62,16 @@ class WorkManagerVoiceDownloadBridge
                     ).addTag(uniqueWorkName(modelId))
                     .build()
 
+            activeWorkIds[modelId] = request.id
+            allowMeteredByModel[modelId] = allowMetered
             WorkManager
                 .getInstance(context)
                 .enqueueUniqueWork(uniqueWorkName(modelId), ExistingWorkPolicy.REPLACE, request)
         }
 
         override fun cancelDownload(modelId: String) {
+            activeWorkIds.remove(modelId)
+            allowMeteredByModel.remove(modelId)
             WorkManager.getInstance(context).cancelUniqueWork(uniqueWorkName(modelId))
         }
 
@@ -83,25 +93,60 @@ class WorkManagerVoiceDownloadBridge
             modelId: String,
             infos: List<WorkInfo>,
         ): VoiceDownloadProgress {
-            val info = infos.firstOrNull() ?: return VoiceDownloadProgress(modelId, false, 0)
+            val expectedId = activeWorkIds[modelId]
+            val info =
+                if (expectedId != null) {
+                    infos.firstOrNull { it.id == expectedId }
+                        // Ignore stale terminal results from a superseded attempt while REPLACE
+                        // transitions to the newly enqueued request id.
+                        ?: return VoiceDownloadProgress(
+                            modelId = modelId,
+                            isRunning = true,
+                            progressPercent = 0,
+                        )
+                } else {
+                    infos.firstOrNull() ?: return VoiceDownloadProgress(modelId, false, 0)
+                }
             return when (info.state) {
                 WorkInfo.State.ENQUEUED,
-                WorkInfo.State.RUNNING,
                 WorkInfo.State.BLOCKED,
                 -> {
+                    val allowMetered = allowMeteredByModel[modelId] ?: true
+                    val cm =
+                        context.getSystemService(Context.CONNECTIVITY_SERVICE)
+                            as? ConnectivityManager
+                    if (!allowMetered && cm?.isActiveNetworkMetered == true) {
+                        VoiceDownloadProgress(
+                            modelId = modelId,
+                            isRunning = false,
+                            progressPercent = 0,
+                            errorMessage =
+                                "Waiting for Wi-Fi (turn off Wi-Fi only in Voice Settings)",
+                        )
+                    } else {
+                        val pct = info.progress.getInt(VoiceModelDownloadWorker.KEY_PROGRESS, 0)
+                        VoiceDownloadProgress(modelId, true, pct)
+                    }
+                }
+                WorkInfo.State.RUNNING -> {
                     val pct = info.progress.getInt(VoiceModelDownloadWorker.KEY_PROGRESS, 0)
                     VoiceDownloadProgress(modelId, true, pct)
                 }
-                WorkInfo.State.SUCCEEDED ->
+                WorkInfo.State.SUCCEEDED -> {
+                    activeWorkIds.remove(modelId, info.id)
                     VoiceDownloadProgress(modelId, false, 100)
+                }
                 WorkInfo.State.FAILED -> {
+                    activeWorkIds.remove(modelId, info.id)
                     val err =
                         info.outputData.getString(VoiceModelDownloadWorker.KEY_ERROR)
                             ?: "Download failed"
                     VoiceDownloadProgress(modelId, false, 0, err)
                 }
-                WorkInfo.State.CANCELLED ->
+                WorkInfo.State.CANCELLED -> {
+                    activeWorkIds.remove(modelId, info.id)
                     VoiceDownloadProgress(modelId, false, 0)
+                }
             }
         }
 

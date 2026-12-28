@@ -40,6 +40,11 @@ class ClipChipStripTest {
         every { prefs.autoCorrectEnabled } returns MutableStateFlow(true)
         every { prefs.privateModeEnabled } returns MutableStateFlow(false)
         every { prefs.showNumberRow } returns MutableStateFlow(false)
+        every { prefs.showArrowRow } returns MutableStateFlow(false)
+        every { prefs.oneHandedMode } returns
+            MutableStateFlow(com.uncoalesced.stickykeys.keyboardcore.data.local.OneHandedMode.OFF)
+        every { prefs.oneHandedWidthFraction } returns MutableStateFlow(0.82f)
+        every { prefs.volumeControlsOnLeft } returns MutableStateFlow(false)
         every { prefs.glideTypingEnabled } returns MutableStateFlow(false)
         every { prefs.keySizePercent } returns MutableStateFlow(100)
         every { prefs.keyboardHeightPercent } returns MutableStateFlow(100)

@@ -102,3 +102,10 @@ benchmark-models/
 # Rust build outputs
 rust/*/target/
 
+# Local AI/agent and browser-tooling state
+.claude/
+.gstack/
+
+# Python linter/formatter cache
+.ruff_cache/
+

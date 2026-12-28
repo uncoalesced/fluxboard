@@ -34,17 +34,16 @@ class StickerImportActionsTest {
         }
 
         val root = composeRule.onRoot().getUnclippedBoundsInRoot()
-        val video =
+        val gif =
             composeRule
-                .onNodeWithContentDescription("Import a video clip")
+                .onNodeWithContentDescription("Import GIF or video")
                 .getUnclippedBoundsInRoot()
-        val screenshot =
-            composeRule
-                .onNodeWithContentDescription("Use your latest screenshot")
-                .getUnclippedBoundsInRoot()
+        composeRule
+            .onNodeWithContentDescription("Use your latest screenshot")
+            .assertDoesNotExist()
 
-        assertTrue("left ${video.left}", video.left >= Dp(0f))
-        assertTrue("right ${screenshot.right}", screenshot.right <= root.right)
+        assertTrue("left ${gif.left}", gif.left >= Dp(0f))
+        assertTrue("right ${gif.right}", gif.right <= root.right)
     }
 
     @Test

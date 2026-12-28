@@ -82,9 +82,23 @@ class VoiceModelStore(
             for (record in records) {
                 val spec = manifest.findModel(record.modelId)
                 val dir = modelDir(record.modelId)
-                if (spec == null || !dir.isDirectory || !matchesDisk(spec, dir, record)) {
+                if (spec == null || !dir.isDirectory) {
                     changed = true
                     if (dir.exists() && record.modelId != activeModelId) {
+                        dir.deleteRecursively()
+                    }
+                    continue
+                }
+                if (!matchesDisk(spec, dir, record)) {
+                    // Re-verify SHA-256 before deleting: filesystem mtime drift (backup/restore,
+                    // OTA, or copy) must not wipe a valid installed voice model.
+                    if (verifyDirectoryIntegrity(spec, dir)) {
+                        valid.add(buildRecord(spec, dir))
+                        changed = true
+                        continue
+                    }
+                    changed = true
+                    if (record.modelId != activeModelId) {
                         dir.deleteRecursively()
                     }
                     continue

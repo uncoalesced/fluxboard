@@ -122,7 +122,11 @@ internal fun KeyboardKey(
     val alternateCellWidthPx =
         remember(longPress, availableWidthPx, preferredCellWidthPx) {
             val count = (longPress as? LongPress.Alternates)?.options?.size ?: 1
-            alternateCellWidthPx(count, availableWidthPx, preferredCellWidthPx)
+            alternateCellWidthPx(
+                alternatesColumnCount(count),
+                availableWidthPx,
+                preferredCellWidthPx,
+            )
         }
     val keyStyle = StickyKeysTheme.keyStyle
     val isLightTheme = StickyKeysTheme.colors.isLight

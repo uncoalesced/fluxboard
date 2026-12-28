@@ -121,6 +121,13 @@ class SegmentationModelDownloadWorker
 
                 ensureNotificationChannel()
                 runCatching { setForeground(createForegroundInfo(spec.displayName, 0)) }
+                    .onFailure { t ->
+                        android.util.Log.w(
+                            "FluxBoardCutout",
+                            "Foreground promotion unavailable; continuing download in background",
+                            t,
+                        )
+                    }
                 setProgress(workDataOf(KEY_MODEL_ID to spec.id, KEY_PROGRESS to 0))
 
                 val stagingDir = store.stagingDir(spec.id).apply { mkdirs() }
@@ -134,17 +141,25 @@ class SegmentationModelDownloadWorker
                             if (isStopped) {
                                 return@withLock Result.failure(errorData("Download cancelled"))
                             }
-                            val url = manifest.assetUrlFor(fileSpec)
-                            if (!SegmentationDownloadPolicy.isAllowedUrl(url)) {
+                            val primaryUrl = manifest.assetUrlFor(fileSpec)
+                            if (!SegmentationDownloadPolicy.isAllowedUrl(primaryUrl)) {
                                 stagingDir.deleteRecursively()
                                 return@withLock Result.failure(
                                     errorData("Disallowed download URL"),
                                 )
                             }
+                            val fallbackUrl =
+                                spec.sourceUrl
+                                    ?.takeIf {
+                                        it.isNotBlank() &&
+                                            it != primaryUrl &&
+                                            SegmentationDownloadPolicy.isAllowedUrl(it)
+                                    }
                             downloadAndVerifyFile(
                                 spec = spec,
                                 fileSpec = fileSpec,
-                                initialUrl = url,
+                                initialUrl = primaryUrl,
+                                fallbackUrl = fallbackUrl,
                                 stagingDir = stagingDir,
                                 baseCompletedBytes = completedBytes,
                                 totalModelBytes = totalModelBytes,
@@ -187,6 +202,7 @@ class SegmentationModelDownloadWorker
             spec: SegmentationModelSpec,
             fileSpec: SegmentationFileSpec,
             initialUrl: String,
+            fallbackUrl: String?,
             stagingDir: File,
             baseCompletedBytes: Long,
             totalModelBytes: Long,
@@ -210,10 +226,17 @@ class SegmentationModelDownloadWorker
             }
 
             if (existing < fileSpec.sizeBytes) {
-                val conn = openValidatedConnection(initialUrl, existing)
+                var conn = openValidatedConnection(initialUrl, existing)
+                var code = conn.responseCode
+                if (code == HttpURLConnection.HTTP_NOT_FOUND && fallbackUrl != null) {
+                    conn.disconnect()
+                    existing = 0L
+                    partFile.delete()
+                    conn = openValidatedConnection(fallbackUrl, 0L)
+                    code = conn.responseCode
+                }
                 val cancelHook = coroutineContext[Job]?.invokeOnCompletion { conn.disconnect() }
                 try {
-                    val code = conn.responseCode
                     val append =
                         when (code) {
                             HttpURLConnection.HTTP_PARTIAL -> true

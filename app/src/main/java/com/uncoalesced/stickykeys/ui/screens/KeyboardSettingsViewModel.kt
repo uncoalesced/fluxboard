@@ -60,6 +60,9 @@ class KeyboardSettingsViewModel
         val hapticsIntensity = preferences.hapticsIntensity
 
         val showNumberRow = preferences.showNumberRow
+        val showArrowRow = preferences.showArrowRow
+        val oneHandedMode = preferences.oneHandedMode
+        val volumeControlsOnLeft = preferences.volumeControlsOnLeft
         val keySizePercent = preferences.keySizePercent
         val doubleSpacePeriod = preferences.doubleSpacePeriodEnabled
         val privateMode = preferences.privateModeEnabled
@@ -85,6 +88,14 @@ class KeyboardSettingsViewModel
         fun setPrivateMode(enabled: Boolean) = preferences.setPrivateMode(enabled)
 
         fun setShowNumberRow(show: Boolean) = preferences.setShowNumberRow(show)
+
+        fun setShowArrowRow(show: Boolean) = preferences.setShowArrowRow(show)
+
+        fun setOneHandedMode(
+            mode: com.uncoalesced.stickykeys.keyboardcore.data.local.OneHandedMode,
+        ) = preferences.setOneHandedMode(mode)
+
+        fun setVolumeControlsOnLeft(onLeft: Boolean) = preferences.setVolumeControlsOnLeft(onLeft)
 
         /** Shows or hides the corner symbols. Long-press still types them either way. */
         fun setShowKeyHints(show: Boolean) = preferences.setShowKeyHints(show)

@@ -118,7 +118,16 @@ class VoiceModelDownloadWorker
                 }
 
                 ensureNotificationChannel()
+                // On Android 12+ background IME starts can throw ForegroundServiceStartNotAllowedException;
+                // proceed in normal background worker mode instead of aborting the download.
                 runCatching { setForeground(createForegroundInfo(spec.displayName, 0)) }
+                    .onFailure { t ->
+                        android.util.Log.w(
+                            "FluxBoardVoice",
+                            "Foreground promotion unavailable; continuing download in background",
+                            t,
+                        )
+                    }
                 setProgress(workDataOf(KEY_MODEL_ID to spec.id, KEY_PROGRESS to 0))
 
                 val stagingDir = store.stagingDir(spec.id).apply { mkdirs() }

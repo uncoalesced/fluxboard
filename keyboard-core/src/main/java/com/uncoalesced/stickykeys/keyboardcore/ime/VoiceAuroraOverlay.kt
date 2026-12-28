@@ -1,6 +1,9 @@
 // Engineered by uncoalesced
 package com.uncoalesced.stickykeys.keyboardcore.ime
 
+import android.graphics.RuntimeShader
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -8,6 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -16,16 +20,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.ShaderBrush
 import com.uncoalesced.stickykeys.keyboardcore.theme.LocalAnimatorScale
 import com.uncoalesced.stickykeys.keyboardcore.theme.MotionEaseOut
 import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceSessionState
@@ -35,15 +33,77 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * U-shaped Mosaic aurora + ever-changing reactive dot matrix framing the left, bottom, and right
- * edges of the keyboard during voice input.
+ * Color palette driving [VoiceAuroraOverlay]. Defaults to uncoalesced / FluxBoard brand hues
+ * and is structured as a standalone parameter so themes can supply custom palettes automatically.
+ */
+@Immutable
+data class VoiceAuroraPalette(
+    val primary: Color = Color(0xFFEF2D56),
+    val coral: Color = Color(0xFFFF6B6B),
+    val crimson: Color = Color(0xFF9B1B3B),
+    val plum: Color = Color(0xFFB5179E),
+    val deepViolet: Color = Color(0xFF7B2CBF),
+) {
+    companion object {
+        val BrandDefault = VoiceAuroraPalette()
+    }
+}
+
+private const val AURORA_AGSL = """
+uniform float2 uResolution;
+uniform float uTime;
+uniform float uRms;
+uniform float uAlpha;
+uniform half4 uColor0;
+uniform half4 uColor1;
+uniform half4 uColor2;
+uniform half4 uColor3;
+
+half4 main(float2 fragCoord) {
+    float2 uv = fragCoord / max(uResolution, float2(1.0, 1.0));
+    float t = uTime * 0.42;
+
+    // Soft multi-blob liquid drift inspired by ambient aurora gradients.
+    float2 c0 = float2(0.22 + 0.18 * sin(t * 0.90), 0.78 + 0.14 * cos(t * 0.70));
+    float2 c1 = float2(0.55 + 0.22 * cos(t * 0.63 + 1.1), 0.84 + 0.12 * sin(t * 0.85));
+    float2 c2 = float2(0.80 + 0.16 * sin(t * 0.77 + 2.4), 0.72 + 0.18 * cos(t * 0.68));
+    float2 c3 = float2(0.45 + 0.28 * cos(t * 0.51 + 3.6), 0.45 + 0.20 * sin(t * 0.59));
+
+    float energy = 0.36 + 0.64 * clamp(uRms, 0.0, 1.0);
+    float spread = 0.42 + 0.14 * energy;
+
+    float d0 = exp(-dot(uv - c0, uv - c0) / (spread * spread));
+    float d1 = exp(-dot(uv - c1, uv - c1) / (spread * spread * 1.15));
+    float d2 = exp(-dot(uv - c2, uv - c2) / (spread * spread * 0.95));
+    float d3 = exp(-dot(uv - c3, uv - c3) / (spread * spread * 1.30));
+
+    // Gentle liquid warp so color bands breathe softly upward from the bottom edge.
+    float edgeMask = smoothstep(0.0, 0.92, uv.y) * 0.78 + 0.22;
+    float weight = clamp((d0 + d1 + d2 + d3) * 0.55, 0.0, 1.0);
+
+    half3 rgb =
+        uColor0.rgb * half(d0) +
+        uColor1.rgb * half(d1) +
+        uColor2.rgb * half(d2) +
+        uColor3.rgb * half(d3);
+    rgb /= half(max(d0 + d1 + d2 + d3, 0.001));
+
+    half a = half(weight * edgeMask * energy * uAlpha * 0.52);
+    return half4(rgb * a, a);
+}
+"""
+
+/**
+ * Smooth ambient aurora animation rendered over the keyboard panel during active voice input.
  *
- * Collects [voiceStateFlow] internally so 30 Hz RMS updates repaint only this overlay without
- * recomposing the key grid.
+ * Uses an AGSL [RuntimeShader] on API 33+ for liquid multi-blob color blending modulated by live
+ * microphone RMS amplitude, and falls back to a multi-stop Compose [Canvas] radial-gradient mesh
+ * on API 26-32. Respects reduced motion by rendering a calm static brand glow.
  */
 @Composable
 internal fun VoiceAuroraOverlay(
     voiceStateFlow: StateFlow<VoiceSessionState>,
+    palette: VoiceAuroraPalette = VoiceAuroraPalette.BrandDefault,
     modifier: Modifier = Modifier,
 ) {
     val activeVoice by voiceStateFlow.collectAsState()
@@ -56,11 +116,11 @@ internal fun VoiceAuroraOverlay(
 
     val visibility by animateFloatAsState(
         targetValue = if (isActive) 1f else 0f,
-        animationSpec = tween(durationMillis = if (isActive) 220 else 280, easing = MotionEaseOut),
+        animationSpec = tween(durationMillis = if (isActive) 260 else 320, easing = MotionEaseOut),
         label = "aurora-visibility",
     )
     val smoothRms by animateFloatAsState(
-        targetValue = if (isProcessing) 0.35f else rawRms.coerceIn(0f, 1f),
+        targetValue = if (isProcessing) 0.40f else rawRms.coerceIn(0f, 1f),
         animationSpec =
             spring(
                 dampingRatio = Spring.DampingRatioNoBouncy,
@@ -79,255 +139,132 @@ internal fun VoiceAuroraOverlay(
             withFrameNanos { nowNs ->
                 if (lastNs != 0L) {
                     val dtSec = ((nowNs - lastNs) / 1_000_000_000f).coerceIn(0f, 0.05f)
-                    val speedBoost = 1f + smoothRms * 2.4f
-                    phase = (phase + dtSec * 0.55f * speedBoost) % 1000f
+                    val speedBoost = 1f + smoothRms * 1.4f
+                    phase = (phase + dtSec * 0.65f * speedBoost) % 1000f
                 }
                 lastNs = nowNs
             }
         }
     }
 
-    val particles = remember { buildMosaicMatrixParticles() }
-    val uPath = remember { Path() }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        AgslAuroraCanvas(
+            phase = phase,
+            rms = smoothRms,
+            visibility = visibility,
+            palette = palette,
+            modifier = modifier,
+        )
+    } else {
+        FallbackAuroraCanvas(
+            phase = phase,
+            rms = smoothRms,
+            visibility = visibility,
+            palette = palette,
+            modifier = modifier,
+        )
+    }
+}
 
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+@Composable
+private fun AgslAuroraCanvas(
+    phase: Float,
+    rms: Float,
+    visibility: Float,
+    palette: VoiceAuroraPalette,
+    modifier: Modifier = Modifier,
+) {
+    val shader = remember { RuntimeShader(AURORA_AGSL) }
+    val brush = remember(shader) { ShaderBrush(shader) }
+
+    Canvas(modifier = modifier.fillMaxSize()) {
+        if (size.width <= 1f || size.height <= 1f) return@Canvas
+        shader.setFloatUniform("uResolution", size.width, size.height)
+        shader.setFloatUniform("uTime", phase)
+        shader.setFloatUniform("uRms", rms)
+        shader.setFloatUniform("uAlpha", visibility)
+        shader.setColorUniform("uColor0", palette.primary.toArgbInt())
+        shader.setColorUniform("uColor1", palette.coral.toArgbInt())
+        shader.setColorUniform("uColor2", palette.plum.toArgbInt())
+        shader.setColorUniform("uColor3", palette.deepViolet.toArgbInt())
+        drawRect(brush = brush)
+    }
+}
+
+@Composable
+private fun FallbackAuroraCanvas(
+    phase: Float,
+    rms: Float,
+    visibility: Float,
+    palette: VoiceAuroraPalette,
+    modifier: Modifier = Modifier,
+) {
     Canvas(modifier = modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
         if (w <= 1f || h <= 1f) return@Canvas
 
-        val energy = (0.28f + smoothRms * 0.72f).coerceIn(0.28f, 1f)
-        val bandDepth = (18.dp.toPx() + smoothRms * 22.dp.toPx()) * visibility
-        val shift = (phase * 0.35f) % 1f
-        val auroraColors = rotatedMosaicStops(shift, alpha = visibility * (0.48f + 0.38f * energy))
+        val t = phase * 0.45f
+        val energy = (0.34f + rms * 0.66f).coerceIn(0.34f, 1f)
+        val baseAlpha = visibility * energy * 0.42f
+        val radius = maxOf(w, h) * (0.58f + rms * 0.16f)
 
-        // Bottom horizontal aurora glow (fading upward)
-        drawRect(
-            brush =
-                Brush.verticalGradient(
-                    colors =
-                        listOf(
-                            Color.Transparent,
-                            auroraColors[0].copy(alpha = visibility * 0.16f * energy),
-                            auroraColors[1].copy(alpha = visibility * 0.42f * energy),
-                        ),
-                    startY = (h - bandDepth * 2.1f).coerceAtLeast(0f),
-                    endY = h,
+        val blobs =
+            listOf(
+                Triple(
+                    Offset(
+                        w * (0.22f + 0.16f * sin(t * 1.1f)),
+                        h * (0.82f + 0.12f * cos(t * 0.8f)),
+                    ),
+                    palette.primary,
+                    baseAlpha,
                 ),
-            topLeft = Offset(0f, (h - bandDepth * 2.1f).coerceAtLeast(0f)),
-            size = Size(w, (bandDepth * 2.1f).coerceAtMost(h)),
-        )
-
-        // Left vertical aurora glow (fading inward)
-        drawRect(
-            brush =
-                Brush.horizontalGradient(
-                    colors =
-                        listOf(
-                            auroraColors[2].copy(alpha = visibility * 0.38f * energy),
-                            auroraColors[3].copy(alpha = visibility * 0.14f * energy),
-                            Color.Transparent,
-                        ),
-                    startX = 0f,
-                    endX = (bandDepth * 1.75f).coerceAtMost(w * 0.35f),
+                Triple(
+                    Offset(
+                        w * (0.54f + 0.20f * cos(t * 0.7f + 1.2f)),
+                        h * (0.86f + 0.10f * sin(t * 0.9f)),
+                    ),
+                    palette.coral,
+                    baseAlpha * 0.85f,
                 ),
-            topLeft = Offset.Zero,
-            size = Size((bandDepth * 1.75f).coerceAtMost(w * 0.35f), h),
-        )
-
-        // Right vertical aurora glow (fading inward)
-        val rightWidth = (bandDepth * 1.75f).coerceAtMost(w * 0.35f)
-        drawRect(
-            brush =
-                Brush.horizontalGradient(
-                    colors =
-                        listOf(
-                            Color.Transparent,
-                            auroraColors[4].copy(alpha = visibility * 0.14f * energy),
-                            auroraColors[0].copy(alpha = visibility * 0.38f * energy),
-                        ),
-                    startX = w - rightWidth,
-                    endX = w,
+                Triple(
+                    Offset(
+                        w * (0.82f + 0.14f * sin(t * 0.8f + 2.3f)),
+                        h * (0.76f + 0.14f * cos(t * 0.6f)),
+                    ),
+                    palette.plum,
+                    baseAlpha * 0.90f,
                 ),
-            topLeft = Offset(w - rightWidth, 0f),
-            size = Size(rightWidth, h),
-        )
-
-        // Crisp luminous U-shaped perimeter ribbon hugging left, bottom, and right edges
-        val inset = 2.dp.toPx()
-        val cornerR = 14.dp.toPx()
-        uPath.reset()
-        uPath.moveTo(inset, 0f)
-        uPath.lineTo(inset, h - inset - cornerR)
-        uPath.quadraticTo(inset, h - inset, inset + cornerR, h - inset)
-        uPath.lineTo(w - inset - cornerR, h - inset)
-        uPath.quadraticTo(w - inset, h - inset, w - inset, h - inset - cornerR)
-        uPath.lineTo(w - inset, 0f)
-
-        val sweepBrush =
-            Brush.linearGradient(
-                colors = auroraColors,
-                start = Offset(w * (0.5f + 0.5f * cos(phase * 2.1f)), h * 0.15f),
-                end = Offset(w * (0.5f - 0.5f * cos(phase * 2.1f)), h),
+                Triple(
+                    Offset(
+                        w * (0.48f + 0.24f * cos(t * 0.5f + PI.toFloat())),
+                        h * (0.50f + 0.18f * sin(t * 0.6f)),
+                    ),
+                    palette.crimson,
+                    baseAlpha * 0.60f,
+                ),
             )
 
-        // Soft outer halo along the U
-        drawPath(
-            path = uPath,
-            brush = sweepBrush,
-            alpha = visibility * (0.30f + 0.35f * energy),
-            style =
-                Stroke(
-                    width = 7.dp.toPx() + smoothRms * 6.dp.toPx(),
-                    cap = StrokeCap.Round,
-                    join = StrokeJoin.Round,
-                ),
-        )
-        // Bright inner U core line
-        drawPath(
-            path = uPath,
-            brush = sweepBrush,
-            alpha = visibility * (0.72f + 0.28f * energy),
-            style =
-                Stroke(
-                    width = 2.4.dp.toPx() + smoothRms * 1.4.dp.toPx(),
-                    cap = StrokeCap.Round,
-                    join = StrokeJoin.Round,
-                ),
-        )
-
-        // Ever-changing, well-spaced moving Mosaic dot matrix (circles & rounded squares)
-        val dotBaseSize = 2.6.dp.toPx()
-        val edgeMargin = 8.dp.toPx()
-        val bandThickness = 22.dp.toPx() + smoothRms * 10.dp.toPx()
-        for (p in particles) {
-            val driftT = (p.baseT + phase * p.speed) % 1.0f
-            val wave = sin((phase * 2.5f + p.phaseOffset) * 2f * PI.toFloat())
-            val voicePulse = 1f + smoothRms * (0.85f + 0.45f * wave)
-            val cellSize = dotBaseSize * p.sizeScale * voicePulse
-
-            val pos =
-                positionAlongU(
-                    t = driftT,
-                    lane = p.laneOffset,
-                    wave = wave,
-                    width = w,
-                    height = h,
-                    edgeMargin = edgeMargin,
-                    bandThickness = bandThickness,
-                    smoothRms = smoothRms,
-                )
-
-            val particleAlpha =
-                (visibility * (0.35f + 0.45f * (0.5f + 0.5f * wave)) * (0.75f + 0.25f * energy))
-                    .coerceIn(0f, 0.92f)
-            val color = MOSAIC_PALETTE[p.colorIndex].copy(alpha = particleAlpha)
-
-            if (p.isSquare) {
-                val r = cellSize * 0.18f
-                drawRoundRect(
-                    color = color,
-                    topLeft = Offset(pos.x - cellSize * 0.5f, pos.y - cellSize * 0.5f),
-                    size = Size(cellSize, cellSize),
-                    cornerRadius = CornerRadius(r, r),
-                )
-            } else {
-                drawCircle(
-                    color = color,
-                    radius = cellSize * 0.48f,
-                    center = pos,
-                )
-            }
-        }
-    }
-}
-
-private fun positionAlongU(
-    t: Float,
-    lane: Float,
-    wave: Float,
-    width: Float,
-    height: Float,
-    edgeMargin: Float,
-    bandThickness: Float,
-    smoothRms: Float,
-): Offset {
-    // Perimeter split: 0..0.24 left edge down, 0.24..0.76 bottom edge across, 0.76..1.0 right edge up
-    val depth = edgeMargin + lane * bandThickness + wave * (2.5f + smoothRms * 5f)
-    return when {
-        t < 0.24f -> {
-            val f = t / 0.24f
-            Offset(
-                x = depth.coerceIn(4f, width * 0.16f),
-                y = f * (height - edgeMargin),
-            )
-        }
-        t < 0.76f -> {
-            val f = (t - 0.24f) / 0.52f
-            Offset(
-                x = edgeMargin + f * (width - edgeMargin * 2f).coerceAtLeast(1f),
-                y = (height - depth).coerceIn(height * 0.65f, height - 4f),
-            )
-        }
-        else -> {
-            val f = (t - 0.76f) / 0.24f
-            Offset(
-                x = (width - depth).coerceIn(width * 0.84f, width - 4f),
-                y = (1f - f) * (height - edgeMargin),
+        for ((center, color, alpha) in blobs) {
+            drawCircle(
+                brush =
+                    Brush.radialGradient(
+                        colors = listOf(color.copy(alpha = alpha), Color.Transparent),
+                        center = center,
+                        radius = radius,
+                    ),
+                radius = radius,
+                center = center,
             )
         }
     }
 }
 
-private fun rotatedMosaicStops(
-    shift: Float,
-    alpha: Float,
-): List<Color> {
-    val count = MOSAIC_PALETTE.size
-    val offset = ((shift * count).toInt()) % count
-    return List(count + 1) { idx ->
-        MOSAIC_PALETTE[(idx + offset) % count].copy(alpha = alpha)
-    }
+private fun Color.toArgbInt(): Int {
+    val a = (alpha * 255f + 0.5f).toInt().coerceIn(0, 255)
+    val r = (red * 255f + 0.5f).toInt().coerceIn(0, 255)
+    val g = (green * 255f + 0.5f).toInt().coerceIn(0, 255)
+    val b = (blue * 255f + 0.5f).toInt().coerceIn(0, 255)
+    return (a shl 24) or (r shl 16) or (g shl 8) or b
 }
-
-private data class MosaicParticle(
-    val baseT: Float,
-    val laneOffset: Float,
-    val speed: Float,
-    val sizeScale: Float,
-    val phaseOffset: Float,
-    val colorIndex: Int,
-    val isSquare: Boolean,
-)
-
-private fun buildMosaicMatrixParticles(): List<MosaicParticle> {
-    val total = 40
-    return List(total) { i ->
-        // Well-spaced golden-ratio distribution around the U perimeter so dots never clump
-        val baseT = (i.toFloat() / total + (i % 3) * 0.008f) % 1.0f
-        val laneOffset = ((i * 37) % 100) / 100f
-        val speed = 0.055f + ((i * 19) % 7) * 0.014f
-        val sizeScale = 0.75f + ((i * 29) % 6) * 0.14f
-        val phaseOffset = (i * 0.618f) % 1f
-        val colorIndex = i % MOSAIC_PALETTE.size
-        // Uncoalesced Mosaic proportion: ~63% circles, ~37% rounded squares
-        val isSquare = (i % 8) in setOf(2, 5, 7)
-        MosaicParticle(
-            baseT = baseT,
-            laneOffset = laneOffset,
-            speed = speed,
-            sizeScale = sizeScale,
-            phaseOffset = phaseOffset,
-            colorIndex = colorIndex,
-            isSquare = isSquare,
-        )
-    }
-}
-
-private val MOSAIC_PALETTE =
-    listOf(
-        Color(0xFFEF2D56), // FluxBoard Watermelon
-        Color(0xFFF47790), // Watermelon Tint
-        Color(0xFFF19143), // Sandy Brown
-        Color(0xFFB28F4B), // Moss
-        Color(0xFF748E54), // Palm Leaf
-    )

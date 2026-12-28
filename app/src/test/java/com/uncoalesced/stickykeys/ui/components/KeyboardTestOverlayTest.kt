@@ -53,7 +53,7 @@ class KeyboardTestOverlayTest {
                     TestKeyboardFab(
                         visible = !visible,
                         onClick = { visible = true },
-                        modifier = Modifier.align(Alignment.BottomStart),
+                        modifier = Modifier.align(Alignment.BottomEnd),
                     )
                     KeyboardTestOverlay(
                         visible = visible,
@@ -125,31 +125,33 @@ class KeyboardTestOverlayTest {
     }
 
     @Test
-    fun `opens overlay types clears text and closes via button`() {
+    fun `opens overlay types clears on first close tap and closes on second`() {
         mountOverlayHost()
 
         composeRule.onNodeWithContentDescription("Test keyboard").performClick()
         composeRule
             .onNodeWithText("Type or glide to test your keyboard...")
             .assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Clear test text").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Close test keyboard").assertIsDisplayed()
 
         composeRule.onNode(hasSetTextAction()).performTextInput("hello flux")
         composeRule.onNodeWithText("hello flux").assertIsDisplayed()
 
+        // First tap on X clears text and keeps the overlay open.
         composeRule.onNodeWithContentDescription("Clear test text").performClick()
-        composeRule.onNodeWithContentDescription("Clear test text").assertDoesNotExist()
         composeRule
             .onNodeWithText("Type or glide to test your keyboard...")
             .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Close test keyboard").assertIsDisplayed()
 
+        // Second tap on X (when empty) closes the overlay.
         composeRule.onNodeWithContentDescription("Close test keyboard").performClick()
         composeRule.onNodeWithContentDescription("Close test keyboard").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Test keyboard").assertIsDisplayed()
     }
 
     @Test
-    fun `dismisses overlay on scrim tap and back press`() {
+    fun `dismisses overlay and clears text on scrim tap and back press`() {
         mountOverlayHost()
 
         val dismissScrim =
@@ -158,14 +160,25 @@ class KeyboardTestOverlayTest {
             }
 
         composeRule.onNodeWithContentDescription("Test keyboard").performClick()
+        composeRule.onNode(hasSetTextAction()).performTextInput("draft")
         composeRule.onNode(dismissScrim).performClick()
         composeRule.onNodeWithContentDescription("Close test keyboard").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Test keyboard").assertIsDisplayed()
 
+        // Reopening confirms buffer was cleared on scrim close.
         composeRule.onNodeWithContentDescription("Test keyboard").performClick()
-        composeRule.onNodeWithContentDescription("Close test keyboard").assertIsDisplayed()
+        composeRule
+            .onNodeWithText("Type or glide to test your keyboard...")
+            .assertIsDisplayed()
+        composeRule.onNode(hasSetTextAction()).performTextInput("back draft")
         composeRule.runOnIdle { backDispatcher?.onBackPressed() }
         composeRule.onNodeWithContentDescription("Close test keyboard").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Test keyboard").assertIsDisplayed()
+
+        // Reopening confirms buffer was cleared on Back close.
+        composeRule.onNodeWithContentDescription("Test keyboard").performClick()
+        composeRule
+            .onNodeWithText("Type or glide to test your keyboard...")
+            .assertIsDisplayed()
     }
 }

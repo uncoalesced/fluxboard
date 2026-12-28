@@ -26,6 +26,7 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.uncoalesced.stickykeys.keyboardcore.data.local.KeyboardPreferences
 import com.uncoalesced.stickykeys.keyboardcore.diagnostics.LatencyTracker
+import com.uncoalesced.stickykeys.keyboardcore.domain.decoder.RustDecoderEngine
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.PredictionEngine
 import com.uncoalesced.stickykeys.keyboardcore.haptics.ProvideHapticIndication
 import com.uncoalesced.stickykeys.keyboardcore.ime.ic.InputConnectionController
@@ -153,6 +154,8 @@ class StickyKeysIME :
     }
 
     private var activeVariant: EnglishVariant = EnglishVariant.US
+    private var rustDecoderEngine: RustDecoderEngine? = null
+    private var pendingVoiceAfterPermission = false
 
     private val voiceManifest by lazy { VoiceManifestLoader.loadFromAssets(assets) }
     private val voiceUiState = MutableStateFlow<VoiceSessionState>(VoiceSessionState.Idle)
@@ -165,6 +168,9 @@ class StickyKeysIME :
         super.onCreate()
         savedStateRegistryController.performRestore(null)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+        val nativeEngine = RustDecoderEngine(applicationContext)
+        rustDecoderEngine = nativeEngine
+        typingViewModel().attachNativeDecoderEngine(nativeEngine)
         clipboardHistoryManager.startListening()
         refreshEnglishVariant()
         lifecycleScope.launch {
@@ -341,6 +347,15 @@ class StickyKeysIME :
         if (voiceUiState.value is VoiceSessionState.PermissionRequired) {
             voiceControllerInstance?.resetStateToIdle()
             voiceUiState.value = VoiceSessionState.Idle
+            if (pendingVoiceAfterPermission &&
+                ContextCompat.checkSelfPermission(
+                    this,
+                    Manifest.permission.RECORD_AUDIO,
+                ) == PackageManager.PERMISSION_GRANTED
+            ) {
+                pendingVoiceAfterPermission = false
+                onMicClick()
+            }
         }
         refreshEnglishVariant()
         typingViewModel().onInputStarted(
@@ -451,6 +466,15 @@ class StickyKeysIME :
         if (voiceUiState.value is VoiceSessionState.PermissionRequired) {
             voiceControllerInstance?.resetStateToIdle()
             voiceUiState.value = VoiceSessionState.Idle
+            if (pendingVoiceAfterPermission &&
+                ContextCompat.checkSelfPermission(
+                    this,
+                    Manifest.permission.RECORD_AUDIO,
+                ) == PackageManager.PERMISSION_GRANTED
+            ) {
+                pendingVoiceAfterPermission = false
+                onMicClick()
+            }
         }
         usageLog.onSessionStart()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
@@ -489,6 +513,9 @@ class StickyKeysIME :
         voiceInitJob?.cancel()
         voiceStateMirrorJob?.cancel()
         voiceControllerInstance?.shutdown()
+        typingViewModel().detachNativeDecoderEngine()
+        rustDecoderEngine?.close()
+        rustDecoderEngine = null
         predictionEngine.flushPendingSaves()
         clipboardHistoryManager.stopListening()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
@@ -497,11 +524,19 @@ class StickyKeysIME :
 
     private fun stopVoiceIfActive(commitComposing: Boolean) {
         voiceInitJob?.cancel()
-        if (voiceControllerInstance == null && voiceUiState.value is VoiceSessionState.Idle) return
+        val controller = voiceControllerInstance
+        if (controller == null && voiceUiState.value is VoiceSessionState.Idle) return
+        if (commitComposing && controller != null) {
+            controller.stopListening(
+                commitPending = true,
+                commitTarget = VoiceCommitTarget(::setComposingText, ::finishComposingText),
+            )
+            return
+        }
         if (commitComposing) {
             finishComposingText()
         }
-        voiceControllerInstance?.invalidateAndStopNow()
+        controller?.invalidateAndStopNow()
         voiceUiState.value = VoiceSessionState.Idle
     }
 
@@ -568,6 +603,7 @@ class StickyKeysIME :
                         Manifest.permission.RECORD_AUDIO,
                     ) != PackageManager.PERMISSION_GRANTED
                 ) {
+                    pendingVoiceAfterPermission = true
                     controller.reportPermissionRequired()
                     runCatching {
                         startActivity(
@@ -578,6 +614,7 @@ class StickyKeysIME :
                     }
                     return@launch
                 }
+                pendingVoiceAfterPermission = false
                 val (assessment, installed) =
                     withContext(Dispatchers.IO) {
                         DeviceVoiceProfile.probe(applicationContext) to
@@ -608,15 +645,22 @@ class StickyKeysIME :
                         voiceDownloadJob?.cancel()
                         voiceDownloadJob =
                             lifecycleScope.launch {
+                                var sawRunning = false
                                 bridge.observeDownload(targetId).collect { progress ->
                                     val err = progress.errorMessage
                                     if (progress.isRunning) {
+                                        sawRunning = true
                                         controller.updateDownloadProgress(
                                             progress.modelId,
                                             progress.progressPercent,
                                         )
                                     } else if (err != null) {
-                                        controller.reportError(err)
+                                        if (sawRunning ||
+                                            err.contains("Wi-Fi", ignoreCase = true)
+                                        ) {
+                                            controller.reportError(err)
+                                            voiceDownloadJob?.cancel()
+                                        }
                                     } else {
                                         val nowInstalled =
                                             withContext(Dispatchers.IO) {
@@ -627,6 +671,8 @@ class StickyKeysIME :
                                             }
                                         if (nowInstalled) {
                                             controller.resetStateToIdle()
+                                            voiceDownloadJob?.cancel()
+                                            onMicClick()
                                         }
                                     }
                                 }

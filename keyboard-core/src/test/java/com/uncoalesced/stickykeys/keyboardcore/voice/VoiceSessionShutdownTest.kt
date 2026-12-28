@@ -560,10 +560,6 @@ class VoiceSessionShutdownTest {
                     if (!open) return -1
                     dest.fill(0)
                     chunkCounter++
-                    if (chunkCounter >= 40) {
-                        fedSilenceLatch.countDown()
-                    }
-                    Thread.sleep(5)
                     return dest.size
                 }
 
@@ -603,6 +599,9 @@ class VoiceSessionShutdownTest {
 
                         override fun acceptWaveform(samples: FloatArray) {
                             frames++
+                            if (frames >= 35) {
+                                fedSilenceLatch.countDown()
+                            }
                         }
 
                         override fun isSpeechDetected(): Boolean = frames == 1
@@ -635,7 +634,6 @@ class VoiceSessionShutdownTest {
             commitTarget = VoiceCommitTarget({}, { finishLatch.countDown() }),
         )
         assertTrue(fedSilenceLatch.await(3, TimeUnit.SECONDS))
-        Thread.sleep(60)
         controller.stopListening(commitPending = true)
         assertTrue(finishLatch.await(3, TimeUnit.SECONDS))
         assertEquals(0, transcribeCalls.get())

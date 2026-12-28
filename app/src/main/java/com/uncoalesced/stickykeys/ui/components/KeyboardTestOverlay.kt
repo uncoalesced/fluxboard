@@ -33,7 +33,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -186,15 +185,18 @@ fun KeyboardTestOverlay(
     var wasVisible by remember { mutableStateOf(false) }
 
     val dismiss: () -> Unit = {
+        onValueChange(TextFieldValue(""))
         focusManager.clearFocus(force = true)
         keyboardController?.hide()
         onDismiss()
     }
 
     // Runs outside AnimatedVisibility so programmatic closes (e.g. route changes under
-    // reduced motion) still release focus and hide the IME even if content unmounts at 0 ms.
+    // reduced motion) still release focus, clear text buffers, and hide the IME even if
+    // content unmounts at 0 ms.
     LaunchedEffect(visible) {
         if (wasVisible && !visible) {
+            onValueChange(TextFieldValue(""))
             focusManager.clearFocus(force = true)
             keyboardController?.hide()
         }
@@ -292,29 +294,24 @@ fun KeyboardTestOverlay(
                                     .focusRequester(focusRequester),
                         )
                     }
-                    if (value.text.isNotEmpty()) {
-                        IconButton(
-                            onClick = {
-                                haptics?.performDetentTick()
-                                onValueChange(TextFieldValue(""))
-                            },
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Delete,
-                                contentDescription = TEST_OVERLAY_CLEAR_DESC,
-                                tint = StickyKeysTheme.colors.onSurfaceVariant,
-                            )
-                        }
-                    }
                     IconButton(
                         onClick = {
                             haptics?.performDetentTick()
-                            dismiss()
+                            if (value.text.isNotEmpty()) {
+                                onValueChange(TextFieldValue(""))
+                            } else {
+                                dismiss()
+                            }
                         },
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = TEST_OVERLAY_CLOSE_DESC,
+                            contentDescription =
+                                if (value.text.isNotEmpty()) {
+                                    TEST_OVERLAY_CLEAR_DESC
+                                } else {
+                                    TEST_OVERLAY_CLOSE_DESC
+                                },
                             tint = StickyKeysTheme.colors.onSurface,
                         )
                     }

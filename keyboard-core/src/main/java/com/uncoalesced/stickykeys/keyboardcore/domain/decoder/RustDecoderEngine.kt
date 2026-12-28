@@ -163,6 +163,50 @@ class RustDecoderEngine(
         )
     }
 
+    /** Records an accepted word commit into the native Bloom overlay (privacy-gated in Rust). */
+    fun recordCommit(
+        word: String,
+        prevWord: String?,
+        twoWordsBack: String?,
+        privacyMode: PrivacyMode,
+        increment: Int = 1,
+    ) {
+        val handle = handleRef.get()
+        if (!FluxBoardNative.isLoaded || handle <= 0L || word.isBlank()) return
+        if (privacyMode != PrivacyMode.NORMAL) return
+        DecoderNative.recordCommit(
+            handle = handle,
+            word = word,
+            prevWord = prevWord,
+            twoWordsBack = twoWordsBack,
+            increment = increment,
+            nowMs = System.currentTimeMillis(),
+            privacyMode = toNativePrivacy(privacyMode),
+        )
+    }
+
+    /** Records an autocorrect revert or verbatim override into the native Bloom overlay. */
+    fun recordOverrideOrRevert(
+        typedWord: String,
+        rejectedCorrection: String,
+        prevWord: String?,
+        twoWordsBack: String?,
+        privacyMode: PrivacyMode,
+    ) {
+        val handle = handleRef.get()
+        if (!FluxBoardNative.isLoaded || handle <= 0L) return
+        if (privacyMode != PrivacyMode.NORMAL) return
+        DecoderNative.recordOverrideOrRevert(
+            handle = handle,
+            typedWord = typedWord,
+            rejectedCorrection = rejectedCorrection,
+            prevWord = prevWord,
+            twoWordsBack = twoWordsBack,
+            nowMs = System.currentTimeMillis(),
+            privacyMode = toNativePrivacy(privacyMode),
+        )
+    }
+
     override fun close() {
         val handle = handleRef.getAndSet(0L)
         if (handle > 0L) {

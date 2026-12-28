@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
@@ -62,6 +63,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.uncoalesced.stickykeys.R
 import com.uncoalesced.stickykeys.keyboardcore.data.local.KeyboardPreferences
+import com.uncoalesced.stickykeys.keyboardcore.data.local.OneHandedMode
 import com.uncoalesced.stickykeys.keyboardcore.diagnostics.TypingStatsSnapshot
 import com.uncoalesced.stickykeys.keyboardcore.haptics.LocalHapticsManager
 import com.uncoalesced.stickykeys.keyboardcore.ime.EnglishVariant
@@ -188,7 +190,7 @@ fun KeyboardSettingsScreen(
                     DiagnosticsSection(viewModel = viewModel)
                 }
 
-                Spacer(modifier = Modifier.height(32.dp))
+                Spacer(modifier = Modifier.height(88.dp))
             }
 
             if (showClearLearnedDataDialog) {
@@ -350,12 +352,12 @@ private fun YourTypingSection(
             stats.cleanKeystrokePercent?.let { "$it%" } ?: "-",
         )
         StatRow(
-            "Autocorrect kept",
-            stats.correctionsKeptPercent?.let { "$it%" } ?: "-",
+            "Glide vs. tap",
+            stats.glidePercent?.let { "$it% glide · ${100 - it}% tap" } ?: "-",
         )
         StatRow(
-            "Key response",
-            stats.latency.deliveryAverageMs?.let { "$it ms" } ?: "-",
+            "Autocorrect kept",
+            stats.correctionsKeptPercent?.let { "$it%" } ?: "-",
         )
         Text(
             "Last 7 days",
@@ -664,6 +666,56 @@ private fun SizeAndFeelSection(
                 )
             }
         }
+        if (matchesQuery(searchQuery, "One-handed mode", "left", "right")) {
+            val oneHandedMode by viewModel.oneHandedMode.collectAsStateWithLifecycle()
+            Column(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                Text("One-handed mode", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Dock the keyboard to one side for easier thumb reach.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OneHandedMode.entries.forEach { mode ->
+                        val label =
+                            when (mode) {
+                                OneHandedMode.OFF -> "Off"
+                                OneHandedMode.LEFT -> "Left"
+                                OneHandedMode.RIGHT -> "Right"
+                            }
+                        if (oneHandedMode == mode) {
+                            Button(
+                                onClick = { viewModel.setOneHandedMode(mode) },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(label)
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = { viewModel.setOneHandedMode(mode) },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(label)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (matchesQuery(searchQuery, "Volume controls", "left", "media")) {
+            val volumeControlsOnLeft by viewModel.volumeControlsOnLeft.collectAsStateWithLifecycle()
+            SettingsSwitchRow(
+                title = "Volume controls on left",
+                summary =
+                    "Place the media volume capsule on the left so system volume overlays " +
+                        "do not cover it.",
+                checked = volumeControlsOnLeft,
+                onCheckedChange = { viewModel.setVolumeControlsOnLeft(it) },
+            )
+        }
     }
 }
 
@@ -845,6 +897,15 @@ private fun AppearanceSection(
                 summary = summaryNumberRow,
                 checked = showNumberRow,
                 onCheckedChange = { viewModel.setShowNumberRow(it) },
+            )
+        }
+        if (matchesQuery(searchQuery, "Arrow keys", "navigation", "cursor")) {
+            val showArrowRow by viewModel.showArrowRow.collectAsStateWithLifecycle()
+            SettingsSwitchRow(
+                title = "Arrow keys",
+                summary = "Show a compact cursor navigation row at the bottom of the keyboard.",
+                checked = showArrowRow,
+                onCheckedChange = { viewModel.setShowArrowRow(it) },
             )
         }
         if (matchesQuery(searchQuery, labelKeyHints, summaryKeyHints)) {
@@ -1089,6 +1150,7 @@ private fun percentRange(
     max: Int,
 ): ClosedFloatingPointRange<Float> = min.toFloat()..max.toFloat()
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingsSliderRow(
     title: String,
@@ -1099,6 +1161,24 @@ private fun SettingsSliderRow(
     steps: Int,
     summary: String? = null,
 ) {
+    // Snap discrete values cleanly without rendering tick dots or stop indicators on the track.
+    val stepSize =
+        if (steps > 0) {
+            (valueRange.endInclusive - valueRange.start) / (steps + 1)
+        } else {
+            0f
+        }
+    val snappedOnChange: (Float) -> Unit = { raw ->
+        if (stepSize > 0f) {
+            val idx = kotlin.math.round((raw - valueRange.start) / stepSize)
+            onValueChange(
+                (valueRange.start + idx * stepSize)
+                    .coerceIn(valueRange.start, valueRange.endInclusive),
+            )
+        } else {
+            onValueChange(raw.coerceIn(valueRange.start, valueRange.endInclusive))
+        }
+    }
     Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1120,12 +1200,36 @@ private fun SettingsSliderRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(1f)
+        val fraction =
+            ((value - valueRange.start) / span)
+                .coerceIn(0f, 1f)
+        val activeColor = StickyKeysTheme.colors.primary
+        val inactiveColor = StickyKeysTheme.colors.outline
+        val trackShape = RoundedCornerShape(50)
         Slider(
             value = value,
             colors = brandSliderColors(),
-            onValueChange = onValueChange,
+            onValueChange = snappedOnChange,
             valueRange = valueRange,
-            steps = steps,
+            steps = 0,
+            track = {
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .background(inactiveColor, trackShape),
+                ) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth(fraction)
+                                .fillMaxHeight()
+                                .background(activeColor, trackShape),
+                    )
+                }
+            },
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         )
     }

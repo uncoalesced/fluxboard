@@ -210,9 +210,9 @@
     <string name="onboarding_region_chip_au">AU</string>
     <string name="onboarding_region_chip_ca">CA</string>
     <string name="onboarding_region_chip_in">IN</string>
-    <string name="text_voice_typing">Voice typing (offline)</string>
+    <string name="text_voice_typing">Voice typing</string>
     <string name="text_voice_typing_summary">Download, sideload, or benchmark on-device speech models</string>
-    <string name="voice_settings_title">Voice typing (offline)</string>
+    <string name="voice_settings_title">Voice typing</string>
     <string name="voice_settings_device_profile">Device capability profile</string>
     <string name="voice_settings_model_selection">Model selection</string>
     <string name="voice_settings_wifi_only">Wi-Fi only for models over 100 MB</string>

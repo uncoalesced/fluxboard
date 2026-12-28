@@ -177,6 +177,7 @@ class CutoutViewModel
         private var lastSource: Bitmap? = null
         private var hasAutoStartedForSource = false
 
+        private var hasAutoStartedDownload = false
         private val _sourceState = MutableStateFlow<DecodedImage>(DecodedImage.Loading)
         val sourceState: StateFlow<DecodedImage> = _sourceState.asStateFlow()
 
@@ -191,16 +192,24 @@ class CutoutViewModel
                     _stage.value = CutoutStage.NoModelInstalled
                     return@launch
                 }
+                // Single high-quality Studio cutout model only (birefnet-lite-512-fp16.onnx).
+                _selectedTier.value = SegmentationTier.STUDIO
+                store.setSelectedTier(SegmentationTier.STUDIO)
                 val installed = withContext(Dispatchers.IO) { store.installedModelIds(loaded) }
                 _installedIds.value = installed
                 observeDownloads(loaded)
-                if (installed.isEmpty()) {
+                val studioSpec = loaded.findByTier(SegmentationTier.STUDIO)
+                if (studioSpec == null || studioSpec.id !in installed) {
                     _stage.value = CutoutStage.NoModelInstalled
+                    if (studioSpec != null && !hasAutoStartedDownload) {
+                        hasAutoStartedDownload = true
+                        startDownload(studioSpec.id, allowMetered = false)
+                    }
                 } else {
                     lastSource?.let { src ->
                         if (!hasAutoStartedForSource) {
                             hasAutoStartedForSource = true
-                            runSegmentation(src, _selectedTier.value)
+                            runSegmentation(src, SegmentationTier.STUDIO)
                         }
                     }
                 }
@@ -614,7 +623,12 @@ private fun NoModelCutoutContent(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        manifest?.models?.forEach { spec ->
+        val studioSpecs =
+            manifest
+                ?.models
+                ?.filter { it.tier == SegmentationTier.STUDIO }
+                .orEmpty()
+        studioSpecs.forEach { spec ->
             val progress = downloads[spec.id]
             CutoutTierDownloadCard(
                 spec = spec,
@@ -1081,56 +1095,7 @@ private fun ReadyCutoutContent(
         }
     }
 
-    if (installedSpecs.size > 1) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            installedSpecs.forEach { spec ->
-                val active = spec.tier == selectedTier
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color =
-                        if (active) {
-                            StickyKeysTheme.colors.primary.copy(alpha = 0.16f)
-                        } else {
-                            StickyKeysTheme.colors.surface
-                        },
-                    border =
-                        BorderStroke(
-                            1.dp,
-                            if (active) {
-                                StickyKeysTheme.colors.primary
-                            } else {
-                                StickyKeysTheme.colors.outline
-                            },
-                        ),
-                    modifier =
-                        Modifier
-                            .weight(1f)
-                            .clickable(role = Role.RadioButton) {
-                                if (!active && !isExporting) onSwitchTier(spec.tier)
-                            },
-                ) {
-                    Box(
-                        modifier = Modifier.padding(vertical = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = spec.tier.displayLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            color =
-                                if (active) {
-                                    StickyKeysTheme.colors.accentText
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
-                        )
-                    }
-                }
-            }
-        }
-    }
+    // Single Studio cutout model only: tier-switcher chips removed.
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Button(

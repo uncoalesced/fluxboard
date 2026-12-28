@@ -73,7 +73,6 @@ import com.uncoalesced.stickykeys.ui.components.LoadingScreen
 import com.uncoalesced.stickykeys.ui.components.ScreenHeading
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -94,10 +93,10 @@ fun StickersLibraryScreen(
 
     val imagePickerLauncher =
         rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 10),
-        ) { uris ->
-            if (uris.isNotEmpty()) {
-                pendingImportUris = uris.map { it.toString() }
+            contract = ActivityResultContracts.PickVisualMedia(),
+        ) { uri ->
+            if (uri != null) {
+                onImagePicked(uri.toString())
             }
         }
 
@@ -283,7 +282,13 @@ fun StickersLibraryScreen(
                     } else {
                         LazyVerticalGrid(
                             columns = GridCells.Adaptive(minSize = 100.dp),
-                            contentPadding = PaddingValues(StickyKeysTheme.spacing.md),
+                            contentPadding =
+                                PaddingValues(
+                                    start = StickyKeysTheme.spacing.md,
+                                    end = StickyKeysTheme.spacing.md,
+                                    top = StickyKeysTheme.spacing.md,
+                                    bottom = 96.dp,
+                                ),
                             horizontalArrangement =
                                 Arrangement.spacedBy(
                                     StickyKeysTheme.spacing.sm,
@@ -741,43 +746,23 @@ private fun EmptyLibraryState(tab: TabFilter) {
 @Composable
 internal fun StickerImportActions(
     onImportVideo: () -> Unit,
-    onUseScreenshot: () -> Unit,
+    onUseScreenshot: () -> Unit = {},
     onPickImage: () -> Unit,
 ) {
-    val videoDescription = stringResource(R.string.desc_import_video)
-    val screenshotDescription = stringResource(R.string.desc_import_screenshot)
+    val gifDescription = "Import GIF or video"
     Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 32.dp),
         horizontalArrangement = Arrangement.spacedBy(StickyKeysTheme.spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ExtendedFloatingActionButton(
             onClick = onImportVideo,
             modifier =
-                Modifier
-                    .weight(1f)
-                    .semantics { contentDescription = videoDescription },
+                Modifier.semantics { contentDescription = gifDescription },
             containerColor = StickyKeysTheme.colors.surfaceVariant,
-            contentColor = StickyKeysTheme.colors.onBackground,
+            contentColor = StickyKeysTheme.colors.onSurface,
         ) {
             Text(
-                stringResource(R.string.text_import_video),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-
-        ExtendedFloatingActionButton(
-            onClick = onUseScreenshot,
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .semantics { contentDescription = screenshotDescription },
-            containerColor = StickyKeysTheme.colors.secondary,
-            contentColor = StickyKeysTheme.colors.onSecondary,
-        ) {
-            Text(
-                stringResource(R.string.text_extract_screenshot),
+                text = "GIF",
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

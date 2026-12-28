@@ -56,6 +56,8 @@ internal data class ImePanelMetrics(
     val bottomPadding: Dp = KeyboardPreferences.DEFAULT_BOTTOM_PADDING_DP.dp,
     /** Whether the digit row is drawn, and therefore needs its own height. */
     val showNumberRow: Boolean = false,
+    /** Whether the optional bottom navigation arrow row is drawn below the spacebar row. */
+    val showArrowRow: Boolean = false,
     /**
      * How large a key is drawn inside the cell the layout gives it. 1.0 is the shipped size.
      *
@@ -111,6 +113,8 @@ internal val LocalImePanelMetrics = compositionLocalOf { ImePanelMetrics() }
  * The base value comes from `R.dimen.ime_panel_height`, which `values-land` overrides, so
  * landscape gets a shorter keyboard from the resource system rather than from a branch.
  */
+internal val ARROW_ROW_HEIGHT = 36.dp
+
 @Composable
 internal fun rememberImePanelHeight(): Dp {
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
@@ -118,7 +122,10 @@ internal fun rememberImePanelHeight(): Dp {
     val numberRow = dimensionResource(R.dimen.ime_number_row_height)
     val metrics = LocalImePanelMetrics.current
     return remember(screenHeight, preferred, numberRow, metrics) {
-        val base = preferred + if (metrics.showNumberRow) numberRow else 0.dp
+        val base =
+            preferred +
+                (if (metrics.showNumberRow) numberRow else 0.dp) +
+                (if (metrics.showArrowRow) ARROW_ROW_HEIGHT else 0.dp)
         panelHeightFor(base * metrics.heightScale, screenHeight, metrics.heightScale)
     }
 }
@@ -184,6 +191,7 @@ fun ProvideKeyboardPreviewMetrics(
     val heightPercent by typingViewModel.keyboardHeightPercent.collectAsState()
     val bottomPaddingDp by typingViewModel.keyboardBottomPaddingDp.collectAsState()
     val numberRowShown by typingViewModel.showNumberRow.collectAsState()
+    val arrowRowShown by typingViewModel.showArrowRow.collectAsState()
     val keySizePercent by typingViewModel.keySizePercent.collectAsState()
     val showKeyHints by typingViewModel.showKeyHints.collectAsState()
     val panelMetrics =
@@ -191,6 +199,7 @@ fun ProvideKeyboardPreviewMetrics(
             heightPercent,
             bottomPaddingDp,
             numberRowShown,
+            arrowRowShown,
             keySizePercent,
             showKeyHints,
         ) {
@@ -199,6 +208,7 @@ fun ProvideKeyboardPreviewMetrics(
                 keyScale = keySizePercent / 100f,
                 bottomPadding = bottomPaddingDp.dp,
                 showNumberRow = numberRowShown,
+                showArrowRow = arrowRowShown,
                 showKeyHints = showKeyHints,
             )
         }

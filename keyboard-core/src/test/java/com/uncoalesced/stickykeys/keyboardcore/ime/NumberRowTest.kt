@@ -204,9 +204,15 @@ class NumberRowTest {
             cell,
         )
 
+        val cols = alternatesColumnCount(options.size)
         options.indices.forEach { index ->
-            // Sample the middle of each cell, which is where a finger tracking the strip sits.
-            state.moveTo(index * cell + cell / 2f)
+            val row = index / cols
+            val col = index % cols
+            // Sample the middle of each cell in the 2D grid, matching how a finger tracks rows.
+            state.moveTo(
+                x = col * cell + cell / 2f,
+                y = state.stripTopPx + row * state.cellHeightPx + state.cellHeightPx / 2f,
+            )
             assertEquals("cell $index should be selectable", index, state.selectedIndex)
         }
     }
