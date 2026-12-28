@@ -65,7 +65,7 @@ internal fun writeFileAtomically(
  */
 object BloomMemoryVault {
     private const val MAGIC = 0x424D454D // "BMEM"
-    private const val VERSION = 2
+    private const val VERSION = 3
     private const val NUM_FLOATS = 52
     private const val THIRTY_DAYS_MS = 30L * 24 * 60 * 60 * 1000
 
@@ -93,6 +93,7 @@ object BloomMemoryVault {
         val actAcceptCount: Int = 0,
         val actRevertCount: Int = 0,
         val adaptiveThresholdOffset: Float = 0f,
+        val rejections: List<BloomRejectionCache.Entry> = emptyList(),
     )
 
     /**
@@ -108,6 +109,7 @@ object BloomMemoryVault {
         actAcceptCount: Int = 0,
         actRevertCount: Int = 0,
         adaptiveThresholdOffset: Float = 0f,
+        rejections: List<BloomRejectionCache.Entry> = emptyList(),
     ) {
         if (glideOffsets.size != NUM_FLOATS ||
             tapOffsets.size != NUM_FLOATS ||
@@ -125,6 +127,7 @@ object BloomMemoryVault {
                 actAcceptCount = actAcceptCount,
                 actRevertCount = actRevertCount,
                 adaptiveThresholdOffset = adaptiveThresholdOffset,
+                rejections = rejections,
             )
         synchronized(ioLock) {
             writeFileAtomically(file, bytes)
@@ -169,6 +172,7 @@ object BloomMemoryVault {
         actAcceptCount: Int = 0,
         actRevertCount: Int = 0,
         adaptiveThresholdOffset: Float = 0f,
+        rejections: List<BloomRejectionCache.Entry> = emptyList(),
     ): ByteArray {
         val payloadStream = ByteArrayOutputStream(4096)
         val payloadOut = DataOutputStream(payloadStream)
@@ -209,6 +213,19 @@ object BloomMemoryVault {
         payloadOut.writeInt(actAcceptCount)
         payloadOut.writeInt(actRevertCount)
         payloadOut.writeInt(java.lang.Float.floatToIntBits(adaptiveThresholdOffset))
+
+        val cappedRejections = rejections.take(BloomRejectionCache.MAX_ENTRIES)
+        payloadOut.writeInt(cappedRejections.size)
+        for (r in cappedRejections) {
+            val typedBytes = r.typed.toByteArray(Charsets.UTF_8)
+            val rejectedBytes = r.rejected.toByteArray(Charsets.UTF_8)
+            payloadOut.writeShort(typedBytes.size)
+            payloadOut.write(typedBytes)
+            payloadOut.writeShort(rejectedBytes.size)
+            payloadOut.write(rejectedBytes)
+            payloadOut.writeInt(r.count)
+            payloadOut.writeLong(r.lastUsedMs)
+        }
         payloadOut.flush()
 
         val payloadBytes = payloadStream.toByteArray()
@@ -332,6 +349,35 @@ object BloomMemoryVault {
                     }
             }
 
+            val rejections = ArrayList<BloomRejectionCache.Entry>()
+            if (version >= 3 && pBuf.remaining() >= 4) {
+                val rejectionCount =
+                    pBuf.int.coerceIn(0, BloomRejectionCache.MAX_ENTRIES)
+                for (i in 0 until rejectionCount) {
+                    if (pBuf.remaining() < 4) break
+                    val typedLen = pBuf.short.toInt() and 0xFFFF
+                    if (typedLen <= 0 || pBuf.remaining() < typedLen + 2) break
+                    val typedBytes = ByteArray(typedLen)
+                    pBuf.get(typedBytes)
+
+                    val rejectedLen = pBuf.short.toInt() and 0xFFFF
+                    if (rejectedLen <= 0 || pBuf.remaining() < rejectedLen + 12) break
+                    val rejectedBytes = ByteArray(rejectedLen)
+                    pBuf.get(rejectedBytes)
+
+                    val count = pBuf.int
+                    val ts = pBuf.long
+                    rejections.add(
+                        BloomRejectionCache.Entry(
+                            typed = String(typedBytes, Charsets.UTF_8),
+                            rejected = String(rejectedBytes, Charsets.UTF_8),
+                            count = count,
+                            lastUsedMs = ts,
+                        ),
+                    )
+                }
+            }
+
             Snapshot(
                 glideOffsets = glideOffsets,
                 tapOffsets = tapOffsets,
@@ -341,6 +387,7 @@ object BloomMemoryVault {
                 actAcceptCount = actAcceptCount,
                 actRevertCount = actRevertCount,
                 adaptiveThresholdOffset = adaptiveThresholdOffset,
+                rejections = rejections,
             )
         } catch (e: Exception) {
             null
@@ -515,6 +562,11 @@ object BloomMemoryVault {
             }
         }
 
+        // 4b. Reconcile Rejection Cache (Vault -> L1)
+        if (existingVault != null && existingVault.rejections.isNotEmpty()) {
+            learningEngine.rejectionCache.restore(existingVault.rejections, now)
+        }
+
         // 5. Persist unified snapshot from current L1/DB state
         saveCurrentState(
             vaultFile = vaultFile,
@@ -592,6 +644,7 @@ object BloomMemoryVault {
                         actAcceptCount = actAccepts,
                         actRevertCount = actReverts,
                         adaptiveThresholdOffset = actOffset,
+                        rejections = learningEngine.rejectionCache.snapshot(),
                     ),
                 )
                 remember(unigrams, bigrams)

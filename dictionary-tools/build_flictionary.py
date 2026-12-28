@@ -1,5 +1,6 @@
 # Engineered by uncoalesced
-"""Build the FLCT binary prefix trie shipped as keyboard-core/assets/base_dict.bin.
+# DEPRECATED: superseded by build_flc2.py (legacy count_1w.txt has been removed).
+"""Build the legacy FLCT binary prefix trie."""
 
 The frequency corpus (count_1w.txt) is web-derived, so it contains common
 misspellings as high-frequency entries -- "teh", "hte" and "helo" all outrank or

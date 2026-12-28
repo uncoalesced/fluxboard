@@ -39,6 +39,7 @@ class PersonalLearningEngine(
     val surfaceForms: BloomSurfaceFormCache = BloomSurfaceFormCache(),
     val trigramCache: BloomPersonalTrigramCache = BloomPersonalTrigramCache(),
     val styleProfile: BloomStyleProfile = BloomStyleProfile(),
+    val rejectionCache: BloomRejectionCache = BloomRejectionCache(),
 ) {
     /**
      * Secondary constructor for unit testing or when [PersonalBigramDao] is not supplied.
@@ -437,6 +438,150 @@ class PersonalLearningEngine(
     }
 
     /**
+     * Fast synchronous 1-try override when the user reverts an autocorrection (via backspace or
+     * undo chip). Immediately blocks `(typed, wrong)` in [rejectionCache], clears any core-typo
+     * quarantine, shields [typed] in L1, rolls back `(priorWord, wrong)`, and records
+     * `(priorWord, typed)` with weight [OVERRIDE_BIGRAM_INCREMENT] (+ trigram if available).
+     */
+    fun onAutocorrectReverted(
+        priorWord: String?,
+        twoWordsBack: String?,
+        typed: String,
+        wrong: String,
+        nowMs: Long = System.currentTimeMillis(),
+    ) = applyFastOverride(
+        priorWord = priorWord,
+        twoWordsBack = twoWordsBack,
+        typed = typed,
+        rejectedCorrection = wrong,
+        nowMs = nowMs,
+    )
+
+    /**
+     * Fast synchronous 1-try override when the user taps the verbatim chip instead of an offered
+     * or queued autocorrection. Uses the exact same L1 feedback loop as [onAutocorrectReverted].
+     */
+    fun onVerbatimOverride(
+        priorWord: String?,
+        twoWordsBack: String?,
+        typed: String,
+        offeredCorrection: String,
+        nowMs: Long = System.currentTimeMillis(),
+    ) = applyFastOverride(
+        priorWord = priorWord,
+        twoWordsBack = twoWordsBack,
+        typed = typed,
+        rejectedCorrection = offeredCorrection,
+        nowMs = nowMs,
+    )
+
+    /**
+     * Privacy-gated query against [rejectionCache]. Always returns false when learning is
+     * disabled or the field is sensitive/incognito.
+     */
+    fun isPairRejected(
+        typed: String,
+        candidate: String,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Boolean {
+        if (!isEnabled || isIncognitoOrPassword) return false
+        return rejectionCache.isRejected(typed, candidate, nowMs)
+    }
+
+    private fun applyFastOverride(
+        priorWord: String?,
+        twoWordsBack: String?,
+        typed: String,
+        rejectedCorrection: String,
+        nowMs: Long,
+    ) {
+        if (!isEnabled || isIncognitoOrPassword) return
+        val typedTrim = typed.trim()
+        val wrongTrim = rejectedCorrection.trim()
+        if (typedTrim.isEmpty()) return
+
+        val typedLower = typedTrim.lowercase()
+        val wrongLower = wrongTrim.lowercase()
+
+        var recordedRejection = false
+        if (wrongLower.isNotEmpty() && wrongLower != typedLower) {
+            recordedRejection = rejectionCache.recordRejection(typedLower, wrongLower, nowMs) > 0
+        }
+
+        quarantinedTypos.remove(typedLower)
+
+        if (isLearnable(typedTrim)) {
+            val current = lexicon.countOf(typedLower)
+            val newCount = maxOf(current + 1, BloomPersonalLexicon.SHIELD_STRIKE_THRESHOLD)
+            lexicon.recordOccurrence(typedLower, newCount - current)
+            writeAsync {
+                val dbFreq = personalDao.getWord(typedLower)?.frequency ?: 0
+                val mergedFreq = maxOf(newCount, dbFreq + 1).coerceAtMost(255)
+                val live = lexicon.countOf(typedLower)
+                if (mergedFreq > live) {
+                    lexicon.recordOccurrence(typedLower, mergedFreq - live)
+                }
+                personalDao.insertOrUpdate(
+                    PersonalWordEntity(
+                        word = typedLower,
+                        frequency = mergedFreq,
+                        lastUsedTimestamp = nowMs,
+                    ),
+                )
+            }
+        } else if (recordedRejection) {
+            // Ensure rejections on non-learnable tokens still trigger vault persistence.
+            writeAsync {}
+        }
+
+        val prevTrim = priorWord?.trim().orEmpty()
+        if (prevTrim.isNotEmpty() && isLearnable(prevTrim) && isLearnable(typedTrim)) {
+            val prevLower = prevTrim.lowercase()
+            if (wrongLower.isNotEmpty() && wrongLower != typedLower && isLearnable(wrongTrim)) {
+                val remainingWrongBigram = bigramCache.rollbackTransition(prevLower, wrongLower)
+                writeAsync {
+                    if (remainingWrongBigram <= 0) {
+                        personalBigramDao?.deleteBigram(prevLower, wrongLower)
+                    } else {
+                        personalBigramDao?.upsertBigram(
+                            PersonalBigramEntity(
+                                previousWord = prevLower,
+                                nextWord = wrongLower,
+                                count = remainingWrongBigram,
+                                lastUsedTimestamp = nowMs,
+                            ),
+                        )
+                    }
+                }
+            }
+
+            val updatedTypedBigram =
+                bigramCache.recordTransitionAt(
+                    prev = prevLower,
+                    next = typedLower,
+                    increment = OVERRIDE_BIGRAM_INCREMENT,
+                    timestampMs = nowMs,
+                )
+            writeAsync {
+                personalBigramDao?.upsertBigram(
+                    PersonalBigramEntity(
+                        previousWord = prevLower,
+                        nextWord = typedLower,
+                        count = updatedTypedBigram,
+                        lastUsedTimestamp = nowMs,
+                    ),
+                )
+            }
+
+            val twoBackTrim = twoWordsBack?.trim().orEmpty()
+            if (twoBackTrim.isNotEmpty() && isLearnable(twoBackTrim)) {
+                trigramCache.recordTransition(twoBackTrim, prevLower, typedLower)
+                scheduleStyleSave()
+            }
+        }
+    }
+
+    /**
      * Stronger than standard commit: user explicitly undid a correction to keep [word].
      * Elevates [word] directly to the two-strike Inviolable Shield (count >= 2).
      */
@@ -495,6 +640,7 @@ class PersonalLearningEngine(
         surfaceForms.clear()
         trigramCache.clear()
         styleProfile.clear()
+        rejectionCache.clear()
         styleSaveDirty.set(false)
         quarantinedTypos.clear()
         onMemoryCleared?.invoke()
@@ -520,6 +666,7 @@ class PersonalLearningEngine(
         private const val TAG = "PersonalLearningEngine"
         private const val THIRTY_DAYS_MS = 30L * 24 * 60 * 60 * 1000
         const val QUARANTINE_STRIKE_THRESHOLD = 3
+        const val OVERRIDE_BIGRAM_INCREMENT = 2
         private const val MAX_QUARANTINED = 2_000
 
         private fun logWarn(

@@ -92,19 +92,23 @@ private const val GAUSSIAN_SCORE_WEIGHT = 0.045f
  * Plain Kotlin with no Android dependencies, coroutines, or database coupling.
  * [dictionaries] provides fresh buffer cursors on every call across all active lexicons
  * (e.g. base dictionary, names/cultural dictionary, locale packs).
+ * Callers must pass `null` for [rejectionCache] when learning is disabled or the active field
+ * is sensitive/incognito so rejected pairs are never read in isolated contexts.
  */
 internal class SpellingCorrector(
     private val dictionaries: List<() -> ByteBuffer?>,
     private val languageModel: LanguageModel,
     private val personalLexicon: BloomPersonalLexicon? = null,
     private val trigramCache: BloomPersonalTrigramCache? = null,
+    private val rejectionCache: BloomRejectionCache? = null,
 ) {
     constructor(
         dictionary: () -> ByteBuffer?,
         languageModel: LanguageModel,
         personalLexicon: BloomPersonalLexicon? = null,
         trigramCache: BloomPersonalTrigramCache? = null,
-    ) : this(listOf(dictionary), languageModel, personalLexicon, trigramCache)
+        rejectionCache: BloomRejectionCache? = null,
+    ) : this(listOf(dictionary), languageModel, personalLexicon, trigramCache, rejectionCache)
 
     /**
      * Checks if [word] is a known word in any active dictionary trie or shielded in the
@@ -275,6 +279,8 @@ internal class SpellingCorrector(
         adaptiveThresholdOffset: Float = 0f,
         offerLimit: Int = 3,
         twoWordsBack: String? = null,
+        rejectionCache: BloomRejectionCache? = this.rejectionCache,
+        nowMs: Long = System.currentTimeMillis(),
     ): Pair<Pair<String, Int>?, List<String>> {
         val inputLen = normalized.length
         if (inputLen == 0) return null to emptyList()
@@ -303,6 +309,8 @@ internal class SpellingCorrector(
                     revertHistory = revertHistory,
                     adaptiveThresholdOffset = adaptiveThresholdOffset,
                     twoWordsBack = twoWordsBack,
+                    rejectionCache = rejectionCache,
+                    nowMs = nowMs,
                 )
             if (match != null) return match to emptyList()
         }
@@ -313,6 +321,8 @@ internal class SpellingCorrector(
                 isRunOn = runOn,
                 merged = merged,
                 limit = offerLimit,
+                rejectionCache = rejectionCache,
+                nowMs = nowMs,
             )
         return null to offers
     }
@@ -328,6 +338,8 @@ internal class SpellingCorrector(
         revertHistory: BloomRevertHistory? = null,
         adaptiveThresholdOffset: Float = 0f,
         twoWordsBack: String? = null,
+        rejectionCache: BloomRejectionCache? = this.rejectionCache,
+        nowMs: Long = System.currentTimeMillis(),
     ): Pair<String, Int>? {
         val inputLen = normalized.length
         if (inputLen == 0) return null
@@ -357,6 +369,8 @@ internal class SpellingCorrector(
             revertHistory = revertHistory,
             adaptiveThresholdOffset = adaptiveThresholdOffset,
             twoWordsBack = twoWordsBack,
+            rejectionCache = rejectionCache,
+            nowMs = nowMs,
         )
     }
 
@@ -396,8 +410,14 @@ internal class SpellingCorrector(
         if (candidates.size <= 1 || previousWord.isNullOrBlank()) return candidates
         return candidates
             .mapIndexed { idx, word ->
-                val baseFreq =
-                    (primaryFrequencyOf(word) ?: frequencyOf(word) ?: 0) / MAX_FREQ_SCALE
+                val staticFreq = primaryFrequencyOf(word) ?: frequencyOf(word) ?: 0
+                val personalFloor =
+                    personalLexicon
+                        ?.countOf(word)
+                        ?.takeIf { it >= BloomPersonalLexicon.SHIELD_STRIKE_THRESHOLD }
+                        ?.let { minOf(255, 160 + it * 12) }
+                        ?: 0
+                val baseFreq = maxOf(staticFreq, personalFloor) / MAX_FREQ_SCALE
                 val ctx = contextBoostFor(twoWordsBack, previousWord, word) / MAX_FREQ_SCALE
                 Triple(word, baseFreq + ctx, idx)
             }.sortedWith(
@@ -415,6 +435,8 @@ internal class SpellingCorrector(
         revertHistory: BloomRevertHistory?,
         adaptiveThresholdOffset: Float,
         twoWordsBack: String? = null,
+        rejectionCache: BloomRejectionCache? = this.rejectionCache,
+        nowMs: Long = System.currentTimeMillis(),
     ): Pair<String, Int>? {
         val inputLen = normalized.length
 
@@ -460,6 +482,11 @@ internal class SpellingCorrector(
                 eligible.filter { (suggestion, cost) ->
                     val candidateLen = suggestion.word.length
                     if (candidateLen == 0) return@filter false
+
+                    // Hard autocorrect veto for explicitly rejected (typed, candidate) pairs.
+                    if (rejectionCache?.isRejected(normalized, suggestion.word, nowMs) == true) {
+                        return@filter false
+                    }
 
                     // Bloom Invariant 1: Hard Distance Cutoff
                     val maxCost = candidateLen * COST_GAP
@@ -572,6 +599,7 @@ internal class SpellingCorrector(
             val scratch = Array(3) { IntArray(inputLen + 1) }
             for (follower in followers) {
                 if (follower.isEmpty() || follower == normalized) continue
+                if (rejectionCache?.isRejected(normalized, follower, nowMs) == true) continue
                 val boost = languageModel.boostFor(previousWord, follower)
                 if (boost < 120f) continue
 
@@ -624,6 +652,8 @@ internal class SpellingCorrector(
         normalized: String,
         personalWords: () -> List<Pair<String, Float>> = { emptyList() },
         limit: Int = 3,
+        rejectionCache: BloomRejectionCache? = this.rejectionCache,
+        nowMs: Long = System.currentTimeMillis(),
     ): List<String> {
         if (hasWord(normalized)) return emptyList()
         val isRunOn = isArticleRunOn(normalized)
@@ -638,7 +668,14 @@ internal class SpellingCorrector(
             } else {
                 emptyList()
             }
-        return buildOffersFromCandidates(normalized, isRunOn, merged, limit)
+        return buildOffersFromCandidates(
+            normalized = normalized,
+            isRunOn = isRunOn,
+            merged = merged,
+            limit = limit,
+            rejectionCache = rejectionCache,
+            nowMs = nowMs,
+        )
     }
 
     private fun buildOffersFromCandidates(
@@ -646,6 +683,8 @@ internal class SpellingCorrector(
         isRunOn: Boolean,
         merged: List<Pair<Suggestion, Int>>,
         limit: Int,
+        rejectionCache: BloomRejectionCache? = this.rejectionCache,
+        nowMs: Long = System.currentTimeMillis(),
     ): List<String> {
         val split =
             if (isRunOn) {
@@ -675,7 +714,10 @@ internal class SpellingCorrector(
                         it.first.word.length,
                     )
                 }.map { it.first.word }
-        return (split + doubledOffers + near).distinct().take(limit)
+        return (split + doubledOffers + near)
+            .filter { rejectionCache?.isRejected(normalized, it, nowMs) != true }
+            .distinct()
+            .take(limit)
     }
 
     /**
