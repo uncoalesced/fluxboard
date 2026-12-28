@@ -18,6 +18,7 @@ import com.uncoalesced.stickykeys.keyboardcore.layout.LayoutManager
 import com.uncoalesced.stickykeys.keyboardcore.theme.KeyboardTheme
 import com.uncoalesced.stickykeys.keyboardcore.theme.ThemeManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -124,8 +125,10 @@ class TypingViewModel
             _resizeMode.value = on
         }
 
+        private var suggestionJob: Job? = null
         private var currentWord = ""
         private val currentWordTouches = mutableListOf<TouchPoint>()
+        private val continuationScoreScratch = FloatArray(2)
 
         /**
          * The word a run of backspaces is eating, kept so it can be offered back.
@@ -436,7 +439,7 @@ class TypingViewModel
             stroke: com.uncoalesced.stickykeys.keyboardcore.domain.engine.GlideStroke,
         ): List<String> {
             if (_fieldKind.value.isSensitive) return emptyList()
-            return predictionEngine.decodeGlide(stroke, previousWord)
+            return predictionEngine.decodeGlide(stroke, previousWord, twoWordsBack)
         }
 
         /**
@@ -467,7 +470,7 @@ class TypingViewModel
                 !literalField &&
                 isBiomechanicalLearningEnabled()
             ) {
-                val trajectory = stroke.bloomTrajectory
+                val trajectory = stroke.bloomTrajectory ?: PendingGlideStore.trajectoryFor(stroke)
                 if (trajectory != null && stroke.keyCentroids.isNotEmpty()) {
                     predictionEngine.learnGlideWord(
                         word = word,
@@ -783,13 +786,14 @@ class TypingViewModel
                     maxDist = 0.85f,
                 ) ?: return keyLabel to touchPoint
 
-            val scores =
-                predictionEngine.continuationScoresForPrefix(
-                    currentWord,
-                    listOf(typedLower, neighborChar),
-                )
-            val typedScore = scores[typedLower] ?: 0f
-            val neighborScore = scores[neighborChar] ?: 0f
+            predictionEngine.continuationScoresPair(
+                currentWord,
+                typedLower,
+                neighborChar,
+                continuationScoreScratch,
+            )
+            val typedScore = continuationScoreScratch[0]
+            val neighborScore = continuationScoreScratch[1]
             val shouldFlip =
                 (typedScore <= 0f && neighborScore > 0f && neighborDist <= 0.82f) ||
                     (
@@ -813,14 +817,17 @@ class TypingViewModel
                 )
         }
 
-        fun performKeyPressHaptic() {
-            hapticsManager.performKeyPressHaptic()
-            // Counted here rather than in onKeyPressed: this fires for every key including
-            // shift, symbols and enter, which is what "keystrokes" means to a tester.
+        fun recordKeystroke() {
+            // Counted here rather than inside performKeyPressHaptic so keystrokes are still
+            // recorded when down-haptics already fired on pointer-down.
             usageLog.onKeystroke()
             // The same event, counted a second time for the user's own stats. Two recorders
             // rather than one because only one of them exists in a release build.
             typingStats.recordKeystroke()
+        }
+
+        fun performKeyPressHaptic() {
+            hapticsManager.performKeyPressHaptic()
         }
 
         fun onKeyPressed(
@@ -932,6 +939,35 @@ class TypingViewModel
          * sentence starts -- exactly what all three branches used to hard-code, so a caller
          * that only wants the returned count is unaffected.
          */
+        internal fun canDeleteLocally(): Boolean =
+            lastGlideCommit == null &&
+                _undoState.value == null &&
+                currentWord.length >= 2 &&
+                textTail.isNotEmpty()
+
+        internal fun localLastTwoChars(): String = textTail.takeLast(2)
+
+        internal fun onDeleteLocal(deleteLen: Int) {
+            usageLog.onBackspace()
+            typingStats.recordBackspace()
+            generation++
+            if (backspacedWord == null && !_fieldKind.value.isSensitive) {
+                backspacedWord = currentWord
+            }
+            currentWord = currentWord.dropLast(deleteLen)
+            synchronized(currentWordTouches) {
+                repeat(deleteLen.coerceAtMost(currentWordTouches.size)) {
+                    if (currentWordTouches.isNotEmpty()) {
+                        currentWordTouches.removeAt(currentWordTouches.size - 1)
+                    }
+                }
+            }
+            textTail = textTail.dropLast(deleteLen)
+            atSentenceStart = capitalAfter(textTail)
+            publishAutoCapitalize()
+            updateSuggestions()
+        }
+
         fun onDelete(textBeforeCursor: String = ""): Int {
             usageLog.onBackspace()
             typingStats.recordBackspace()
@@ -1209,7 +1245,13 @@ class TypingViewModel
             if (word.isBlank() || !keyboardPreferences.autoCorrectEnabled.value) return null
             val touches =
                 touchesSnapshot ?: synchronized(currentWordTouches) { currentWordTouches.toList() }
-            return predictionEngine.getAutoCorrection(word, previousWord, startsClause, touches)
+            return predictionEngine.getAutoCorrection(
+                word,
+                previousWord,
+                startsClause,
+                touches,
+                twoWordsBack,
+            )
         }
 
         fun onAutoCorrected(
@@ -1479,8 +1521,10 @@ class TypingViewModel
             lastConsumedGlide = null
             if (consumedGlide != null) {
                 val (wrongWord, stroke) = consumedGlide
-                val trajectory = stroke?.bloomTrajectory
-                if (trajectory != null &&
+                val trajectory =
+                    stroke?.bloomTrajectory ?: stroke?.let { PendingGlideStore.trajectoryFor(it) }
+                if (stroke != null &&
+                    trajectory != null &&
                     stroke.keyCentroids.isNotEmpty() &&
                     !_fieldKind.value.isSensitive &&
                     !literalField &&
@@ -1527,39 +1571,41 @@ class TypingViewModel
             // password prefix in a strip above the keyboard is a shoulder-surfing hazard on
             // its own, before any of it reaches storage.
             if (_fieldKind.value.isSensitive || literalField) {
+                suggestionJob?.cancel()
+                suggestionJob = null
                 _suggestions.value = emptyList()
                 return
             }
             // Captured before the lookup is dispatched and re-checked before the result is
-            // published. Two of these can be in flight at once -- a next-word lookup fired when
-            // the space committed, and a completion lookup for the letter typed a moment later
-            // -- and without this the slower one wins whichever it is, so the strip can fill
-            // with predictions for a word the user has already started typing past.
+            // published. Cancelling the previous job stops concurrent trie/DB walks from
+            // piling up when typing faster than suggestions return.
             val token = generation
             val prefix = currentWord
-            viewModelScope.launch {
-                val results =
-                    if (prefix.isBlank()) {
-                        // Nothing typed: predict rather than complete. Suppressed at a sentence
-                        // boundary, where the previous word is on the far side of a full stop --
-                        // the corpus counts that pair because they were adjacent, not because
-                        // one follows the other, and it is the same reason `onSentenceStarted`
-                        // drops the context outright. Asked of the text, not of the caps flag:
-                        // a field without caps flags still has sentences.
-                        if (pastSentenceEnd()) {
-                            emptyList()
+            suggestionJob?.cancel()
+            suggestionJob =
+                viewModelScope.launch {
+                    val results =
+                        if (prefix.isBlank()) {
+                            // Nothing typed: predict rather than complete. Suppressed at a sentence
+                            // boundary, where the previous word is on the far side of a full stop --
+                            // the corpus counts that pair because they were adjacent, not because
+                            // one follows the other, and it is the same reason `onSentenceStarted`
+                            // drops the context outright. Asked of the text, not of the caps flag:
+                            // a field without caps flags still has sentences.
+                            if (pastSentenceEnd()) {
+                                emptyList()
+                            } else {
+                                predictionEngine.getNextWordSuggestions(previousWord, twoWordsBack)
+                            }
                         } else {
-                            predictionEngine.getNextWordSuggestions(previousWord, twoWordsBack)
+                            predictionEngine.getSuggestions(prefix, previousWord)
                         }
-                    } else {
-                        predictionEngine.getSuggestions(prefix, previousWord)
+                    if (token == generation && !_fieldKind.value.isSensitive && !literalField) {
+                        _suggestions.value = results
+                    } else if (_fieldKind.value.isSensitive || literalField) {
+                        _suggestions.value = emptyList()
                     }
-                if (token == generation && !_fieldKind.value.isSensitive && !literalField) {
-                    _suggestions.value = results
-                } else if (_fieldKind.value.isSensitive || literalField) {
-                    _suggestions.value = emptyList()
                 }
-            }
         }
     }
 

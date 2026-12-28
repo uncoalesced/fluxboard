@@ -10,6 +10,7 @@ import com.uncoalesced.stickykeys.keyboardcore.data.local.KeyboardPreferences
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.PredictionEngine
 import com.uncoalesced.stickykeys.keyboardcore.haptics.HapticsManager
 import com.uncoalesced.stickykeys.keyboardcore.layout.LayoutManager
+import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysTheme
 import com.uncoalesced.stickykeys.keyboardcore.theme.ThemeManager
 import io.mockk.coEvery
 import io.mockk.every
@@ -71,7 +72,9 @@ class ClipChipStripTest {
         val controller = RecordingController("hel")
 
         composeRule.setContent {
-            TypingKeyboardView(keyboardController = controller, typingViewModel = vm)
+            StickyKeysTheme {
+                TypingKeyboardView(keyboardController = controller, typingViewModel = vm)
+            }
         }
         composeRule.waitForIdle()
 
@@ -95,7 +98,9 @@ class ClipChipStripTest {
         val controller = RecordingController("")
 
         composeRule.setContent {
-            TypingKeyboardView(keyboardController = controller, typingViewModel = vm)
+            StickyKeysTheme {
+                TypingKeyboardView(keyboardController = controller, typingViewModel = vm)
+            }
         }
         "hel".forEach { vm.onKeyPressed(it.toString()) }
         composeRule.waitForIdle()
@@ -117,7 +122,9 @@ class ClipChipStripTest {
         val controller = RecordingController("")
 
         composeRule.setContent {
-            TypingKeyboardView(keyboardController = controller, typingViewModel = vm)
+            StickyKeysTheme {
+                TypingKeyboardView(keyboardController = controller, typingViewModel = vm)
+            }
         }
         composeRule.waitForIdle()
 
@@ -135,7 +142,9 @@ class ClipChipStripTest {
         val controller = RecordingController("")
 
         composeRule.setContent {
-            TypingKeyboardView(keyboardController = controller, typingViewModel = vm)
+            StickyKeysTheme {
+                TypingKeyboardView(keyboardController = controller, typingViewModel = vm)
+            }
         }
         "hel".forEach {
             controller.commitText(it.toString())

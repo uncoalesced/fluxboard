@@ -7,10 +7,93 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import com.uncoalesced.stickykeys.keyboardcore.domain.engine.BloomTrajectory
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.GlidePoint
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.GlideStroke
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.buildBloomTrajectory
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.buildGlideStroke
+
+/**
+ * Raw gesture data captured on the main thread so [buildBloomTrajectory] and the fallback
+ * [buildGlideStroke] run off the main thread in `PredictionEngine.decodeGlide`.
+ */
+internal class RawGlideCapture(
+    val rawX: FloatArray,
+    val rawY: FloatArray,
+    val count: Int,
+    private val keyRectsSnapshot: Map<Char, Rect>,
+    private val keyWidthPx: Float,
+) {
+    fun buildTrajectory(): BloomTrajectory = buildBloomTrajectory(rawX, rawY, count, 48)
+
+    fun buildLegacyStroke(): GlideStroke {
+        val samples =
+            ArrayList<GlidePoint>(count).apply {
+                for (i in 0 until count) {
+                    val px = rawX[i] * keyWidthPx
+                    val py = rawY[i] * keyWidthPx
+                    var matchedKey: Char? = null
+                    for ((key, rect) in keyRectsSnapshot) {
+                        if (px >= rect.left &&
+                            px < rect.right &&
+                            py >= rect.top &&
+                            py < rect.bottom
+                        ) {
+                            matchedKey = key
+                            break
+                        }
+                    }
+                    add(GlidePoint(x = rawX[i], y = rawY[i], key = matchedKey))
+                }
+            }
+        return buildGlideStroke(samples)
+    }
+}
+
+/**
+ * Bounded reference-identity handoff store linking lightweight [GlideStroke] handles produced
+ * on the main thread to their deferred [RawGlideCapture] and resolved [BloomTrajectory].
+ */
+internal object PendingGlideStore {
+    private const val MAX_ENTRIES = 8
+    private val lock = Any()
+    private val rawEntries = ArrayDeque<Pair<GlideStroke, RawGlideCapture>>()
+    private val trajectoryEntries = ArrayDeque<Pair<GlideStroke, BloomTrajectory>>()
+
+    fun putRaw(
+        stroke: GlideStroke,
+        capture: RawGlideCapture,
+    ) {
+        synchronized(lock) {
+            if (rawEntries.size >= MAX_ENTRIES) rawEntries.removeFirst()
+            rawEntries.addLast(stroke to capture)
+        }
+    }
+
+    fun takeRaw(stroke: GlideStroke): RawGlideCapture? =
+        synchronized(lock) {
+            val idx = rawEntries.indexOfFirst { it.first === stroke }
+            if (idx < 0) return@synchronized null
+            val capture = rawEntries[idx].second
+            rawEntries.removeAt(idx)
+            capture
+        }
+
+    fun putTrajectory(
+        stroke: GlideStroke,
+        trajectory: BloomTrajectory,
+    ) {
+        synchronized(lock) {
+            if (trajectoryEntries.size >= MAX_ENTRIES) trajectoryEntries.removeFirst()
+            trajectoryEntries.addLast(stroke to trajectory)
+        }
+    }
+
+    fun trajectoryFor(stroke: GlideStroke): BloomTrajectory? =
+        synchronized(lock) {
+            trajectoryEntries.firstOrNull { it.first === stroke }?.second
+        }
+}
 
 /**
  * Collects a glide across the whole key grid.
@@ -136,6 +219,55 @@ internal class GlideTracker {
                 keyCentroids = centroids,
             )
         return if (stroke.isUsable) stroke else null
+    }
+
+    /**
+     * Ends the gesture on the main thread without running [buildBloomTrajectory] or
+     * [buildGlideStroke]. The returned handle carries normalized key centroids immediately;
+     * trajectory and fallback stroke construction happen off the main thread in
+     * `PredictionEngine.decodeGlide`.
+     */
+    fun finishDeferred(): GlideStroke? {
+        isGliding.value = false
+        trailPoints.clear()
+        val count = points.size
+        if (count < 2) {
+            points.clear()
+            return null
+        }
+        val width = keyWidthPx.coerceAtLeast(1f)
+        val rawX = FloatArray(count)
+        val rawY = FloatArray(count)
+        for (i in 0 until count) {
+            rawX[i] = points[i].x / width
+            rawY[i] = points[i].y / width
+        }
+        points.clear()
+
+        val centroids = HashMap<Char, Pair<Float, Float>>(keyRects.size)
+        val rectSnapshot = HashMap<Char, Rect>(keyRects.size)
+        for ((k, rect) in keyRects) {
+            centroids[k] = Pair(rect.center.x / width, rect.center.y / width)
+            rectSnapshot[k] = rect
+        }
+
+        val handle =
+            GlideStroke(
+                keys = emptyList(),
+                pivots = emptySet(),
+                keyCentroids = centroids,
+            )
+        PendingGlideStore.putRaw(
+            handle,
+            RawGlideCapture(
+                rawX = rawX,
+                rawY = rawY,
+                count = count,
+                keyRectsSnapshot = rectSnapshot,
+                keyWidthPx = width,
+            ),
+        )
+        return handle
     }
 
     fun cancel() {

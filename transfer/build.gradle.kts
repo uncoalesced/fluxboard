@@ -34,8 +34,6 @@ kotlin {
 // one androidx import in transfer/src/main. Adding a dependency back means a source
 // file needs it, not that a sibling module has it.
 dependencies {
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
-
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
 

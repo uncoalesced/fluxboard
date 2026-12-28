@@ -82,6 +82,8 @@ data class KeyboardTheme(
     val backgroundGradientAngle: Float = 135f,
     /** Optional role-specific accents for enter, shift, spacebar, modifiers, and chrome. */
     val roleColors: KeyRoleColors = KeyRoleColors(),
+    /** Optional preset decoration hook (omitted in JSON when null). */
+    val decorationId: String? = null,
 ) {
     fun toJson(): JSONObject {
         val json = JSONObject()
@@ -106,6 +108,9 @@ data class KeyboardTheme(
         val roleJson = roleColors.toJson()
         if (roleJson.length() > 0) {
             json.put("roleColors", roleJson)
+        }
+        if (!decorationId.isNullOrBlank()) {
+            json.put("decorationId", decorationId)
         }
 
         val colorsJson = JSONObject()
@@ -350,6 +355,8 @@ data class KeyboardTheme(
                     .toFloat()
                     .let { if (it.isFinite()) it else 135f }
 
+            val decorationId = json.optString("decorationId").takeIf { it.isNotBlank() }
+
             return KeyboardTheme(
                 id = json.getString("id"),
                 name = json.getString("name"),
@@ -366,6 +373,7 @@ data class KeyboardTheme(
                 backgroundGradientColors = gradientColors,
                 backgroundGradientAngle = gradientAngle,
                 roleColors = KeyRoleColors.fromJson(json.optJSONObject("roleColors")),
+                decorationId = decorationId,
             )
         }
 

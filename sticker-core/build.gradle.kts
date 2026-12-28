@@ -47,14 +47,17 @@ dependencies {
     // For Animated WebP encoding
     implementation("com.aureusapps.android:webp-android:1.1.2")
 
-    // No automatic segmentation engine in v1. ML Kit Subject Segmentation was
-    // removed because it pulls Play Services and the com.google.android.datatransport
-    // (CCT logging) transport, which cannot coexist with the zero-telemetry rule.
-    // Sticker extraction is manual-eraser-only until a real on-device model exists.
+    // Play-Services-free on-device subject segmentation (zero telemetry).
+    // Pinned to 1.20.0 (~26.6 MB AAR; ~6.0 MB compressed arm64-v8a, ~5.6 MB armeabi-v7a)
+    // instead of newer 1.32.0 (~56.6 MB AAR) to keep total installed size well under 100 MB.
+    // sherpa-onnx-static-link-onnxruntime statically links ORT for ARM ABIs, so there is
+    // no .so filename collision in shipped arm64-v8a / armeabi-v7a splits.
+    implementation(libs.onnxruntime.android)
 
     // Testing
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.mockito:mockito-core:5.5.0")
+    testImplementation("org.json:json:20240303")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:core-ktx:1.6.1")
     androidTestImplementation("androidx.room:room-testing:2.6.1")

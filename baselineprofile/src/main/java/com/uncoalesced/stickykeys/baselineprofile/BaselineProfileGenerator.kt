@@ -84,6 +84,25 @@ class BaselineProfileGenerator {
                         word.forEach { tapKey(it.toString()) }
                         tapKey("Space")
                     }
+                    // Exercise typo + space autocorrect path.
+                    for (typo in listOf("teh", "recieve")) {
+                        typo.forEach { tapKey(it.toString()) }
+                        tapKey("Space")
+                    }
+                    // Exercise suggestion lookup and suggestion tap.
+                    "keyb".forEach { tapKey(it.toString()) }
+                    tapSuggestionContaining("keyboard")
+                    // Exercise backspace repeat path.
+                    holdKey("Backspace", BACKSPACE_HOLD_MS)
+                    // Exercise emoji and clipboard panels.
+                    if (tapKeyIfPresent("Emoji")) {
+                        device.waitForIdle()
+                        tapKeyIfPresent("ABC")
+                    }
+                    if (tapKeyIfPresent("Clipboard")) {
+                        device.waitForIdle()
+                        tapKeyIfPresent("Back")
+                    }
                 }
             }
             device.pressBack()
@@ -124,9 +143,52 @@ class BaselineProfileGenerator {
         device.waitForIdle()
     }
 
+    private fun tapKeyIfPresent(label: String): Boolean {
+        val node = findKey(label) ?: return false
+        val bounds = Rect().also(node::getBoundsInScreen)
+        device.click(bounds.centerX(), bounds.centerY())
+        device.waitForIdle()
+        return true
+    }
+
+    private fun tapSuggestionContaining(prefix: String) {
+        val target = "Suggestion: $prefix"
+        val ime =
+            instrumentation.uiAutomation.windows
+                .firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+                ?: return
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        ime.root?.let(queue::add)
+        while (queue.isNotEmpty()) {
+            val node = queue.removeFirst()
+            val desc = node.contentDescription?.toString()
+            if (desc != null && desc.startsWith(target, ignoreCase = true)) {
+                val bounds = Rect().also(node::getBoundsInScreen)
+                device.click(bounds.centerX(), bounds.centerY())
+                device.waitForIdle()
+                return
+            }
+            for (i in 0 until node.childCount) node.getChild(i)?.let(queue::add)
+        }
+    }
+
+    private fun holdKey(
+        label: String,
+        durationMs: Long,
+    ) {
+        val node = findKey(label) ?: return
+        val bounds = Rect().also(node::getBoundsInScreen)
+        val cx = bounds.centerX()
+        val cy = bounds.centerY()
+        val steps = (durationMs / 10L).toInt().coerceAtLeast(1)
+        device.swipe(cx, cy, cx, cy, steps)
+        device.waitForIdle()
+    }
+
     private companion object {
         const val IME_CLASS = "com.uncoalesced.stickykeys.keyboardcore.ime.StickyKeysIME"
         const val WAIT_MS = 5_000L
         const val POLL_MS = 200L
+        const val BACKSPACE_HOLD_MS = 600L
     }
 }

@@ -19,6 +19,21 @@ import javax.crypto.spec.SecretKeySpec
 import javax.inject.Inject
 import javax.inject.Singleton
 
+internal const val MIN_PROGRESS_DELTA = 0.01f
+internal const val MIN_PROGRESS_INTERVAL_MS = 50L
+
+internal fun shouldEmitProgress(
+    lastProgress: Float,
+    lastEmitMs: Long,
+    newProgress: Float,
+    nowMs: Long,
+): Boolean {
+    if (lastProgress < 0f) return true
+    if (newProgress >= 1f && lastProgress < 1f) return true
+    if (newProgress - lastProgress >= MIN_PROGRESS_DELTA - 1e-4f) return true
+    return nowMs - lastEmitMs >= MIN_PROGRESS_INTERVAL_MS
+}
+
 sealed interface MigrationClientState {
     data object Idle : MigrationClientState
 
@@ -55,6 +70,8 @@ class MigrationClient
         /** Set by [reset] so a cancel is neither reported as an error nor staged afterwards. */
         @Volatile
         private var cancelRequested = false
+
+        internal var maxEncryptedBytes: Long = MAX_ENCRYPTED_BYTES
 
         suspend fun startTransfer(tokenString: String) =
             withContext(Dispatchers.IO) {
@@ -97,6 +114,10 @@ class MigrationClient
                     val iv = ByteArray(12)
                     dataIn.readFully(iv)
                     val fileLength = dataIn.readLong()
+                    val sizeCap = maxEncryptedBytes
+                    if (fileLength < 0L || fileLength > sizeCap) {
+                        throw IllegalStateException("Transfer exceeds maximum allowed size")
+                    }
                     socket.soTimeout = READ_TIMEOUT_MS
 
                     // 3. Setup GCM Cipher
@@ -116,15 +137,33 @@ class MigrationClient
                         tempZip.outputStream().use { fileOut ->
                             val buffer = ByteArray(8192)
                             var totalRead = 0L
+                            var lastProgress = -1f
+                            var lastEmitMs = 0L
                             var bytesRead: Int
                             while (dataIn.read(buffer).also { bytesRead = it } != -1) {
-                                cipher.update(buffer, 0, bytesRead)?.let { fileOut.write(it) }
                                 totalRead += bytesRead
+                                if (totalRead > sizeCap) {
+                                    throw IllegalStateException(
+                                        "Transfer exceeds maximum allowed size",
+                                    )
+                                }
+                                cipher.update(buffer, 0, bytesRead)?.let { fileOut.write(it) }
                                 if (fileLength > 0) {
-                                    _state.value =
-                                        MigrationClientState.Transferring(
-                                            (totalRead.toFloat() / fileLength).coerceAtMost(1f),
+                                    val progress =
+                                        (totalRead.toFloat() / fileLength).coerceAtMost(1f)
+                                    val nowMs = System.nanoTime() / 1_000_000L
+                                    if (
+                                        shouldEmitProgress(
+                                            lastProgress = lastProgress,
+                                            lastEmitMs = lastEmitMs,
+                                            newProgress = progress,
+                                            nowMs = nowMs,
                                         )
+                                    ) {
+                                        lastProgress = progress
+                                        lastEmitMs = nowMs
+                                        _state.value = MigrationClientState.Transferring(progress)
+                                    }
                                 }
                             }
                             fileOut.write(cipher.doFinal())
@@ -165,9 +204,10 @@ class MigrationClient
             _state.value = MigrationClientState.Idle
         }
 
-        private companion object {
-            const val CONNECT_TIMEOUT_MS = 5_000
-            const val FIRST_REPLY_TIMEOUT_MS = 10 * 60 * 1000
-            const val READ_TIMEOUT_MS = 30_000
+        internal companion object {
+            const val MAX_ENCRYPTED_BYTES = MigrationPackager.MAX_UNCOMPRESSED_BYTES + 16L
+            private const val CONNECT_TIMEOUT_MS = 5_000
+            private const val FIRST_REPLY_TIMEOUT_MS = 10 * 60 * 1000
+            private const val READ_TIMEOUT_MS = 30_000
         }
     }

@@ -56,11 +56,8 @@ import androidx.compose.ui.unit.dp
 import com.uncoalesced.stickykeys.keyboardcore.R
 import com.uncoalesced.stickykeys.keyboardcore.clipboard.visibleClip
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.TouchPoint
-import com.uncoalesced.stickykeys.keyboardcore.theme.BackgroundGradient
-import com.uncoalesced.stickykeys.keyboardcore.theme.KeyRoleColors
 import com.uncoalesced.stickykeys.keyboardcore.theme.KeyStyle
 import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysTheme
-import com.uncoalesced.stickykeys.keyboardcore.theme.TypeScale
 import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceSessionState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -407,247 +404,214 @@ fun TypingKeyboardView(
         }
     }
 
-    StickyKeysTheme(
-        darkTheme = activeTheme?.isLight?.not() ?: true,
-        typeScale =
-            activeTheme?.typeScale ?: TypeScale.MEDIUM,
-        customColors = activeTheme?.colors,
-        keyStyle = activeTheme?.keyStyle ?: KeyStyle.Default,
-        roleColors = activeTheme?.roleColors ?: KeyRoleColors(),
-        backgroundGradient =
-            BackgroundGradient(
-                colors = activeTheme?.backgroundGradientColors.orEmpty(),
-                angleDegrees = activeTheme?.backgroundGradientAngle ?: 135f,
-            ),
-    ) {
-        // The quick-access toolbar grows the window upward; it never takes space from the
-        // keyboard.
-        //
-        // It used to sit inside the fixed-height panel, below the suggestion strip, with the
-        // key grid on `weight(1f)`. That meant the only place its height could come from was
-        // the grid: opening the toolbar squashed every key and shifted the whole board down
-        // under the user's thumbs. Hoisting it out here, above a panel that keeps its own
-        // fixed height, means the extra height is added at the top edge and the grid's
-        // position and size are identical in both states.
-        val resizing by typingViewModel.resizeMode.collectAsState()
-        val heightPercent by typingViewModel.keyboardHeightPercent.collectAsState()
+    // StickyKeysTheme is already provided by MainIMEView above this composable.
+    // The quick-access toolbar grows the window upward; it never takes space from the
+    // keyboard.
+    val resizing by typingViewModel.resizeMode.collectAsState()
+    val heightPercent by typingViewModel.keyboardHeightPercent.collectAsState()
 
-        Column(modifier = Modifier.fillMaxWidth()) {
-            if (!isEmojiSearchKeyboard) {
-                if (resizing) {
-                    Spacer(modifier = Modifier.height(rememberResizeHeadroom(panelHeight)))
-                    KeyboardResizeBar(
-                        onHeightDelta = { steps ->
-                            typingViewModel.setKeyboardHeightPercent(heightPercent + steps)
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (!isEmojiSearchKeyboard) {
+            if (resizing) {
+                Spacer(modifier = Modifier.height(rememberResizeHeadroom(panelHeight)))
+                KeyboardResizeBar(
+                    onHeightDelta = { steps ->
+                        typingViewModel.setKeyboardHeightPercent(heightPercent + steps)
+                    },
+                    onReset = typingViewModel::resetKeyboardSize,
+                    onDone = { typingViewModel.setResizeMode(false) },
+                )
+            } else {
+                QuickAccessRow(
+                    expanded = quickExpanded,
+                    palette = StickyKeysTheme.colors,
+                    privateMode = privateMode,
+                    fieldKind = fieldKind,
+                    onAction = onQuickAction,
+                    onMedia = onMediaAction,
+                    isMediaPlaying = isMediaPlayingCheck,
+                )
+            }
+        }
+
+        // Everything below here is the unchanging part: one fixed height, shared with the
+        // sticker and clipboard panels, so switching mode changes what is drawn and never
+        // how tall this section is.
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(
+                        if (isEmojiSearchKeyboard) {
+                            (panelHeight - stripHeight).coerceAtLeast(140.dp)
+                        } else {
+                            panelHeight
                         },
-                        onReset = typingViewModel::resetKeyboardSize,
-                        onDone = { typingViewModel.setResizeMode(false) },
-                    )
-                } else {
-                    QuickAccessRow(
-                        expanded = quickExpanded,
-                        palette = StickyKeysTheme.colors,
-                        privateMode = privateMode,
-                        fieldKind = fieldKind,
-                        onAction = onQuickAction,
-                        onMedia = onMediaAction,
-                        isMediaPlaying = isMediaPlayingCheck,
-                    )
+                    ),
+        ) {
+            if (bgBitmap != null) {
+                Image(
+                    bitmap = bgBitmap,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    // Fades the image itself. Distinct from imageOverlayOpacity below, which
+                    // darkens *over* it for legibility -- so a busy photo can be softened
+                    // without also blackening the keyboard.
+                    alpha = (activeTheme?.keyStyle ?: KeyStyle.Default).backgroundImageOpacity,
+                    modifier = Modifier.matchParentSize(),
+                )
+                // Legibility scrim: light frosted on light themes, dark on dark themes.
+                val scrimColor =
+                    if (activeTheme?.isLight == true) Color.White else Color.Black
+                Box(
+                    modifier =
+                        Modifier
+                            .matchParentSize()
+                            .background(
+                                scrimColor.copy(
+                                    alpha =
+                                        activeTheme?.imageOverlayOpacity ?: 0.4f,
+                                ),
+                            ),
+                )
+            }
+
+            val bgGradient = StickyKeysTheme.backgroundGradient
+            val panelBackgroundModifier =
+                when {
+                    bgBitmap != null -> Modifier.background(Color.Transparent)
+                    bgGradient.colors.size >= 2 -> {
+                        Modifier.drawBehind {
+                            val rad = Math.toRadians(bgGradient.angleDegrees.toDouble())
+                            val dx = cos(rad).toFloat() * size.width * 0.5f
+                            val dy = sin(rad).toFloat() * size.height * 0.5f
+                            val center = Offset(size.width * 0.5f, size.height * 0.5f)
+                            drawRect(
+                                brush =
+                                    Brush.linearGradient(
+                                        colors = bgGradient.colors,
+                                        start = Offset(center.x - dx, center.y - dy),
+                                        end = Offset(center.x + dx, center.y + dy),
+                                    ),
+                            )
+                        }
+                    }
+                    else -> Modifier.background(StickyKeysTheme.colors.background)
+                }
+            val stripColor =
+                StickyKeysTheme.roleColors.toolbarSurface ?: StickyKeysTheme.colors.surface
+
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .then(panelBackgroundModifier)
+                        // Vertical only. The side margin is handed to the key grid as
+                        // edgeInset instead, so the outermost keys own it rather than it
+                        // being a strip down each edge where a tap types nothing (4R.1).
+                        .padding(vertical = contentPadding),
+            ) {
+                // Suggestion strip; also carries the passive incognito indicator.
+                if (!isEmojiSearchKeyboard) {
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = contentPadding)
+                                .height(stripHeight)
+                                .background(stripColor)
+                                .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        QuickAccessToggle(
+                            expanded = quickExpanded,
+                            palette = StickyKeysTheme.colors,
+                            onToggle = { quickExpanded = !quickExpanded },
+                            modifier = Modifier.padding(end = 6.dp),
+                        )
+                        if (incognito) {
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription =
+                                    if (privateMode) {
+                                        "Private mode on: nothing typed is being learned"
+                                    } else {
+                                        "Incognito: typing is not being learned"
+                                    },
+                                tint = StickyKeysTheme.colors.onSurfaceVariant,
+                                modifier =
+                                    Modifier
+                                        .padding(end = 8.dp)
+                                        .size(16.dp)
+                                        .semantics { liveRegion = LiveRegionMode.Polite },
+                            )
+                        }
+                        SuggestionAndVoiceStrip(
+                            voiceState = voiceState,
+                            suggestionsState = typingViewModel.suggestions,
+                            undoStateFlow = typingViewModel.undoState,
+                            incognito = incognito,
+                            fieldKind = fieldKind,
+                            shownClip = shownClip,
+                            clipPreview = clipPreview,
+                            onSuggestionTap = onSuggestionTap,
+                            onClipChipTap = onClipChipTap,
+                            onUndoTap = onUndoTap,
+                            onMicClick = onMicClick,
+                            onVoiceStopClick = onVoiceStopClick,
+                            onVoiceCancelClick = onVoiceCancelClick,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+
+                // Grid and trail share one Box so the trail can be drawn in the same
+                // coordinate space without the grid knowing it exists.
+                val numpad = mode == KeyboardMode.NUMPAD
+                val gridWeight = if (numpad) NUMPAD_GRID_UNITS else 1f
+                Row(modifier = Modifier.weight(1f)) {
+                    if (numpad) {
+                        NumpadSymbolColumn(
+                            symbols = numpadSymbols,
+                            hasBackgroundImage = bgBitmap != null,
+                            onKeyPress = onKeyPress,
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .padding(start = contentPadding),
+                        )
+                    }
+                    Box(modifier = Modifier.weight(gridWeight).fillMaxHeight()) {
+                        KeyboardRowsView(
+                            keyRows = keyRows,
+                            mode = mode,
+                            palette = StickyKeysTheme.colors,
+                            hasBackgroundImage = bgBitmap != null,
+                            onKeyPress = onKeyPress,
+                            onKeyRevoke = onKeyRevoke,
+                            modifier = Modifier.fillMaxSize(),
+                            onScrub = onScrub,
+                            onDeleteWord = onDeleteWord,
+                            glide = if (glideEnabled) glideTracker else null,
+                            onGlide = onGlide,
+                            enterAction = enterAction,
+                            edgeInset = contentPadding,
+                            startEdgeInset = if (numpad) 0.dp else contentPadding,
+                            onTouchPress = onTouchPress,
+                        )
+                        if (glideEnabled) {
+                            GlideTrailOverlay(glideTracker = glideTracker)
+                        }
+                    }
                 }
             }
 
-            // Everything below here is the unchanging part: one fixed height, shared with the
-            // sticker and clipboard panels, so switching mode changes what is drawn and never
-            // how tall this section is.
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .height(
-                            if (isEmojiSearchKeyboard) {
-                                (panelHeight - stripHeight).coerceAtLeast(140.dp)
-                            } else {
-                                panelHeight
-                            },
-                        ),
-            ) {
-                if (bgBitmap != null) {
-                    Image(
-                        bitmap = bgBitmap,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        // Fades the image itself. Distinct from imageOverlayOpacity below, which
-                        // darkens *over* it for legibility -- so a busy photo can be softened
-                        // without also blackening the keyboard.
-                        alpha = (activeTheme?.keyStyle ?: KeyStyle.Default).backgroundImageOpacity,
-                        modifier = Modifier.matchParentSize(),
-                    )
-                    // Legibility dark overlay
-                    Box(
-                        modifier =
-                            Modifier
-                                .matchParentSize()
-                                .background(
-                                    Color.Black.copy(
-                                        alpha =
-                                            activeTheme?.imageOverlayOpacity ?: 0.4f,
-                                    ),
-                                ),
-                    )
-                }
-
-                val bgGradient = StickyKeysTheme.backgroundGradient
-                val panelBackgroundModifier =
-                    when {
-                        bgBitmap != null -> Modifier.background(Color.Transparent)
-                        bgGradient.colors.size >= 2 -> {
-                            Modifier.drawBehind {
-                                val rad = Math.toRadians(bgGradient.angleDegrees.toDouble())
-                                val dx = cos(rad).toFloat() * size.width * 0.5f
-                                val dy = sin(rad).toFloat() * size.height * 0.5f
-                                val center = Offset(size.width * 0.5f, size.height * 0.5f)
-                                drawRect(
-                                    brush =
-                                        Brush.linearGradient(
-                                            colors = bgGradient.colors,
-                                            start = Offset(center.x - dx, center.y - dy),
-                                            end = Offset(center.x + dx, center.y + dy),
-                                        ),
-                                )
-                            }
-                        }
-                        else -> Modifier.background(StickyKeysTheme.colors.background)
-                    }
-                val stripColor =
-                    StickyKeysTheme.roleColors.toolbarSurface ?: StickyKeysTheme.colors.surface
-
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .then(panelBackgroundModifier)
-                            // Vertical only. The side margin is handed to the key grid as
-                            // edgeInset instead, so the outermost keys own it rather than it
-                            // being a strip down each edge where a tap types nothing (4R.1).
-                            .padding(vertical = contentPadding),
-                ) {
-                    // Suggestion strip; also carries the passive incognito indicator.
-                    //
-                    // Always present, never conditionally absent. Showing it only when there was
-                    // something to show changed the IME window height by the strip's height every
-                    // time a word completed, which shoves the host app's content up and down mid
-                    // sentence. An empty strip costs one blank row and keeps the window still.
-                    if (!isEmojiSearchKeyboard) {
-                        Row(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = contentPadding)
-                                    .height(stripHeight)
-                                    .background(stripColor)
-                                    .padding(horizontal = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            QuickAccessToggle(
-                                expanded = quickExpanded,
-                                palette = StickyKeysTheme.colors,
-                                onToggle = { quickExpanded = !quickExpanded },
-                                modifier = Modifier.padding(end = 6.dp),
-                            )
-                            if (incognito) {
-                                Icon(
-                                    imageVector = Icons.Default.Lock,
-                                    contentDescription =
-                                        if (privateMode) {
-                                            "Private mode on: nothing typed is being learned"
-                                        } else {
-                                            "Incognito: typing is not being learned"
-                                        },
-                                    tint = StickyKeysTheme.colors.onSurfaceVariant,
-                                    modifier =
-                                        Modifier
-                                            .padding(end = 8.dp)
-                                            .size(16.dp)
-                                            .semantics { liveRegion = LiveRegionMode.Polite },
-                                )
-                            }
-                            SuggestionAndVoiceStrip(
-                                voiceState = voiceState,
-                                suggestionsState = typingViewModel.suggestions,
-                                undoStateFlow = typingViewModel.undoState,
-                                incognito = incognito,
-                                fieldKind = fieldKind,
-                                shownClip = shownClip,
-                                clipPreview = clipPreview,
-                                onSuggestionTap = onSuggestionTap,
-                                onClipChipTap = onClipChipTap,
-                                onUndoTap = onUndoTap,
-                                onMicClick = onMicClick,
-                                onVoiceStopClick = onVoiceStopClick,
-                                onVoiceCancelClick = onVoiceCancelClick,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-
-                    // Grid and trail share one Box so the trail can be drawn in the same
-                    // coordinate space without the grid knowing it exists. KeyboardRowsView
-                    // never reads glideTracker.trailPoints, so a moving finger repaints only
-                    // the overlay -- the grid does not recompose for it.
-                    // The number pad's symbol column sits beside the grid, inside the same
-                    // fixed panel, so opening the pad never resizes the window. The grid's
-                    // weight is its own width in key units, which keeps a column cell as wide
-                    // as a digit.
-                    val numpad = mode == KeyboardMode.NUMPAD
-                    val gridWeight = if (numpad) NUMPAD_GRID_UNITS else 1f
-                    Row(modifier = Modifier.weight(1f)) {
-                        if (numpad) {
-                            NumpadSymbolColumn(
-                                symbols = numpadSymbols,
-                                hasBackgroundImage = bgBitmap != null,
-                                onKeyPress = onKeyPress,
-                                modifier =
-                                    Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
-                                        .padding(start = contentPadding),
-                            )
-                        }
-                        Box(modifier = Modifier.weight(gridWeight).fillMaxHeight()) {
-                            KeyboardRowsView(
-                                keyRows = keyRows,
-                                mode = mode,
-                                palette = StickyKeysTheme.colors,
-                                hasBackgroundImage = bgBitmap != null,
-                                onKeyPress = onKeyPress,
-                                onKeyRevoke = onKeyRevoke,
-                                modifier = Modifier.fillMaxSize(),
-                                onScrub = onScrub,
-                                onDeleteWord = onDeleteWord,
-                                // Null when the feature is off, which is what disables it: the
-                                // gesture branch is skipped entirely rather than running and
-                                // discarding its result, so a user who turns glide off gets the
-                                // old pointer handling back exactly.
-                                glide = if (glideEnabled) glideTracker else null,
-                                onGlide = onGlide,
-                                enterAction = enterAction,
-                                edgeInset = contentPadding,
-                                startEdgeInset = if (numpad) 0.dp else contentPadding,
-                                onTouchPress = onTouchPress,
-                            )
-                            if (glideEnabled) {
-                                GlideTrailOverlay(glideTracker = glideTracker)
-                            }
-                        }
-                    }
-                }
-
-                if (!isEmojiSearchKeyboard) {
-                    VoiceAuroraOverlay(
-                        voiceStateFlow = voiceState,
-                        modifier = Modifier.matchParentSize(),
-                    )
-                }
+            if (!isEmojiSearchKeyboard) {
+                VoiceAuroraOverlay(
+                    voiceStateFlow = voiceState,
+                    modifier = Modifier.matchParentSize(),
+                )
             }
         }
     }
@@ -662,6 +626,7 @@ private fun handleEmojiSearchKeyPress(
     setMode: (KeyboardMode) -> Unit,
 ) {
     if (keyLabel == KeyboardLayouts.SPACER) return
+    typingViewModel.recordKeystroke()
     if (fireHaptic) typingViewModel.performKeyPressHaptic()
     when (keyLabel) {
         "SHIFT" -> {

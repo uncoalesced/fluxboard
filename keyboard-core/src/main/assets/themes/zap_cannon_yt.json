@@ -1,0 +1,59 @@
+{
+  "id": "preset_zap_cannon_yt",
+  "name": "ZapCannonYT",
+  "isLight": false,
+  "typeScale": "MEDIUM",
+  "category": "Inspired",
+  "decorationId": "zap_cannon",
+  "colors": {
+    "primary": "#FFFFE600",
+    "primaryVariant": "#FF1D63FF",
+    "secondary": "#FF162244",
+    "background": "#FF0B0E17",
+    "surface": "#FF12182B",
+    "surfaceVariant": "#FF162244",
+    "error": "#FFFF3B5C",
+    "onPrimary": "#FF0B0E17",
+    "onSecondary": "#FFF4F8FF",
+    "onBackground": "#FFF4F8FF",
+    "onSurface": "#FFF4F8FF",
+    "onSurfaceVariant": "#FF7EB6FF",
+    "onError": "#FF0B0E17",
+    "accentText": "#FFFFE600",
+    "onAccentText": "#FF0B0E17",
+    "outline": "#FF1D63FF"
+  },
+  "keyStyle": {
+    "capStyle": "NEON_OUTLINE",
+    "cornerRadiusDp": 8.0,
+    "bevelDepthDp": 0.0,
+    "neonGlowRadiusDp": 4.0,
+    "borderEnabled": true,
+    "borderColor": "#FF1D63FF",
+    "borderOpacity": 0.9,
+    "borderWidth": 1.2,
+    "hazeColor": "#FF7B2CBF",
+    "hazeOpacity": 0.22,
+    "hazeRadius": 5.0,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0
+  },
+  "backgroundGradientAngle": 135.0,
+  "backgroundGradientColors": [
+    "#FF0B0E17",
+    "#FF0F1630",
+    "#FF0B0E17"
+  ],
+  "roleColors": {
+    "enterBg": "#FFFFE600",
+    "enterFg": "#FF0B0E17",
+    "shiftBg": "#FF0028B8",
+    "backspaceBg": "#FF1B1B4B",
+    "spacebarBg": "#FF0028B8",
+    "spacebarGradientEnd": "#FF1D63FF",
+    "modifierBg": "#FF131D3B",
+    "toolbarSurface": "#FF0F121D",
+    "toolbarAccent": "#FFFFE600"
+  }
+}

@@ -1,0 +1,174 @@
+{
+  "schemaVersion": 1,
+  "baseUrl": "https://github.com/uncoalesced/fluxboard/releases/download/sticker-models-v1/",
+  "models": [
+    {
+      "id": "seg-fast",
+      "displayName": "U2NetP (Fast, 320px)",
+      "tier": "FAST",
+      "chipClass": "CLASS_A",
+      "architecture": "U2NETP",
+      "diskBytes": 4574861,
+      "estimatedRuntimeRamMb": 45,
+      "license": "Apache-2.0",
+      "copyrightNotice": "Upstream xuebinqin/U-2-Net (Apache-2.0); ONNX distributed by danielgatis/rembg v0.0.0 (MIT).",
+      "sourceUrl": "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx",
+      "deviceVerified": false,
+      "tensor": {
+        "inputName": "input.1",
+        "inputShape": [
+          1,
+          3,
+          320,
+          320
+        ],
+        "inputWidth": 320,
+        "inputHeight": 320,
+        "inputLayout": "NCHW",
+        "inputDtype": "float32",
+        "colorOrder": "RGB",
+        "rescaleFactor": 0.00392156862745098,
+        "mean": [
+          0.485,
+          0.456,
+          0.406
+        ],
+        "std": [
+          0.229,
+          0.224,
+          0.225
+        ],
+        "outputName": "1959",
+        "outputShape": [
+          1,
+          1,
+          320,
+          320
+        ],
+        "outputDtype": "float32",
+        "applySigmoid": false,
+        "minMaxNormalize": true
+      },
+      "files": [
+        {
+          "localName": "u2netp.onnx",
+          "releaseAssetName": "u2netp.onnx",
+          "sizeBytes": 4574861,
+          "sha256": "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8"
+        }
+      ]
+    },
+    {
+      "id": "seg-balanced",
+      "displayName": "ISNet General INT8 QDQ (Balanced, 1024px)",
+      "tier": "BALANCED",
+      "chipClass": "CLASS_B",
+      "architecture": "ISNET",
+      "diskBytes": 44229662,
+      "estimatedRuntimeRamMb": 220,
+      "license": "MIT",
+      "copyrightNotice": "Copyright (c) imgly GmbH (MIT, xrds/isnet-general-onnx-int8 weight-only QDQ of imgly/isnet-general-onnx); upstream architecture xuebinqin/DIS (Apache-2.0).",
+      "sourceUrl": "https://huggingface.co/xrds/isnet-general-onnx-int8/resolve/main/onnx/model_quantized.onnx",
+      "deviceVerified": false,
+      "tensor": {
+        "inputName": "input",
+        "inputShape": [
+          1,
+          3,
+          1024,
+          1024
+        ],
+        "inputWidth": 1024,
+        "inputHeight": 1024,
+        "inputLayout": "NCHW",
+        "inputDtype": "float32",
+        "colorOrder": "RGB",
+        "rescaleFactor": 1.0,
+        "mean": [
+          128.0,
+          128.0,
+          128.0
+        ],
+        "std": [
+          256.0,
+          256.0,
+          256.0
+        ],
+        "outputName": "output",
+        "outputShape": [
+          1,
+          1,
+          1024,
+          1024
+        ],
+        "outputDtype": "float32",
+        "applySigmoid": false,
+        "minMaxNormalize": true
+      },
+      "files": [
+        {
+          "localName": "isnet-general-use-qdq-int8.onnx",
+          "releaseAssetName": "isnet-general-use-qdq-int8.onnx",
+          "sizeBytes": 44229662,
+          "sha256": "3b21a6706dc8d6e4ba9f5b31ebc6940f6c785b58862e27bb25daa9dd4424b87f"
+        }
+      ]
+    },
+    {
+      "id": "seg-studio",
+      "displayName": "BiRefNet-Lite FP16 (Studio, 512px)",
+      "tier": "STUDIO",
+      "chipClass": "CLASS_C",
+      "architecture": "BIREFNET_LITE",
+      "diskBytes": 98484532,
+      "estimatedRuntimeRamMb": 380,
+      "license": "MIT",
+      "copyrightNotice": "Copyright (c) 2024 ZhengPeng; Copyright (c) 2026 Studio Ludens V.O.F. (MIT, studioludens/birefnet-lite-512).",
+      "sourceUrl": "https://huggingface.co/studioludens/birefnet-lite-512/resolve/main/onnx/model_fp16.onnx",
+      "deviceVerified": false,
+      "tensor": {
+        "inputName": "input_image",
+        "inputShape": [
+          1,
+          3,
+          512,
+          512
+        ],
+        "inputWidth": 512,
+        "inputHeight": 512,
+        "inputLayout": "NCHW",
+        "inputDtype": "float32",
+        "colorOrder": "RGB",
+        "rescaleFactor": 0.00392156862745098,
+        "mean": [
+          0.485,
+          0.456,
+          0.406
+        ],
+        "std": [
+          0.229,
+          0.224,
+          0.225
+        ],
+        "outputName": "output_image",
+        "outputShape": [
+          1,
+          1,
+          512,
+          512
+        ],
+        "outputDtype": "float32",
+        "applySigmoid": true,
+        "minMaxNormalize": false
+      },
+      "files": [
+        {
+          "localName": "birefnet-lite-512-fp16.onnx",
+          "releaseAssetName": "birefnet-lite-512-fp16.onnx",
+          "sizeBytes": 98484532,
+          "sha256": "eff9216bb2f9d3f023d9c2b7196845a7485739ab1f231593633e4d2344ffc516"
+        }
+      ]
+    }
+  ]
+}

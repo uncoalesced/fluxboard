@@ -39,8 +39,22 @@ android {
         androidResources {
             localeFilters += "en"
         }
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+    }
+
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = false
+        }
+    }
+
+    packaging {
+        jniLibs {
+            // sherpa-onnx ships libonnxruntime.so inside jni/x86; exclude unused x86 ABIs
+            // so mergeDebugNativeLibs/mergeReleaseNativeLibs does not collide with onnxruntime-android.
+            excludes += listOf("lib/x86/**", "lib/x86_64/**")
         }
     }
 
@@ -107,6 +121,15 @@ android {
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
+// Opt-in Compose compiler stability report (mirrors :keyboard-core):
+//   .\gradlew.bat :app:assembleDebug -PcomposeMetrics
+composeCompiler {
+    if (project.hasProperty("composeMetrics")) {
+        metricsDestination.set(layout.buildDirectory.dir("compose-reports"))
+        reportsDestination.set(layout.buildDirectory.dir("compose-reports"))
     }
 }
 
@@ -305,10 +328,19 @@ tasks.register<Copy>("packageReleaseArtifact") {
     description = "Copies the signed release APK to outputs/distributable under a clear name."
     dependsOn("assembleRelease")
     from(layout.buildDirectory.dir("outputs/apk/release")) {
-        include("app-release.apk")
+        include("app-*-release.apk", "app-release.apk")
     }
     into(layout.buildDirectory.dir("outputs/distributable"))
-    rename { "FluxBoard-$releaseVersionName-release.apk" }
+    rename { name ->
+        when {
+            name == "app-release.apk" -> "FluxBoard-$releaseVersionName-release.apk"
+            name.startsWith("app-") && name.endsWith("-release.apk") -> {
+                val abi = name.removePrefix("app-").removeSuffix("-release.apk")
+                "FluxBoard-$releaseVersionName-$abi-release.apk"
+            }
+            else -> name
+        }
+    }
 }
 
 dependencies {
@@ -326,6 +358,7 @@ dependencies {
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)
@@ -367,6 +400,6 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-test-manifest")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
     androidTestImplementation("androidx.test:runner:1.5.2")
-    androidTestImplementation("com.google.dagger:hilt-android-testing:2.51.1")
-    kspAndroidTest("com.google.dagger:hilt-android-compiler:2.51.1")
+    androidTestImplementation("com.google.dagger:hilt-android-testing:${libs.versions.hilt.get()}")
+    kspAndroidTest(libs.hilt.compiler)
 }

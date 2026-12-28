@@ -132,7 +132,6 @@ class StickerRepositoryImpl
 
         override suspend fun deleteCategory(id: String) =
             withContext(Dispatchers.IO) {
-                stickerDao.clearCategoryForStickers(id)
-                categoryDao.deleteCategoryById(id)
+                categoryDao.deleteCategoryAtomically(id)
             }
     }

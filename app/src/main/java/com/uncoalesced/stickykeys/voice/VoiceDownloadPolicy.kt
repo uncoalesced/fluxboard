@@ -30,6 +30,12 @@ object VoiceDownloadPolicy {
     const val METERED_GUARD_THRESHOLD_BYTES = 100L * 1024L * 1024L
     const val SPACE_HEADROOM_MULTIPLIER = 2L
 
+    fun isAllowedUrl(downloadUrl: String): Boolean =
+        downloadUrl.startsWith(VoiceModelManifest.ALLOWED_MODELS_BASE_URL) &&
+            !downloadUrl.contains("..") &&
+            !downloadUrl.contains('?') &&
+            !downloadUrl.contains('#')
+
     fun checkPreconditions(
         spec: VoiceModelSpec,
         downloadUrl: String,
@@ -38,11 +44,7 @@ object VoiceDownloadPolicy {
         allowMetered: Boolean,
         runAttemptCount: Int,
     ): DownloadPreconditionResult {
-        if (!downloadUrl.startsWith(VoiceModelManifest.ALLOWED_MODELS_BASE_URL) ||
-            downloadUrl.contains("..") ||
-            downloadUrl.contains('?') ||
-            downloadUrl.contains('#')
-        ) {
+        if (!isAllowedUrl(downloadUrl)) {
             return DownloadPreconditionResult.DisallowedUrl(downloadUrl)
         }
         if (runAttemptCount >= MAX_RETRY_ATTEMPTS) {

@@ -67,13 +67,6 @@
             </intent-filter>
         </activity>
         <activity
-            android:name="com.uncoalesced.stickykeys.app.LinkReceiverActivity"
-            android:exported="false"
-            android:theme="@style/Theme.StickyKeys" />
-        <!-- No intent-filter until a sender exists: the link chose the host and the key, and
-             the activity downloaded and saved whatever arrived without asking. -->
-
-        <activity
             android:name=".voice.RecordAudioPermissionActivity"
             android:excludeFromRecents="true"
             android:exported="false"

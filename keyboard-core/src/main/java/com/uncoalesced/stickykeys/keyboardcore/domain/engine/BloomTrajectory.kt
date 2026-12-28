@@ -3,8 +3,8 @@ package com.uncoalesced.stickykeys.keyboardcore.domain.engine
 
 import kotlin.math.abs
 import kotlin.math.atan2
-import kotlin.math.hypot
 import kotlin.math.min
+import kotlin.math.sqrt
 
 /**
  * Resampled continuous gesture trajectory for BloomType.
@@ -63,7 +63,7 @@ fun buildBloomTrajectory(
     for (i in 1 until count) {
         val dx = rawX[i] - rawX[i - 1]
         val dy = rawY[i] - rawY[i - 1]
-        cumDist[i] = cumDist[i - 1] + hypot(dx, dy)
+        cumDist[i] = cumDist[i - 1] + sqrt(dx * dx + dy * dy)
     }
 
     val totalLength = cumDist[count - 1]
@@ -151,8 +151,8 @@ fun buildBloomTrajectory(
         val a = angleDelta(inAngle, outAngle)
         angles[k] = a
         val kappa = (a / 1.57f).coerceIn(0f, 2f)
-        val dwellBoost = (dwell[k] / 1.5f).coerceIn(1.0f, 1.3f)
-        pointWeights[k] = (1.0f + gamma * kappa * dwellBoost).coerceIn(1.0f, 2.0f)
+        val dwellBoost = (dwell[k] / 1.5f).coerceIn(1.0f, 1.4f)
+        pointWeights[k] = (1.0f + gamma * kappa * dwellBoost).coerceIn(1.0f, 2.2f)
     }
 
     // Curvature maxima >= 0.45 rad (~25 deg) or curvature >= 0.35 with high dwell (pause)

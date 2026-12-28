@@ -210,6 +210,7 @@ fun MainIMEView(
                     colors = activeTheme?.backgroundGradientColors.orEmpty(),
                     angleDegrees = activeTheme?.backgroundGradientAngle ?: 135f,
                 ),
+            decorationId = activeTheme?.decorationId,
         ) {
             // Hold the panel above the gesture bar.
             //

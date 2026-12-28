@@ -1,0 +1,57 @@
+{
+  "id": "preset_pastel_macaron",
+  "name": "Pastel Macaron",
+  "isLight": true,
+  "typeScale": "MEDIUM",
+  "category": "Pastel & Minimal",
+  "decorationId": "pastel_macaron",
+  "colors": {
+    "primary": "#FFE88E97",
+    "primaryVariant": "#FFE27F89",
+    "secondary": "#FFF2F0EA",
+    "background": "#FFF7F7F2",
+    "surface": "#FFFCFBF8",
+    "surfaceVariant": "#FFF4F4F0",
+    "error": "#FFEF4444",
+    "onPrimary": "#FF2E3238",
+    "onSecondary": "#FF2E3238",
+    "onBackground": "#FF2E3238",
+    "onSurface": "#FF2E3238",
+    "onSurfaceVariant": "#FF5E636B",
+    "onError": "#FFFFFFFF",
+    "accentText": "#FFB4505B",
+    "onAccentText": "#FFFFFFFF",
+    "outline": "#FFD3D0C8"
+  },
+  "keyStyle": {
+    "capStyle": "BEVEL_3D",
+    "cornerRadiusDp": 6.0,
+    "bevelDepthDp": 2.6,
+    "neonGlowRadiusDp": 0.0,
+    "borderEnabled": true,
+    "borderColor": "#FFB8B5AD",
+    "borderOpacity": 0.65,
+    "borderWidth": 0.9,
+    "hazeOpacity": 0.14,
+    "hazeRadius": 2.0,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0
+  },
+  "backgroundGradientAngle": 135.0,
+  "backgroundGradientColors": [
+    "#FFF7F7F2",
+    "#FFF2F0EA"
+  ],
+  "roleColors": {
+    "shiftBg": "#FFF4F4F0",
+    "backspaceBg": "#FFF4F4F0",
+    "enterBg": "#FFF4F4F0",
+    "enterFg": "#FF2E3238",
+    "spacebarBg": "#FFFBC5C9",
+    "spacebarGradientEnd": "#FFF6B2B8",
+    "modifierBg": "#FFF2F2EE",
+    "toolbarSurface": "#FFFAF9F5",
+    "toolbarAccent": "#FFD97982"
+  }
+}

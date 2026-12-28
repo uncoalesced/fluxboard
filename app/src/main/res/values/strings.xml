@@ -197,6 +197,19 @@
     <string name="msg_delete_layout_confirm">Are you sure you want to delete \'%1$s\'? This cannot be undone.</string>
     <string name="text_english_variant">English variant</string>
     <string name="text_english_variant_auto">Automatic (from system locale)</string>
+    <string name="onboarding_region_title">English region</string>
+    <string name="onboarding_region_auto">Auto</string>
+    <string name="onboarding_region_auto_summary">Matched to your device (%1$s)</string>
+    <string name="onboarding_region_spelling_us">color</string>
+    <string name="onboarding_region_spelling_intl">colour</string>
+    <string name="onboarding_region_date_md">MM/DD</string>
+    <string name="onboarding_region_date_dm">DD/MM</string>
+    <string name="onboarding_region_preview">%1$s · %2$s · %3$s</string>
+    <string name="onboarding_region_chip_us">US</string>
+    <string name="onboarding_region_chip_uk">UK</string>
+    <string name="onboarding_region_chip_au">AU</string>
+    <string name="onboarding_region_chip_ca">CA</string>
+    <string name="onboarding_region_chip_in">IN</string>
     <string name="text_voice_typing">Voice typing (offline)</string>
     <string name="text_voice_typing_summary">Download, sideload, or benchmark on-device speech models</string>
     <string name="voice_settings_title">Voice typing (offline)</string>
@@ -213,4 +226,24 @@
         <item quantity="one">%1$d sticker</item>
         <item quantity="other">%1$d stickers</item>
     </plurals>
+    <string name="cutout_title">Subject Cutout</string>
+    <string name="cutout_eyebrow">On-device cutout</string>
+    <string name="cutout_no_model_title">Download a cutout model</string>
+    <string name="cutout_no_model_body">Runs privately on your phone with zero Play Services. You can also skip straight to the manual eraser.</string>
+    <string name="cutout_preparing">Preparing cutout…</string>
+    <string name="cutout_on_device_hint">Running locally on-device · zero uploads</string>
+    <string name="cutout_skip_to_eraser">Skip to Manual Eraser</string>
+    <string name="cutout_manual_short">Eraser</string>
+    <string name="cutout_download">Download</string>
+    <string name="cutout_download_anyway">Download anyway</string>
+    <string name="cutout_use_sticker">Use Sticker</string>
+    <string name="cutout_refine_edges">Refine Edges</string>
+    <string name="cutout_original">Original</string>
+    <string name="cutout_retry">Retry</string>
+    <string name="settings_cutout_tier_title">Cutout Model Tier</string>
+    <string name="settings_cutout_tier_summary">On-device subject cutout model (Apache-2.0 / MIT, zero telemetry).</string>
+    <string name="settings_cutout_sideload">Load local .onnx model</string>
+    <string name="settings_cutout_installed">Installed</string>
+    <string name="settings_cutout_not_installed">Not downloaded</string>
+    <string name="settings_cutout_sideload_ok">Imported %1$s</string>
 </resources>

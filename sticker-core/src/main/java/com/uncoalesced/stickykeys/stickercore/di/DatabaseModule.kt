@@ -26,8 +26,7 @@ object DatabaseModule {
                 context,
                 StickyKeysDatabase::class.java,
                 "stickykeys_db",
-            )
-            // No migrations yet for v1
+            ).addMigrations(StickyKeysDatabase.MIGRATION_1_2)
             .build()
 
     @Provides

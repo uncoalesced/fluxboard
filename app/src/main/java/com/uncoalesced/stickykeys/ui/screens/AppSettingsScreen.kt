@@ -1,11 +1,17 @@
 // Engineered by uncoalesced
 package com.uncoalesced.stickykeys.ui.screens
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,16 +30,20 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,21 +57,40 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import com.uncoalesced.stickykeys.BuildConfig
 import com.uncoalesced.stickykeys.R
 import com.uncoalesced.stickykeys.data.local.AppPreferences
 import com.uncoalesced.stickykeys.data.local.ThemeMode
+import com.uncoalesced.stickykeys.keyboardcore.theme.FluxMono
 import com.uncoalesced.stickykeys.keyboardcore.theme.Graphite
+import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysTheme
+import com.uncoalesced.stickykeys.stickercore.segmentation.OnnxSubjectSegmenter
+import com.uncoalesced.stickykeys.stickercore.segmentation.SegmentationDownloadBridge
+import com.uncoalesced.stickykeys.stickercore.segmentation.SegmentationDownloadProgress
+import com.uncoalesced.stickykeys.stickercore.segmentation.SegmentationManifest
+import com.uncoalesced.stickykeys.stickercore.segmentation.SegmentationModelSpec
+import com.uncoalesced.stickykeys.stickercore.segmentation.SegmentationModelStore
+import com.uncoalesced.stickykeys.stickercore.segmentation.SegmentationTier
+import com.uncoalesced.stickykeys.stickercore.segmentation.formatModelSizeMb
 import com.uncoalesced.stickykeys.ui.components.LoadingScreen
 import com.uncoalesced.stickykeys.ui.components.ScreenHeading
 import com.uncoalesced.stickykeys.ui.components.SettingsGroup
 import com.uncoalesced.stickykeys.ui.components.SettingsNavRow
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 sealed interface AppSettingsUiState {
@@ -74,7 +103,11 @@ sealed interface AppSettingsUiState {
 class AppSettingsViewModel
     @Inject
     constructor(
+        @ApplicationContext private val context: Context,
         private val appPreferences: AppPreferences,
+        private val segmentationStore: SegmentationModelStore,
+        private val segmenter: OnnxSubjectSegmenter,
+        private val segmentationDownloadBridge: SegmentationDownloadBridge,
     ) : ViewModel() {
         private val _uiState = MutableStateFlow<AppSettingsUiState>(AppSettingsUiState.Success)
         val uiState: StateFlow<AppSettingsUiState> = _uiState.asStateFlow()
@@ -90,6 +123,130 @@ class AppSettingsViewModel
         fun setThemeMode(mode: ThemeMode) {
             appPreferences.setThemeMode(mode)
         }
+
+        private val _segmentationManifest = MutableStateFlow<SegmentationManifest?>(null)
+        val segmentationManifest: StateFlow<SegmentationManifest?> =
+            _segmentationManifest.asStateFlow()
+
+        private val _installedSegmentationIds = MutableStateFlow<Set<String>>(emptySet())
+        val installedSegmentationIds: StateFlow<Set<String>> =
+            _installedSegmentationIds.asStateFlow()
+
+        private val _selectedCutoutTier = MutableStateFlow(segmentationStore.getSelectedTier())
+        val selectedCutoutTier: StateFlow<SegmentationTier> = _selectedCutoutTier.asStateFlow()
+
+        private val _segmentationDownloads =
+            MutableStateFlow<Map<String, SegmentationDownloadProgress>>(emptyMap())
+        val segmentationDownloads: StateFlow<Map<String, SegmentationDownloadProgress>> =
+            _segmentationDownloads.asStateFlow()
+
+        private var downloadObserverJob: Job? = null
+
+        init {
+            viewModelScope.launch {
+                val loaded =
+                    withContext(Dispatchers.IO) {
+                        runCatching { segmenter.loadManifest() }.getOrNull()
+                    }
+                _segmentationManifest.value = loaded
+                if (loaded != null) {
+                    _installedSegmentationIds.value =
+                        withContext(Dispatchers.IO) {
+                            segmentationStore.installedModelIds(loaded)
+                        }
+                    observeSegmentationDownloads(loaded)
+                }
+            }
+        }
+
+        private fun observeSegmentationDownloads(manifest: SegmentationManifest) {
+            downloadObserverJob?.cancel()
+            val perModelFlows =
+                manifest.models.map { segmentationDownloadBridge.observeDownload(it.id) }
+            downloadObserverJob =
+                viewModelScope.launch {
+                    combine(perModelFlows) { arr -> arr.associateBy { it.modelId } }
+                        .collect { map ->
+                            val previous = _segmentationDownloads.value
+                            _segmentationDownloads.value = map
+                            val finished =
+                                map.values.any { prog ->
+                                    val prev = previous[prog.modelId]
+                                    prev?.isRunning == true &&
+                                        !prog.isRunning &&
+                                        prog.progressPercent == 100
+                                }
+                            if (finished) {
+                                _installedSegmentationIds.value =
+                                    withContext(Dispatchers.IO) {
+                                        segmentationStore.installedModelIds(manifest)
+                                    }
+                            }
+                        }
+                }
+        }
+
+        fun selectCutoutTier(tier: SegmentationTier) {
+            _selectedCutoutTier.value = tier
+            segmentationStore.setSelectedTier(tier)
+        }
+
+        fun downloadCutoutModel(
+            modelId: String,
+            allowMetered: Boolean = false,
+        ) {
+            segmentationDownloadBridge.enqueueDownload(modelId, allowMetered)
+        }
+
+        fun cancelCutoutDownload(modelId: String) {
+            segmentationDownloadBridge.cancelDownload(modelId)
+        }
+
+        fun deleteCutoutModel(modelId: String) {
+            val manifest = _segmentationManifest.value ?: return
+            viewModelScope.launch {
+                withContext(Dispatchers.IO) {
+                    segmentationStore.deleteModel(modelId)
+                }
+                _installedSegmentationIds.value =
+                    withContext(Dispatchers.IO) {
+                        segmentationStore.installedModelIds(manifest)
+                    }
+            }
+        }
+
+        fun sideloadCutoutModel(
+            uri: Uri,
+            onResult: (Result<SegmentationModelSpec>) -> Unit,
+        ) {
+            val manifest = _segmentationManifest.value ?: return
+            viewModelScope.launch {
+                val result =
+                    withContext(Dispatchers.IO) {
+                        segmentationStore.installSideloadedModel(
+                            manifest = manifest,
+                            uri = uri,
+                            resolver = context.contentResolver,
+                        )
+                    }
+                if (result.isSuccess) {
+                    result.getOrNull()?.let { spec ->
+                        _selectedCutoutTier.value = spec.tier
+                        segmentationStore.setSelectedTier(spec.tier)
+                    }
+                    _installedSegmentationIds.value =
+                        withContext(Dispatchers.IO) {
+                            segmentationStore.installedModelIds(manifest)
+                        }
+                }
+                onResult(result)
+            }
+        }
+
+        override fun onCleared() {
+            downloadObserverJob?.cancel()
+            super.onCleared()
+        }
     }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -98,12 +255,12 @@ fun AppSettingsScreen(
     viewModel: AppSettingsViewModel = hiltViewModel(),
     onNavigateToManageCategories: () -> Unit,
 ) {
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     when (state) {
         is AppSettingsUiState.Loading -> LoadingScreen()
         is AppSettingsUiState.Success -> {
-            val currentExportFormat by viewModel.defaultExportFormat.collectAsState()
+            val currentExportFormat by viewModel.defaultExportFormat.collectAsStateWithLifecycle()
             var formatDropdownExpanded by remember { mutableStateOf(false) }
 
             val exportFormats =
@@ -196,7 +353,7 @@ fun AppSettingsScreen(
                     title = stringResource(R.string.text_app_theme),
                     icon = ImageVector.vectorResource(R.drawable.ic_theme_mode),
                 ) {
-                    val currentThemeMode by viewModel.themeMode.collectAsState()
+                    val currentThemeMode by viewModel.themeMode.collectAsStateWithLifecycle()
                     SingleChoiceSegmentedButtonRow(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                     ) {
@@ -278,6 +435,7 @@ fun AppSettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 8.dp, bottom = 12.dp),
                     )
+                    CutoutModelTierSection(viewModel = viewModel)
                 }
 
                 // Transfer, which used to be a dock tab and then a screen of its own. The
@@ -405,5 +563,163 @@ private fun PrereleaseBadge() {
             color = MaterialTheme.colorScheme.onTertiary,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
         )
+    }
+}
+
+@Composable
+private fun CutoutModelTierSection(viewModel: AppSettingsViewModel) {
+    val context = LocalContext.current
+    val manifest by viewModel.segmentationManifest.collectAsStateWithLifecycle()
+    val installedIds by viewModel.installedSegmentationIds.collectAsStateWithLifecycle()
+    val selectedTier by viewModel.selectedCutoutTier.collectAsStateWithLifecycle()
+    val downloads by viewModel.segmentationDownloads.collectAsStateWithLifecycle()
+    val sideloadOkTemplate = stringResource(R.string.settings_cutout_sideload_ok)
+
+    val sideloadLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                viewModel.sideloadCutoutModel(uri) { result ->
+                    val message =
+                        result.fold(
+                            onSuccess = { spec -> sideloadOkTemplate.format(spec.displayName) },
+                            onFailure = { err -> err.message ?: "Import failed" },
+                        )
+                    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+
+    HorizontalDivider(
+        color = StickyKeysTheme.colors.outline,
+        modifier = Modifier.padding(vertical = 8.dp),
+    )
+    Text(
+        text = stringResource(R.string.settings_cutout_tier_title),
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.padding(top = 4.dp),
+    )
+    Text(
+        text = stringResource(R.string.settings_cutout_tier_summary),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
+    )
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        manifest?.models?.forEach { spec ->
+            val installed = spec.id in installedIds
+            val progress = downloads[spec.id]
+            val isRunning = progress?.isRunning == true
+            val isSelected = selectedTier == spec.tier
+            val error = progress?.errorMessage
+            val needsMeteredConfirm = error?.contains("mobile data", ignoreCase = true) == true
+
+            Surface(
+                shape = StickyKeysTheme.shapes.small,
+                color = StickyKeysTheme.colors.background,
+                border =
+                    BorderStroke(
+                        1.dp,
+                        if (isSelected) {
+                            StickyKeysTheme.colors.primary
+                        } else {
+                            StickyKeysTheme.colors.outline
+                        },
+                    ),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable(role = Role.RadioButton) {
+                            viewModel.selectCutoutTier(spec.tier)
+                        },
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = isSelected,
+                            onClick = { viewModel.selectCutoutTier(spec.tier) },
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text =
+                                    "${spec.tier.displayLabel} · " +
+                                        "${formatModelSizeMb(spec.diskBytes)}",
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            Text(
+                                text =
+                                    if (installed) {
+                                        stringResource(R.string.settings_cutout_installed) +
+                                            " · ${spec.license}"
+                                    } else {
+                                        stringResource(R.string.settings_cutout_not_installed) +
+                                            " · ${spec.license}"
+                                    },
+                                fontFamily = FluxMono,
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        when {
+                            isRunning ->
+                                TextButton(onClick = { viewModel.cancelCutoutDownload(spec.id) }) {
+                                    Text(stringResource(R.string.text_cancel))
+                                }
+                            installed ->
+                                TextButton(onClick = { viewModel.deleteCutoutModel(spec.id) }) {
+                                    Text(
+                                        stringResource(R.string.text_delete),
+                                        color = StickyKeysTheme.colors.error,
+                                    )
+                                }
+                            else ->
+                                TextButton(
+                                    onClick = {
+                                        viewModel.downloadCutoutModel(
+                                            spec.id,
+                                            allowMetered = needsMeteredConfirm,
+                                        )
+                                    },
+                                ) {
+                                    Text(
+                                        if (needsMeteredConfirm) {
+                                            stringResource(R.string.cutout_download_anyway)
+                                        } else {
+                                            stringResource(R.string.cutout_download)
+                                        },
+                                        color = StickyKeysTheme.colors.accentText,
+                                    )
+                                }
+                        }
+                    }
+                    if (isRunning) {
+                        LinearProgressIndicator(
+                            progress = { (progress?.progressPercent ?: 0) / 100f },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = StickyKeysTheme.colors.primary,
+                        )
+                    } else if (error != null) {
+                        Text(
+                            text = error,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = StickyKeysTheme.colors.error,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    OutlinedButton(
+        onClick = { sideloadLauncher.launch(arrayOf("*/*")) },
+        modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp),
+    ) {
+        Text(stringResource(R.string.settings_cutout_sideload))
     }
 }

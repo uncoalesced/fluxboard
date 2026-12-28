@@ -4,6 +4,7 @@ package com.uncoalesced.stickykeys.ui.screens.video
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -44,9 +45,27 @@ import com.uncoalesced.stickykeys.R
 import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysTheme
 import com.uncoalesced.stickykeys.ui.components.ErrorScreen
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 private const val MAX_TRIM_DURATION_MS = 10_000L // 10 seconds ceiling
+private const val SCRUB_DEBOUNCE_MS = 100L
+private const val PREVIEW_MAX_DIM_PX = 720
+
+private fun MediaMetadataRetriever.scaledFrameAt(
+    timeUs: Long,
+    maxDimPx: Int,
+): Bitmap? =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+        getScaledFrameAtTime(
+            timeUs,
+            MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+            maxDimPx,
+            maxDimPx,
+        )
+    } else {
+        getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+    }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,86 +89,103 @@ fun VideoTrimScreen(
     DisposableEffect(scrubRetriever) {
         onDispose {
             runCatching { scrubRetriever.release() }
+            currentPreviewFrame?.takeIf { !it.isRecycled }?.recycle()
+            currentPreviewFrame = null
+            keyframes.forEach { bmp ->
+                if (!bmp.isRecycled) bmp.recycle()
+            }
+            keyframes = emptyList()
         }
     }
 
     LaunchedEffect(videoUriString) {
-        withContext(Dispatchers.IO) {
-            val retriever = MediaMetadataRetriever()
-            try {
-                retriever.setDataSource(context, videoUri)
-                runCatching { scrubRetriever.setDataSource(context, videoUri) }.onSuccess {
-                    scrubSourceReady = true
-                }
-                val durationStr =
-                    retriever.extractMetadata(
-                        MediaMetadataRetriever.METADATA_KEY_DURATION,
-                    )
-                val duration = durationStr?.toLongOrNull() ?: 0L
-                if (duration <= 0L) {
-                    loadFailed = true
-                    return@withContext
-                }
-                totalDurationMs = duration
-
-                val initialMax = minOf(duration, MAX_TRIM_DURATION_MS)
-                rangeValues = 0f..initialMax.toFloat()
-
-                // Extract 5 thumbnail keyframes across video timeline
-                val frameList = mutableListOf<Bitmap>()
-                val stepUs = (duration * 1000L) / 5
-                for (i in 0 until 5) {
-                    val frameTimeUs = i * stepUs
-                    val bmp =
-                        retriever.getFrameAtTime(
-                            frameTimeUs,
-                            MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+        val loaded =
+            withContext(Dispatchers.IO) {
+                val retriever = MediaMetadataRetriever()
+                try {
+                    retriever.setDataSource(context, videoUri)
+                    val ready =
+                        runCatching { scrubRetriever.setDataSource(context, videoUri) }.isSuccess
+                    val durationStr =
+                        retriever.extractMetadata(
+                            MediaMetadataRetriever.METADATA_KEY_DURATION,
                         )
-                    if (bmp != null) {
-                        val scaled = Bitmap.createScaledBitmap(bmp, 120, 120, true)
-                        if (scaled !== bmp) bmp.recycle()
-                        frameList.add(scaled)
+                    val duration = durationStr?.toLongOrNull() ?: 0L
+                    if (duration <= 0L) {
+                        return@withContext null
                     }
+                    val frameList = mutableListOf<Bitmap>()
+                    val stepUs = (duration * 1000L) / 5
+                    for (i in 0 until 5) {
+                        val frameTimeUs = i * stepUs
+                        val bmp = retriever.scaledFrameAt(frameTimeUs, 120)
+                        if (bmp != null) {
+                            val scaled =
+                                if (bmp.width > 120 || bmp.height > 120) {
+                                    Bitmap.createScaledBitmap(bmp, 120, 120, true).also {
+                                        if (it !== bmp) bmp.recycle()
+                                    }
+                                } else {
+                                    bmp
+                                }
+                            frameList.add(scaled)
+                        }
+                    }
+                    val firstFrame = retriever.scaledFrameAt(0L, PREVIEW_MAX_DIM_PX)
+                    Triple(duration, ready, frameList to firstFrame)
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                    null
+                } catch (e: OutOfMemoryError) {
+                    e.printStackTrace()
+                    null
+                } finally {
+                    retriever.release()
                 }
-                keyframes = frameList
-
-                // Initial preview frame
-                val firstFrame =
-                    retriever.getFrameAtTime(
-                        0,
-                        MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                    )
-                currentPreviewFrame = firstFrame
-            } catch (e: Exception) {
-                e.printStackTrace()
-                loadFailed = totalDurationMs == 0L
-            } catch (e: OutOfMemoryError) {
-                e.printStackTrace()
-                loadFailed = totalDurationMs == 0L
-            } finally {
-                retriever.release()
             }
+        if (loaded == null) {
+            loadFailed = totalDurationMs == 0L
+            return@LaunchedEffect
+        }
+        val (duration, ready, frames) = loaded
+        val (frameList, firstFrame) = frames
+        scrubSourceReady = ready
+        totalDurationMs = duration
+        rangeValues = 0f..minOf(duration, MAX_TRIM_DURATION_MS).toFloat()
+
+        val oldKeyframes = keyframes
+        keyframes = frameList
+        oldKeyframes.forEach { if (!it.isRecycled) it.recycle() }
+
+        val oldPreview = currentPreviewFrame
+        currentPreviewFrame = firstFrame
+        if (oldPreview != null && oldPreview !== firstFrame && !oldPreview.isRecycled) {
+            oldPreview.recycle()
         }
     }
 
-    // Update preview frame when scrub position changes
+    // Update preview frame when scrub position changes (debounced)
     LaunchedEffect(rangeValues.start, scrubSourceReady) {
         if (!scrubSourceReady || totalDurationMs <= 0L) return@LaunchedEffect
-        withContext(Dispatchers.IO) {
-            try {
-                val frameUs = (rangeValues.start * 1000f).toLong()
-                val frame =
-                    scrubRetriever.getFrameAtTime(
-                        frameUs,
-                        MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
-                    )
-                if (frame != null) {
-                    currentPreviewFrame = frame
+        delay(SCRUB_DEBOUNCE_MS)
+        val frame =
+            withContext(Dispatchers.IO) {
+                try {
+                    val frameUs = (rangeValues.start * 1000f).toLong()
+                    scrubRetriever.scaledFrameAt(frameUs, PREVIEW_MAX_DIM_PX)
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                    null
+                } catch (e: OutOfMemoryError) {
+                    e.printStackTrace()
+                    null
                 }
-            } catch (e: Exception) {
-                e.printStackTrace()
-            } catch (e: OutOfMemoryError) {
-                e.printStackTrace()
+            }
+        if (frame != null) {
+            val previous = currentPreviewFrame
+            currentPreviewFrame = frame
+            if (previous != null && previous !== frame && !previous.isRecycled) {
+                previous.recycle()
             }
         }
     }
@@ -213,9 +249,14 @@ fun VideoTrimScreen(
                         .fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
-                if (currentPreviewFrame != null) {
+                val previewBitmap = currentPreviewFrame
+                val previewImageBitmap =
+                    remember(previewBitmap) {
+                        previewBitmap?.takeIf { !it.isRecycled }?.asImageBitmap()
+                    }
+                if (previewImageBitmap != null) {
                     Image(
-                        bitmap = currentPreviewFrame!!.asImageBitmap(),
+                        bitmap = previewImageBitmap,
                         contentDescription = stringResource(R.string.desc_trim_preview_frame),
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -225,7 +266,11 @@ fun VideoTrimScreen(
             }
 
             // Keyframe strip preview
-            if (keyframes.isNotEmpty()) {
+            val keyframeImageBitmaps =
+                remember(keyframes) {
+                    keyframes.filter { !it.isRecycled }.map { it.asImageBitmap() }
+                }
+            if (keyframeImageBitmaps.isNotEmpty()) {
                 LazyRow(
                     modifier =
                         Modifier
@@ -233,9 +278,9 @@ fun VideoTrimScreen(
                             .height(60.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    items(keyframes) { bmp ->
+                    items(keyframeImageBitmaps) { imgBmp ->
                         Image(
-                            bitmap = bmp.asImageBitmap(),
+                            bitmap = imgBmp,
                             contentDescription = stringResource(R.string.desc_keyframe),
                             modifier =
                                 Modifier

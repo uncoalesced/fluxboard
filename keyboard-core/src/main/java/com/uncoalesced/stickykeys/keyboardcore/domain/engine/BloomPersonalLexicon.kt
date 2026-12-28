@@ -15,6 +15,33 @@ class BloomPersonalLexicon(
     private val maxCapacity: Int = MAX_UNIGRAMS,
 ) {
     private val wordCounts = ConcurrentHashMap<String, Int>()
+    private val indexLock = Any()
+    private val oneCharBuckets = HashMap<Char, HashSet<String>>()
+    private val twoCharBuckets = HashMap<String, HashSet<String>>()
+
+    private fun indexAdd(word: String) {
+        val first = word[0]
+        oneCharBuckets.getOrPut(first) { HashSet() }.add(word)
+        if (word.length >= 2) {
+            val prefix2 = word.substring(0, 2)
+            twoCharBuckets.getOrPut(prefix2) { HashSet() }.add(word)
+        }
+    }
+
+    private fun indexRemove(word: String) {
+        val first = word[0]
+        oneCharBuckets[first]?.let { bucket ->
+            bucket.remove(word)
+            if (bucket.isEmpty()) oneCharBuckets.remove(first)
+        }
+        if (word.length >= 2) {
+            val prefix2 = word.substring(0, 2)
+            twoCharBuckets[prefix2]?.let { bucket ->
+                bucket.remove(word)
+                if (bucket.isEmpty()) twoCharBuckets.remove(prefix2)
+            }
+        }
+    }
 
     /**
      * Records occurrence of a word.
@@ -31,10 +58,14 @@ class BloomPersonalLexicon(
             prune(maxCapacity - maxOf(1, maxCapacity / 20)) // prune lowest 5%
         }
 
-        return wordCounts.compute(lower) { _, current ->
-            val updated = (current ?: 0) + increment
-            minOf(255, updated)
-        } ?: increment
+        val updated =
+            wordCounts.compute(lower) { _, current ->
+                minOf(255, (current ?: 0) + increment)
+            } ?: increment
+        synchronized(indexLock) {
+            indexAdd(lower)
+        }
+        return updated
     }
 
     /**
@@ -54,6 +85,11 @@ class BloomPersonalLexicon(
             } else {
                 remaining = updated
                 updated
+            }
+        }
+        if (remaining == 0) {
+            synchronized(indexLock) {
+                indexRemove(lower)
             }
         }
         return remaining
@@ -82,13 +118,26 @@ class BloomPersonalLexicon(
         val p = prefix.lowercase().trim()
         if (p.isEmpty() || limit <= 0) return emptyList()
 
-        return wordCounts.entries
-            .asSequence()
-            .filter { it.key.startsWith(p) }
-            .sortedByDescending { it.value }
-            .take(limit)
-            .map { it.key to it.value }
-            .toList()
+        val candidates =
+            synchronized(indexLock) {
+                val bucket =
+                    if (p.length == 1) {
+                        oneCharBuckets[p[0]]
+                    } else {
+                        twoCharBuckets[p.substring(0, 2)]
+                    }
+                if (bucket == null || bucket.isEmpty()) return emptyList()
+                val matches = ArrayList<Pair<String, Int>>()
+                for (word in bucket) {
+                    if (p.length <= 2 || word.startsWith(p)) {
+                        val count = wordCounts[word] ?: continue
+                        matches.add(word to count)
+                    }
+                }
+                matches
+            }
+        candidates.sortByDescending { it.second }
+        return if (candidates.size > limit) candidates.subList(0, limit) else candidates
     }
 
     /**
@@ -102,9 +151,58 @@ class BloomPersonalLexicon(
         val p = prefix.lowercase().trim()
         if (p.isEmpty()) return 0
         var best = 0
-        for ((word, count) in wordCounts) {
-            if (count >= minCount && count > best && word.startsWith(p)) {
-                best = count
+        synchronized(indexLock) {
+            val bucket =
+                if (p.length == 1) {
+                    oneCharBuckets[p[0]]
+                } else {
+                    twoCharBuckets[p.substring(0, 2)]
+                } ?: return 0
+            val checkFullPrefix = p.length > 2
+            for (word in bucket) {
+                if (checkFullPrefix && !word.startsWith(p)) continue
+                val count = wordCounts[word] ?: continue
+                if (count >= minCount && count > best) {
+                    best = count
+                }
+            }
+        }
+        return best
+    }
+
+    /**
+     * Allocation-free lookup for the highest frequency among personal words matching
+     * `prefix + nextChar` with count >= [minCount], or 0 when none qualify.
+     */
+    internal fun maxCountMatchingPrefixAndChar(
+        prefix: String,
+        nextChar: Char,
+        minCount: Int = 1,
+    ): Int {
+        val pLen = prefix.length
+        if (pLen == 0) return 0
+        val firstChar = prefix[0].lowercaseChar()
+        val nextLower = nextChar.lowercaseChar()
+        val secondChar = if (pLen >= 2) prefix[1].lowercaseChar() else nextLower
+        var best = 0
+        synchronized(indexLock) {
+            val key = String(charArrayOf(firstChar, secondChar))
+            val bucket = twoCharBuckets[key] ?: return 0
+            for (word in bucket) {
+                if (word.length < pLen + 1) continue
+                if (word[pLen] != nextLower) continue
+                var matches = true
+                for (i in 2 until pLen) {
+                    if (word[i] != prefix[i].lowercaseChar()) {
+                        matches = false
+                        break
+                    }
+                }
+                if (!matches) continue
+                val count = wordCounts[word] ?: continue
+                if (count >= minCount && count > best) {
+                    best = count
+                }
             }
         }
         return best
@@ -120,14 +218,22 @@ class BloomPersonalLexicon(
             wordCounts.entries
                 .sortedBy { it.value }
                 .take(excess)
-        for (entry in lowest) {
-            wordCounts.remove(entry.key)
+        synchronized(indexLock) {
+            for (entry in lowest) {
+                if (wordCounts.remove(entry.key) != null) {
+                    indexRemove(entry.key)
+                }
+            }
         }
     }
 
     /** Drops all entries. */
     fun clear() {
-        wordCounts.clear()
+        synchronized(indexLock) {
+            wordCounts.clear()
+            oneCharBuckets.clear()
+            twoCharBuckets.clear()
+        }
     }
 
     /** Returns an immutable copy of the active lexicon. */

@@ -163,6 +163,35 @@ class BloomPersonalBigramCache(
             .toList()
     }
 
+    /**
+     * Returns the recorded followers of [prev] with count >= [minCount], sorted descending by
+     * recency-decayed score (14-day half-life, floored at 10%).
+     */
+    fun effectiveFollowersOf(
+        prev: String,
+        limit: Int = 8,
+        minCount: Int = 1,
+        nowMs: Long = System.currentTimeMillis(),
+    ): List<Pair<String, Float>> {
+        val p = prev.lowercase().trim()
+        val nextMap = transitions[p] ?: return emptyList()
+        if (limit <= 0) return emptyList()
+        val tsMap = lastUsedTimestamps[p]
+
+        return nextMap.entries
+            .asSequence()
+            .filter { it.value >= minCount }
+            .map { entry ->
+                val lastTs = tsMap?.get(entry.key) ?: nowMs
+                val ageDays = (nowMs - lastTs).coerceAtLeast(0L).toDouble() / MS_PER_DAY
+                val decay = 2.0.pow(-ageDays / HALF_LIFE_DAYS).coerceIn(MIN_DECAY_FACTOR, 1.0)
+                val base = minOf(255, 180 + entry.value * 15) / 255.0f
+                entry.key to (base * decay).toFloat()
+            }.sortedByDescending { it.second }
+            .take(limit)
+            .toList()
+    }
+
     /** Total count of individual bigram transition pairs across all previous words. */
     fun totalTransitionsCount(): Int = pairCount.get()
 

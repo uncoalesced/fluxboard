@@ -12,6 +12,7 @@ import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Stable
 import com.uncoalesced.stickykeys.keyboardcore.data.local.KeyboardPreferences
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -65,9 +66,16 @@ class HapticsManager
             }
         }
 
+        private val hasVibrator: Boolean by lazy {
+            vibrator?.hasVibrator() == true
+        }
+
+        private val primitiveEffectCache = ConcurrentHashMap<Long, VibrationEffect>()
+        private val oneShotEffectCache = ConcurrentHashMap<Long, VibrationEffect>()
+
         private val supportedPrimitives: PrimitiveCapabilities by lazy {
             val v = vibrator
-            if (v == null || !v.hasVibrator() || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            if (v == null || !hasVibrator || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
                 PrimitiveCapabilities.NONE
             } else {
                 val status =
@@ -209,8 +217,7 @@ class HapticsManager
         private fun canVibrate(): Boolean {
             if (!preferences.hapticsEnabled.value) return false
             if (preferences.hapticsIntensity.value <= 0) return false
-            val v = vibrator ?: return false
-            return v.hasVibrator()
+            return hasVibrator
         }
 
         private fun intensityScale(): Float =
@@ -229,12 +236,20 @@ class HapticsManager
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 val primitiveId = resolvePrimitive(primitive)
                 if (primitiveId != null) {
-                    val strength = (primitiveScale * scale * POWER_CAP).coerceIn(0.05f, POWER_CAP)
+                    val sliderPercent = preferences.hapticsIntensity.value.coerceIn(0, 100)
+                    val cacheKey =
+                        (primitive.ordinal.toLong() shl 40) or
+                            ((primitiveId.toLong() and 0xFFFFL) shl 16) or
+                            (sliderPercent.toLong() and 0xFFFFL)
                     val effect =
-                        VibrationEffect
-                            .startComposition()
-                            .addPrimitive(primitiveId, strength)
-                            .compose()
+                        primitiveEffectCache.getOrPut(cacheKey) {
+                            val strength =
+                                (primitiveScale * scale * POWER_CAP).coerceIn(0.05f, POWER_CAP)
+                            VibrationEffect
+                                .startComposition()
+                                .addPrimitive(primitiveId, strength)
+                                .compose()
+                        }
                     dispatchEffect(effect)
                     return
                 }
@@ -289,33 +304,23 @@ class HapticsManager
             val amplitude = amplitudeFor(sliderPercent)
             if (amplitude <= 0) return
 
-            val v = vibrator ?: return
-            if (!v.hasVibrator()) return
+            if (!hasVibrator) return
 
-            val effect = VibrationEffect.createOneShot(durationMillis, amplitude)
+            val cacheKey = (durationMillis shl 16) or (amplitude.toLong() and 0xFFFFL)
+            val effect =
+                oneShotEffectCache.getOrPut(cacheKey) {
+                    VibrationEffect.createOneShot(durationMillis, amplitude)
+                }
             dispatchEffect(effect)
         }
 
         private fun dispatchEffect(effect: VibrationEffect) {
             val v = vibrator ?: return
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                v.vibrate(
-                    effect,
-                    VibrationAttributes
-                        .Builder()
-                        .setUsage(VibrationAttributes.USAGE_TOUCH)
-                        .build(),
-                )
+                v.vibrate(effect, touchVibrationAttributes)
             } else {
                 @Suppress("DEPRECATION")
-                v.vibrate(
-                    effect,
-                    AudioAttributes
-                        .Builder()
-                        .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build(),
-                )
+                v.vibrate(effect, touchAudioAttributes)
             }
         }
 
@@ -354,5 +359,20 @@ class HapticsManager
             const val STICKER_SEND_SCALE = 0.7f
             const val CARET_LIMIT_MS = 25L
             const val CARET_LIMIT_SCALE = 0.6f
+
+            val touchVibrationAttributes: VibrationAttributes by lazy {
+                VibrationAttributes
+                    .Builder()
+                    .setUsage(VibrationAttributes.USAGE_TOUCH)
+                    .build()
+            }
+
+            val touchAudioAttributes: AudioAttributes by lazy {
+                AudioAttributes
+                    .Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            }
         }
     }

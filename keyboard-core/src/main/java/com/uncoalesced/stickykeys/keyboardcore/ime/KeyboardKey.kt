@@ -4,9 +4,12 @@ package com.uncoalesced.stickykeys.keyboardcore.ime
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -15,21 +18,22 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
@@ -50,11 +54,14 @@ import com.uncoalesced.stickykeys.keyboardcore.domain.engine.TouchPoint
 import com.uncoalesced.stickykeys.keyboardcore.haptics.LocalHapticsManager
 import com.uncoalesced.stickykeys.keyboardcore.layout.KeyGlyph
 import com.uncoalesced.stickykeys.keyboardcore.layout.keyGlyph
+import com.uncoalesced.stickykeys.keyboardcore.theme.CeramicPip
+import com.uncoalesced.stickykeys.keyboardcore.theme.FluxMono
 import com.uncoalesced.stickykeys.keyboardcore.theme.KeyCapStyle
 import com.uncoalesced.stickykeys.keyboardcore.theme.PRESS_COLOR_ANIM_MS
 import com.uncoalesced.stickykeys.keyboardcore.theme.PRESS_ELEVATION_SINK
 import com.uncoalesced.stickykeys.keyboardcore.theme.PRESS_SCALE
 import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysTheme
+import com.uncoalesced.stickykeys.keyboardcore.theme.ThemeDecorations
 import com.uncoalesced.stickykeys.keyboardcore.theme.motionMs
 import com.uncoalesced.stickykeys.keyboardcore.theme.pressAnimationSpec
 import com.uncoalesced.stickykeys.keyboardcore.theme.pressedFill
@@ -84,7 +91,7 @@ internal fun KeyboardKey(
     availableWidthPx: Float,
     onKeyPress: (String) -> Unit,
     modifier: Modifier = Modifier,
-    keyAlternates: List<String>? = null,
+    keyAlternates: KeyAlternatesList? = null,
     keyAlternatesDefaultIndex: Int = 0,
     border: Color? = null,
     haze: Color? = null,
@@ -96,6 +103,10 @@ internal fun KeyboardKey(
     drawInset: KeyDrawInset = KeyDrawInset.None,
     onTouchPress: ((String, TouchPoint) -> Unit)? = null,
     gradientEndColor: Color? = null,
+    rowIndex: Int = 0,
+    rowCount: Int = 0,
+    colIndex: Int = 0,
+    colCount: Int = 0,
 ) {
     val spokenLabel = accessibleKeyLabel(keyOutput)
     val spokenState = accessibleKeyState(keyOutput, mode)
@@ -103,7 +114,7 @@ internal fun KeyboardKey(
     liveKeyOutput.value = keyOutput
     val longPress =
         remember(keyOutput.lowercase(), hint, keyAlternates, keyAlternatesDefaultIndex) {
-            longPressFor(keyOutput, hint, keyAlternates, keyAlternatesDefaultIndex)
+            longPressFor(keyOutput, hint, keyAlternates?.items, keyAlternatesDefaultIndex)
         }
     // Sized per key rather than once for the grid: the strip's cell width depends on how many
     // options this particular key offers, and a long strip has to shrink or its last cells
@@ -114,6 +125,35 @@ internal fun KeyboardKey(
             alternateCellWidthPx(count, availableWidthPx, preferredCellWidthPx)
         }
     val keyStyle = StickyKeysTheme.keyStyle
+    val isLightTheme = StickyKeysTheme.colors.isLight
+    val decorationId = StickyKeysTheme.decorationId
+    val isZapDecorated = decorationId == ZAP_DECORATION_ID
+    val isCeramicDecorated = decorationId == ThemeDecorations.CERAMIC_MECHANICAL
+    val isBlushDecorated = decorationId == ThemeDecorations.BLUSH_PORCELAIN
+    val isSmokedDecorated = decorationId == ThemeDecorations.SMOKED_GLASS
+    val isSmokedEnter = isSmokedDecorated && keyOutput == "ENTER"
+    // Per-key colours a preset's decoration asks for (pastel columns, slate rows). Skipped for
+    // a latched shift, whose accent has to stay distinct from every other key, and for any
+    // fill or legend colour the user chose themselves: an explicit override outranks a preset.
+    val isLatched = accentForKey(keyOutput, mode) != KeyAccent.None
+    val decoratedFill =
+        if (decorationId == null || isLatched || keyStyle.fillColor != null) {
+            null
+        } else {
+            ThemeDecorations
+                .keyFill(decorationId, keyOutput, rowIndex, rowCount, colIndex, colCount)
+                ?.let { keyStyle.resolveFill(it) }
+        }
+    val decoratedText =
+        if (decorationId == null || isLatched || keyStyle.textColor != null) {
+            null
+        } else {
+            ThemeDecorations
+                .keyText(decorationId, keyOutput, rowIndex, rowCount)
+                ?.let { keyStyle.resolveText(it) }
+        }
+    val keyBackground = decoratedFill ?: background
+    val keyForeground = decoratedText ?: foreground
     val haptics = LocalHapticsManager.current
     val pressed = remember { mutableStateOf(false) }
 
@@ -130,7 +170,7 @@ internal fun KeyboardKey(
     // LocalIndication. Lifting the fill toward the accent is legible on both light and dark
     // palettes and, unlike a ripple, cannot be missed on a key the finger is covering.
     val accent = StickyKeysTheme.colors.primary
-    val pressTarget = if (pressed.value) pressedFill(background, accent) else background
+    val pressTarget = if (pressed.value) pressedFill(keyBackground, accent) else keyBackground
     val animatedBackgroundState =
         animateColorAsState(
             pressTarget,
@@ -141,7 +181,7 @@ internal fun KeyboardKey(
         )
     val animatedForeground by
         animateColorAsState(
-            foreground,
+            keyForeground,
             animationSpec = tween(motionMs(PRESS_COLOR_ANIM_MS)),
             label = "key-foreground",
         )
@@ -150,7 +190,7 @@ internal fun KeyboardKey(
     // visually flat under the one finger that cannot see it: a fingertip covers the middle of
     // a key, so a fill change is the feedback most likely to be hidden by the thing causing
     // it. Scale reads at the edges, which stay visible.
-    val pressScale by
+    val pressScaleState =
         animateFloatAsState(
             targetValue = if (pressed.value) PRESS_SCALE else 1f,
             animationSpec = pressAnimationSpec(),
@@ -161,7 +201,7 @@ internal fun KeyboardKey(
     // so a flat preset -- the AMOLED one, deliberately -- has a target that never changes and
     // therefore animates nothing at all.
     val restingElevation = keyStyle.hazeRadius.value
-    val pressElevation by
+    val pressElevationState =
         animateFloatAsState(
             targetValue =
                 if (haze != null && pressed.value) {
@@ -176,17 +216,38 @@ internal fun KeyboardKey(
     // Read at hold time rather than captured, so a relayout between the down event and the
     // long-press threshold cannot anchor the alternates strip to a stale rectangle.
     val bounds = remember { mutableStateOf(Rect.Zero) }
-    // The theme's shape scale rather than a private constant. The visual difference is two
-    // device-independent pixels; the point is that corner radius becomes a thing a preset can
-    // say, which is what stops every theme looking identically sharp.
+    val effectiveCornerDp =
+        when (keyStyle.capStyle) {
+            KeyCapStyle.FLAT -> 3f
+            KeyCapStyle.GLASS_PILL -> keyStyle.cornerRadiusDp.coerceAtLeast(14f)
+            else -> keyStyle.cornerRadiusDp
+        }
     val shape =
-        remember(keyStyle.capStyle, keyStyle.cornerRadiusDp) {
-            when (keyStyle.capStyle) {
-                KeyCapStyle.FLAT -> RoundedCornerShape(3.dp)
-                KeyCapStyle.GLASS_PILL ->
-                    RoundedCornerShape(keyStyle.cornerRadiusDp.coerceAtLeast(14f).dp)
-                else -> RoundedCornerShape(keyStyle.cornerRadiusDp.dp)
-            }
+        remember(keyStyle.capStyle, effectiveCornerDp) {
+            RoundedCornerShape(effectiveCornerDp.dp)
+        }
+    val neonInsetDp =
+        if (keyStyle.capStyle == KeyCapStyle.NEON_OUTLINE) {
+            maxOf(keyStyle.neonGlowRadiusDp * 0.5f, 0.7f)
+        } else {
+            0f
+        }
+    val cornerExtraDp = (effectiveCornerDp - 8f).coerceAtLeast(0f) * 0.28f
+    val hintStartPadding = (5f + cornerExtraDp + neonInsetDp).dp
+    val hintTopPadding = (2f + cornerExtraDp + neonInsetDp).dp
+    val dotEndPadding = (4f + cornerExtraDp + neonInsetDp).dp
+    val dotTopPadding = (4f + cornerExtraDp + neonInsetDp).dp
+    val bevelBottomPadding =
+        if (keyStyle.capStyle == KeyCapStyle.BEVEL_3D) {
+            (if (keyStyle.bevelDepthDp > 0f) keyStyle.bevelDepthDp else 3.5f).dp
+        } else {
+            0.dp
+        }
+    val glyphHorizontalPadding =
+        if (keyStyle.capStyle == KeyCapStyle.NEON_OUTLINE || effectiveCornerDp >= 12f) {
+            3.dp
+        } else {
+            2.dp
         }
 
     // The gap around the key comes from the user's key-size preference rather than a
@@ -206,8 +267,9 @@ internal fun KeyboardKey(
                 // onGloballyPositioned below with a transformed rectangle -- which would hand
                 // GlideTracker a key six percent smaller than the one on screen.
                 .graphicsLayer {
-                    scaleX = pressScale
-                    scaleY = pressScale
+                    val scale = pressScaleState.value
+                    scaleX = scale
+                    scaleY = scale
                 }
                 // Measured and touched at the *cell*, drawn inset from it.
                 //
@@ -270,128 +332,210 @@ internal fun KeyboardKey(
                 .drawInset(drawInset)
                 .padding(keyPadding)
                 // Haze before the fill so it reads as glow behind the key rather than a
-                // wash over it. Skipped entirely when off, rather than drawn at zero alpha:
-                // a shadow modifier on every key costs a render-node per key whether or not
-                // anything is visible.
+                // wash over it. Deferred into graphicsLayer so press elevation animates in
+                // the draw phase without recomposing the key per frame.
                 .then(
                     haze?.let {
-                        Modifier.shadow(
-                            // Animated rather than static, so the glow the theme draws
-                            // compresses under the finger and settles back on release. A
-                            // shadow that never moves is decoration; one that does is the same
-                            // press event the scale is reporting, seen from underneath.
-                            elevation = pressElevation.dp,
-                            shape = shape,
-                            ambientColor = it,
-                            spotColor = it,
-                        )
+                        Modifier.graphicsLayer {
+                            shadowElevation = pressElevationState.value.dp.toPx()
+                            this.shape = shape
+                            clip = false
+                            ambientShadowColor = it
+                            spotShadowColor = it
+                        }
                     } ?: Modifier,
-                ).drawBehind {
-                    val fill = animatedBackgroundState.value
+                ).drawWithCache {
                     val cornerPx =
-                        when (keyStyle.capStyle) {
-                            KeyCapStyle.FLAT -> 3.dp.toPx()
-                            KeyCapStyle.GLASS_PILL ->
-                                keyStyle.cornerRadiusDp
-                                    .coerceAtLeast(14f)
-                                    .dp
-                                    .toPx()
-                            else -> keyStyle.cornerRadiusDp.dp.toPx()
-                        }.coerceAtMost(minOf(size.width, size.height) * 0.5f)
+                        effectiveCornerDp
+                            .dp
+                            .toPx()
+                            .coerceAtMost(minOf(size.width, size.height) * 0.5f)
                     val cornerRadius = CornerRadius(cornerPx, cornerPx)
+                    val bevelPx =
+                        (if (keyStyle.bevelDepthDp > 0f) keyStyle.bevelDepthDp else 3.5f)
+                            .dp
+                            .toPx()
+                            .coerceAtMost(size.height * 0.28f)
+                    val bevelLipFactor = if (isLightTheme) 0.85f else 0.55f
+                    val bevelSheenAlpha = if (isLightTheme) 0.28f else 0.14f
+                    val glassAlphaCap = if (isLightTheme) 0.80f else 0.58f
+                    val glassStrokeColor =
+                        if (isLightTheme) {
+                            keyForeground.copy(alpha = 0.16f)
+                        } else {
+                            Color.White.copy(alpha = 0.22f)
+                        }
+                    val oneDp = 1.dp.toPx()
+                    val halfDp = 0.5.dp.toPx()
+                    val neonHaloStroke = Stroke(width = keyStyle.neonGlowRadiusDp.dp.toPx())
+                    val neonInnerStroke = Stroke(width = 1.4.dp.toPx())
+                    val glassStroke = Stroke(width = oneDp)
+                    var cachedBrushFill = Color.Unspecified
+                    var cachedBrush: Brush? = null
+                    // Smoked Glass: a diagonal cloud sheen and an inset dark rim inside the
+                    // theme's own silver border, built once per size rather than per frame.
+                    val smokedInset = 2.dp.toPx()
+                    val smokedInnerTopLeft = Offset(smokedInset, smokedInset)
+                    val smokedInnerSize =
+                        Size(
+                            (size.width - smokedInset * 2f).coerceAtLeast(1f),
+                            (size.height - smokedInset * 2f).coerceAtLeast(1f),
+                        )
+                    val smokedInnerRadius =
+                        CornerRadius((cornerPx - smokedInset).coerceAtLeast(0f))
+                    val smokedSheen =
+                        if (isSmokedDecorated) {
+                            Brush.linearGradient(
+                                colors = ThemeDecorations.SMOKED_SHEEN_COLORS,
+                                start = Offset.Zero,
+                                end = Offset(size.width, size.height),
+                            )
+                        } else {
+                            null
+                        }
+                    // Blush Porcelain: a shallow concave dish, white at the centre and
+                    // blushing toward the rim.
+                    val dishBrush =
+                        if (isBlushDecorated) {
+                            Brush.radialGradient(
+                                colors = ThemeDecorations.BLUSH_DISH_COLORS,
+                                center = Offset(size.width * 0.5f, size.height * 0.5f),
+                                radius =
+                                    (maxOf(size.width, size.height) * 0.62f).coerceAtLeast(1f),
+                            )
+                        } else {
+                            null
+                        }
 
-                    when (keyStyle.capStyle) {
-                        KeyCapStyle.BORDERLESS -> {
-                            if (pressed.value) {
-                                drawRoundRect(
-                                    color = fill.copy(alpha = 0.28f),
-                                    cornerRadius = cornerRadius,
-                                )
+                    onDrawBehind {
+                        val fill = animatedBackgroundState.value
+                        when (keyStyle.capStyle) {
+                            KeyCapStyle.BORDERLESS -> {
+                                if (pressed.value) {
+                                    drawRoundRect(
+                                        color = fill.copy(alpha = 0.28f),
+                                        cornerRadius = cornerRadius,
+                                    )
+                                }
                             }
-                        }
-                        KeyCapStyle.BEVEL_3D -> {
-                            val bevelPx =
-                                (if (keyStyle.bevelDepthDp > 0f) keyStyle.bevelDepthDp else 3.5f)
-                                    .dp
-                                    .toPx()
-                                    .coerceAtMost(size.height * 0.28f)
-                            val sink = if (pressed.value) bevelPx * 0.5f else 0f
-                            val baseColor =
-                                Color(
-                                    red = (fill.red * 0.55f).coerceIn(0f, 1f),
-                                    green = (fill.green * 0.55f).coerceIn(0f, 1f),
-                                    blue = (fill.blue * 0.55f).coerceIn(0f, 1f),
-                                    alpha = fill.alpha,
-                                )
-                            drawRoundRect(
-                                color = baseColor,
-                                topLeft = Offset(0f, sink),
-                                size = Size(size.width, (size.height - sink).coerceAtLeast(1f)),
-                                cornerRadius = cornerRadius,
-                            )
-                            val faceHeight = (size.height - bevelPx).coerceAtLeast(1f)
-                            drawRoundRect(
-                                color = fill,
-                                topLeft = Offset(0f, sink),
-                                size = Size(size.width, faceHeight),
-                                cornerRadius = cornerRadius,
-                            )
-                            drawRoundRect(
-                                color = Color.White.copy(alpha = 0.14f),
-                                topLeft = Offset(1.dp.toPx(), sink + 0.5.dp.toPx()),
-                                size =
-                                    Size(
-                                        (size.width - 2.dp.toPx()).coerceAtLeast(1f),
-                                        faceHeight * 0.45f,
-                                    ),
-                                cornerRadius = cornerRadius,
-                            )
-                        }
-                        KeyCapStyle.NEON_OUTLINE -> {
-                            val glowColor = border ?: haze ?: foreground
-                            drawRoundRect(
-                                color = fill.copy(alpha = fill.alpha.coerceAtMost(0.7f)),
-                                cornerRadius = cornerRadius,
-                            )
-                            if (keyStyle.neonGlowRadiusDp > 0f) {
-                                val haloStroke = keyStyle.neonGlowRadiusDp.dp.toPx()
+                            KeyCapStyle.BEVEL_3D -> {
+                                val sink = if (pressed.value) bevelPx * 0.5f else 0f
+                                val baseColor =
+                                    Color(
+                                        red = (fill.red * bevelLipFactor).coerceIn(0f, 1f),
+                                        green = (fill.green * bevelLipFactor).coerceIn(0f, 1f),
+                                        blue = (fill.blue * bevelLipFactor).coerceIn(0f, 1f),
+                                        alpha = fill.alpha,
+                                    )
                                 drawRoundRect(
-                                    color = glowColor.copy(alpha = 0.26f),
-                                    cornerRadius = cornerRadius,
-                                    style = Stroke(width = haloStroke),
-                                )
-                            }
-                            drawRoundRect(
-                                color = glowColor.copy(alpha = 0.92f),
-                                cornerRadius = cornerRadius,
-                                style = Stroke(width = 1.4.dp.toPx()),
-                            )
-                        }
-                        KeyCapStyle.GLASS_PILL -> {
-                            drawRoundRect(
-                                color = fill.copy(alpha = fill.alpha.coerceAtMost(0.58f)),
-                                cornerRadius = cornerRadius,
-                            )
-                            drawRoundRect(
-                                color = Color.White.copy(alpha = 0.22f),
-                                cornerRadius = cornerRadius,
-                                style = Stroke(width = 1.dp.toPx()),
-                            )
-                        }
-                        KeyCapStyle.ROUNDED, KeyCapStyle.FLAT -> {
-                            if (gradientEndColor != null) {
-                                drawRoundRect(
-                                    brush =
-                                        Brush.horizontalGradient(
-                                            colors = listOf(fill, gradientEndColor),
+                                    color = baseColor,
+                                    topLeft = Offset(0f, sink),
+                                    size =
+                                        Size(
+                                            size.width,
+                                            (size.height - sink).coerceAtLeast(1f),
                                         ),
                                     cornerRadius = cornerRadius,
                                 )
-                            } else {
-                                drawOutline(
-                                    shape.createOutline(size, layoutDirection, this),
-                                    fill,
+                                val faceHeight = (size.height - bevelPx).coerceAtLeast(1f)
+                                drawRoundRect(
+                                    color = fill,
+                                    topLeft = Offset(0f, sink),
+                                    size = Size(size.width, faceHeight),
+                                    cornerRadius = cornerRadius,
                                 )
+                                drawRoundRect(
+                                    color = Color.White.copy(alpha = bevelSheenAlpha),
+                                    topLeft = Offset(oneDp, sink + halfDp),
+                                    size =
+                                        Size(
+                                            (size.width - oneDp * 2f).coerceAtLeast(1f),
+                                            faceHeight * 0.45f,
+                                        ),
+                                    cornerRadius = cornerRadius,
+                                )
+                            }
+                            KeyCapStyle.NEON_OUTLINE -> {
+                                val glowColor = border ?: haze ?: keyForeground
+                                drawRoundRect(
+                                    color = fill.copy(alpha = fill.alpha.coerceAtMost(0.7f)),
+                                    cornerRadius = cornerRadius,
+                                )
+                                if (keyStyle.neonGlowRadiusDp > 0f) {
+                                    drawRoundRect(
+                                        color = glowColor.copy(alpha = 0.26f),
+                                        cornerRadius = cornerRadius,
+                                        style = neonHaloStroke,
+                                    )
+                                }
+                                drawRoundRect(
+                                    color = glowColor.copy(alpha = 0.92f),
+                                    cornerRadius = cornerRadius,
+                                    style = neonInnerStroke,
+                                )
+                            }
+                            KeyCapStyle.GLASS_PILL -> {
+                                // The smoked Enter stays an opaque cobalt pill; every other
+                                // glass key is capped so the tray shows through.
+                                drawRoundRect(
+                                    color =
+                                        fill.copy(
+                                            alpha =
+                                                if (isSmokedEnter) {
+                                                    fill.alpha
+                                                } else {
+                                                    fill.alpha.coerceAtMost(glassAlphaCap)
+                                                },
+                                        ),
+                                    cornerRadius = cornerRadius,
+                                )
+                                drawRoundRect(
+                                    color = glassStrokeColor,
+                                    cornerRadius = cornerRadius,
+                                    style = glassStroke,
+                                )
+                                if (smokedSheen != null) {
+                                    drawRoundRect(brush = smokedSheen, cornerRadius = cornerRadius)
+                                    drawRoundRect(
+                                        color = ThemeDecorations.SMOKED_INNER_RIM,
+                                        topLeft = smokedInnerTopLeft,
+                                        size = smokedInnerSize,
+                                        cornerRadius = smokedInnerRadius,
+                                        style = glassStroke,
+                                    )
+                                }
+                            }
+                            KeyCapStyle.ROUNDED, KeyCapStyle.FLAT -> {
+                                if (gradientEndColor != null) {
+                                    val brush =
+                                        if (cachedBrush != null && cachedBrushFill == fill) {
+                                            cachedBrush!!
+                                        } else {
+                                            Brush
+                                                .horizontalGradient(
+                                                    colors = listOf(fill, gradientEndColor),
+                                                ).also {
+                                                    cachedBrushFill = fill
+                                                    cachedBrush = it
+                                                }
+                                        }
+                                    drawRoundRect(
+                                        brush = brush,
+                                        cornerRadius = cornerRadius,
+                                    )
+                                } else {
+                                    drawRoundRect(
+                                        color = fill,
+                                        cornerRadius = cornerRadius,
+                                    )
+                                    // Left off while pressed so the key's press tint still reads.
+                                    if (dishBrush != null && !pressed.value) {
+                                        drawRoundRect(
+                                            brush = dishBrush,
+                                            cornerRadius = cornerRadius,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -455,7 +599,7 @@ internal fun KeyboardKey(
                     modifier =
                         Modifier
                             .align(Alignment.TopStart)
-                            .padding(start = 5.dp, top = 2.dp)
+                            .padding(start = hintStartPadding, top = hintTopPadding)
                             .clearAndSetSemantics { },
                 )
             }
@@ -469,7 +613,7 @@ internal fun KeyboardKey(
                 modifier =
                     Modifier
                         .align(Alignment.TopEnd)
-                        .padding(end = 4.dp, top = 4.dp)
+                        .padding(end = dotEndPadding, top = dotTopPadding)
                         .size(LONG_PRESS_DOT)
                         .background(
                             animatedForeground.copy(alpha = HINT_ALPHA),
@@ -477,13 +621,196 @@ internal fun KeyboardKey(
                         ).clearAndSetSemantics { },
             )
         }
-        KeyGlyphContent(
-            glyph = glyph,
-            tint = animatedForeground,
-            style = StickyKeysTheme.typography.keyboardKey,
-            iconSize = KEY_ICON_SIZE,
-            modifier = Modifier.clearAndSetSemantics { },
+        if (isZapDecorated && keyOutput == "SPACE") {
+            var labelIndex by remember { mutableIntStateOf(0) }
+            LaunchedEffect(pressed.value) {
+                if (pressed.value) {
+                    labelIndex = (labelIndex + 1) % ZAP_SPACE_LABELS.size
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier =
+                    Modifier
+                        .padding(horizontal = glyphHorizontalPadding)
+                        .padding(bottom = bevelBottomPadding)
+                        .clearAndSetSemantics { },
+            ) {
+                CaptureOrbEmblem(modifier = Modifier.size(13.dp))
+                Text(
+                    text = ZAP_SPACE_LABELS[labelIndex],
+                    fontFamily = FluxMono,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    color = animatedForeground.copy(alpha = 0.90f),
+                )
+            }
+        } else {
+            KeyGlyphContent(
+                glyph = glyph,
+                tint = animatedForeground,
+                style = StickyKeysTheme.typography.keyboardKey,
+                iconSize = KEY_ICON_SIZE,
+                modifier =
+                    Modifier
+                        .padding(horizontal = glyphHorizontalPadding)
+                        .padding(bottom = bevelBottomPadding)
+                        .clearAndSetSemantics { },
+            )
+        }
+        if (isCeramicDecorated) {
+            val pip = ThemeDecorations.ceramicPipFor(keyOutput)
+            if (pip != null) {
+                CeramicPipMark(
+                    pip = pip,
+                    color = animatedForeground.copy(alpha = CERAMIC_PIP_ALPHA),
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopStart)
+                            .padding(start = hintStartPadding, top = dotTopPadding)
+                            .clearAndSetSemantics { },
+                )
+            }
+        }
+        if (isZapDecorated && (keyOutput == "SHIFT" || keyOutput == "ENTER")) {
+            val cheekInset = (4f + cornerExtraDp + neonInsetDp).dp
+            Box(
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = cheekInset, bottom = cheekInset + bevelBottomPadding)
+                        .size(4.dp)
+                        .background(ZAP_CHEEK_RED, CircleShape)
+                        .border(0.6.dp, ZAP_INK, CircleShape)
+                        .clearAndSetSemantics { },
+            )
+            Box(
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = cheekInset, bottom = cheekInset + bevelBottomPadding)
+                        .size(4.dp)
+                        .background(ZAP_CHEEK_YELLOW, CircleShape)
+                        .border(0.6.dp, ZAP_INK, CircleShape)
+                        .clearAndSetSemantics { },
+            )
+            if (keyOutput == "ENTER") {
+                MicroSparkGlyph(
+                    color = animatedForeground,
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(end = cheekInset, top = hintTopPadding)
+                            .size(width = 7.dp, height = 9.dp)
+                            .clearAndSetSemantics { },
+                )
+            }
+        }
+    }
+}
+
+private const val ZAP_DECORATION_ID = "zap_cannon"
+private val ZAP_INK = Color(0xFF0B0E17)
+private val ZAP_CHEEK_RED = Color(0xFFFF3B5C)
+private val ZAP_CHEEK_YELLOW = Color(0xFFFFE600)
+private val ZAP_ORB_LIGHT = Color(0xFFF4F8FF)
+private val CERAMIC_PIP_SIZE = 5.dp
+private const val CERAMIC_PIP_ALPHA = 0.55f
+private val ZAP_SPACE_LABELS =
+    listOf(
+        "⚡ VOLT • LV.99",
+        "⚡ ZAP!",
+        "⚡ CHARGE",
+        "⚡ THUNDER",
+    )
+
+/** A small geometric pip, its path built once per size and redrawn without allocating. */
+@Composable
+private fun CeramicPipMark(
+    pip: CeramicPip,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier =
+            modifier
+                .size(CERAMIC_PIP_SIZE)
+                .drawWithCache {
+                    val path = ThemeDecorations.ceramicPipPath(pip, size.minDimension)
+                    onDrawBehind { drawPath(path, color = color) }
+                },
+    )
+}
+
+@Composable
+private fun CaptureOrbEmblem(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val r = minOf(size.width, size.height) * 0.5f
+        val center = Offset(size.width * 0.5f, size.height * 0.5f)
+        val band = (size.height * 0.14f).coerceAtLeast(1.2f)
+        val stroke = (size.width * 0.10f).coerceAtLeast(1f)
+        drawArc(
+            color = ZAP_CHEEK_RED,
+            startAngle = 180f,
+            sweepAngle = 180f,
+            useCenter = true,
+            topLeft = Offset(center.x - r, center.y - r),
+            size = Size(r * 2f, r * 2f),
         )
+        drawArc(
+            color = ZAP_ORB_LIGHT,
+            startAngle = 0f,
+            sweepAngle = 180f,
+            useCenter = true,
+            topLeft = Offset(center.x - r, center.y - r),
+            size = Size(r * 2f, r * 2f),
+        )
+        drawLine(
+            color = ZAP_INK,
+            start = Offset(center.x - r, center.y),
+            end = Offset(center.x + r, center.y),
+            strokeWidth = band,
+        )
+        drawCircle(
+            color = ZAP_INK,
+            radius = r - stroke * 0.5f,
+            center = center,
+            style = Stroke(width = stroke),
+        )
+        drawCircle(
+            color = ZAP_INK,
+            radius = r * 0.34f,
+            center = center,
+        )
+        drawCircle(
+            color = ZAP_CHEEK_YELLOW,
+            radius = r * 0.18f,
+            center = center,
+        )
+    }
+}
+
+@Composable
+private fun MicroSparkGlyph(
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val bolt =
+            Path().apply {
+                moveTo(w * 0.62f, 0f)
+                lineTo(w * 0.14f, h * 0.54f)
+                lineTo(w * 0.52f, h * 0.54f)
+                lineTo(w * 0.34f, h)
+                lineTo(w * 0.88f, h * 0.42f)
+                lineTo(w * 0.50f, h * 0.42f)
+                close()
+            }
+        drawPath(bolt, color = color)
     }
 }
 
@@ -498,13 +825,8 @@ private const val HINT_ALPHA = 0.45f
 /** The hold-available marker on keys whose alternates have no printable hint. */
 private val LONG_PRESS_DOT = 3.dp
 
-/**
- * Floor for a shrunk key label.
- *
- * Below this the character is smaller than the corner hint beside it, at which point a legible
- * clipped label would have been the better of two bad outcomes.
- */
-private val MIN_KEY_LABEL_SIZE = 10.sp
+/** Floor for a shrunk multi-character key label. */
+private val MIN_KEY_LABEL_SIZE = 8.sp
 
 /** Draws either case of [KeyGlyph] so no call site has to branch on it. */
 @Composable
@@ -516,29 +838,29 @@ internal fun KeyGlyphContent(
     modifier: Modifier = Modifier,
 ) {
     when (glyph) {
-        is KeyGlyph.Label ->
+        is KeyGlyph.Label -> {
+            val isMultiChar = glyph.text.length > 1
             Text(
                 text = glyph.text,
                 color = tint,
                 style = style,
                 maxLines = 1,
-                // Shrink rather than clip. `maxLines = 1` defaults to TextOverflow.Clip, so a
-                // label wider than its key silently lost characters off the end -- and the
-                // multi-character labels are exactly the ones with no room to spare: "123" and
-                // "ABC" sit on a 1.5-weight key, the type scale is a user preference, and `sp`
-                // is multiplied again by the system font-size setting on top of that. Three
-                // independent multipliers, none of which the key width knows about.
-                //
-                // Capped at the style's own size, so a label that already fits is drawn at
-                // exactly the size it was before this existed and nothing else on the board
-                // moves. Only the case that used to be cut short behaves differently.
+                softWrap = false,
+                // Auto-size only multi-character labels so single letters skip the binary
+                // search pass; multi-char labels ("1234", "{&=", ",!?") shrink down to 8.sp
+                // instead of clipping on narrow keys.
                 autoSize =
-                    TextAutoSize.StepBased(
-                        minFontSize = MIN_KEY_LABEL_SIZE,
-                        maxFontSize = style.fontSize,
-                    ),
+                    if (isMultiChar) {
+                        TextAutoSize.StepBased(
+                            minFontSize = MIN_KEY_LABEL_SIZE,
+                            maxFontSize = style.fontSize,
+                        )
+                    } else {
+                        null
+                    },
                 modifier = modifier,
             )
+        }
         is KeyGlyph.Icon ->
             Icon(
                 painter = painterResource(glyph.res),

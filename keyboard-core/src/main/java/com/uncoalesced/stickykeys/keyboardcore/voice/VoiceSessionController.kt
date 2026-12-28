@@ -683,7 +683,7 @@ class VoiceSessionController(
                     !speechActive &&
                     trailingSilenceSamples >= silenceTimeoutSamples
                 ) {
-                    onAutoStopHaptic()
+                    commitDispatcher { onAutoStopHaptic() }
                     listening.set(false)
                     runCatching { audioSource?.stop() }
                     break

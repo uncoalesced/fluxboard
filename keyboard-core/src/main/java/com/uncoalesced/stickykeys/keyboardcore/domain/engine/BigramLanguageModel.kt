@@ -109,17 +109,17 @@ class BigramLanguageModel
          * Volatile so the reference publishes safely to the IO threads that read it.
          */
         @Volatile
-        private var table: Map<String, List<Pair<String, Int>>> = emptyMap()
+        private var index: Map<String, FollowerEntry> = emptyMap()
 
         /** Guards [initialize] so two concurrent callers cannot parse the asset twice. */
         private val initMutex = Mutex()
 
         override suspend fun initialize() =
             withContext(Dispatchers.IO) {
-                if (table.isNotEmpty()) return@withContext
+                if (index.isNotEmpty()) return@withContext
                 initMutex.withLock {
-                    if (table.isNotEmpty()) return@withLock
-                    table = loadTable()
+                    if (index.isNotEmpty()) return@withLock
+                    index = buildIndex(loadTable())
                 }
             }
 
@@ -139,6 +139,21 @@ class BigramLanguageModel
                 emptyMap()
             }
 
+        private fun buildIndex(
+            raw: Map<String, List<Pair<String, Int>>>,
+        ): Map<String, FollowerEntry> {
+            if (raw.isEmpty()) return emptyMap()
+            val built = HashMap<String, FollowerEntry>(raw.size)
+            for ((prev, followers) in raw) {
+                val sortedByWeight = followers.map { it.first }
+                val byKey = followers.sortedBy { it.first }
+                val wordsByKey = Array(byKey.size) { byKey[it].first }
+                val weightsByKey = IntArray(byKey.size) { byKey[it].second }
+                built[prev] = FollowerEntry(sortedByWeight, wordsByKey, weightsByKey)
+            }
+            return built
+        }
+
         /**
          * The stored followers of [previousWord], or null when the table has never seen it.
          *
@@ -149,11 +164,11 @@ class BigramLanguageModel
          * apostrophe is what reaches it. Contractions whose stripped form is not a word
          * ("don't", "i'm", "that's") are stored under the real spelling and hit first.
          */
-        private fun followerRecords(previousWord: String?): List<Pair<String, Int>>? {
+        private fun followerEntry(previousWord: String?): FollowerEntry? {
             if (previousWord == null) return null
             // The table is lowercase; "Ok" after an undo missed the "ok" entry.
             val key = previousWord.lowercase()
-            return table[key] ?: table[key.replace("'", "")]
+            return index[key] ?: index[key.replace("'", "")]
         }
 
         override fun boostFor(
@@ -161,11 +176,14 @@ class BigramLanguageModel
             candidate: String,
         ): Float {
             val normalizedCandidate = candidate.lowercase()
-            val followers = followerRecords(previousWord)
+            val entry = followerEntry(previousWord)
             val staticBoost =
-                followers?.firstOrNull { it.first == normalizedCandidate }?.second?.let {
-                    it * BIGRAM_WEIGHT_SCALE
-                } ?: 0f
+                if (entry != null) {
+                    val idx = entry.wordsByKey.binarySearch(normalizedCandidate)
+                    if (idx >= 0) entry.weightsByKey[idx] * BIGRAM_WEIGHT_SCALE else 0f
+                } else {
+                    0f
+                }
             val personalBoost =
                 if (previousWord != null) {
                     (personalBigramCache?.effectiveBoostFor(previousWord, candidate) ?: 0f) *
@@ -184,20 +202,24 @@ class BigramLanguageModel
             val personalFollowers =
                 if (previousWord != null) {
                     personalBigramCache
-                        ?.followersOf(previousWord, limit, minCount = 2)
+                        ?.effectiveFollowersOf(previousWord, limit, minCount = 2)
                         ?.map { it.first }
                         ?: emptyList()
                 } else {
                     emptyList()
                 }
-            val followers = followerRecords(previousWord) ?: emptyList()
             val staticFollowers =
-                followers
-                    .sortedByDescending { it.second }
-                    .take(limit)
-                    .map { it.first }
+                followerEntry(previousWord)?.sortedByWeight?.take(limit) ?: emptyList()
+            if (personalFollowers.isEmpty()) return staticFollowers
+            if (staticFollowers.isEmpty()) return personalFollowers.take(limit)
             return (personalFollowers + staticFollowers).distinct().take(limit)
         }
+
+        private class FollowerEntry(
+            val sortedByWeight: List<String>,
+            val wordsByKey: Array<String>,
+            val weightsByKey: IntArray,
+        )
     }
 
 /**
@@ -234,6 +256,7 @@ internal fun parseFlbg(bytes: ByteArray): Map<String, List<Pair<String, Int>>> {
                 val weight = buf.get().toInt() and 0xFF
                 followers.add(nextWord to weight)
             }
+            followers.sortByDescending { it.second }
             table[prevWord] = followers
         }
         table

@@ -134,11 +134,23 @@ internal fun resolveKeyColors(
             backgroundOverImage
         }
 
+    val defaultHazeFallback =
+        if (palette.isLight) {
+            Color(
+                red = (palette.onBackground.red * 0.65f).coerceIn(0f, 1f),
+                green = (palette.onBackground.green * 0.65f).coerceIn(0f, 1f),
+                blue = (palette.onBackground.blue * 0.65f).coerceIn(0f, 1f),
+                alpha = 1f,
+            )
+        } else {
+            fill
+        }
+
     return KeyColors(
         background = fill,
         foreground = keyStyle.resolveText(foreground),
         border = keyStyle.resolveBorder(foreground),
-        haze = keyStyle.resolveHaze(fill),
+        haze = keyStyle.resolveHaze(defaultHazeFallback),
     )
 }
 
@@ -171,7 +183,9 @@ internal fun KeyboardRowsView(
     val rows =
         remember(keyRows, startEdgeInset, edgeInset) {
             keyRows.rows.map {
-                RowCells(rowCells(it, edgeInset = edgeInset, startEdgeInset = startEdgeInset))
+                withTypingSlots(
+                    rowCells(it, edgeInset = edgeInset, startEdgeInset = startEdgeInset),
+                )
             }
         }
 
@@ -226,7 +240,8 @@ internal fun KeyboardRowsView(
                 },
     ) {
         Column(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
-            for (cells in rows) {
+            for (rowIndex in rows.indices) {
+                val cells = rows[rowIndex]
                 KeyRowLayout(
                     cells = cells,
                     startEdgeInset = startEdgeInset,
@@ -269,7 +284,7 @@ internal fun KeyboardRowsView(
                                     compactSpaceIcon = mode == KeyboardMode.NUMPAD,
                                 ),
                             hint = keyDef.hint,
-                            keyAlternates = keyDef.alternates,
+                            keyAlternates = cell.alternatesList,
                             keyAlternatesDefaultIndex = keyDef.alternatesDefaultIndex,
                             mode = mode,
                             onDeleteWord = onDeleteWord,
@@ -292,6 +307,10 @@ internal fun KeyboardRowsView(
                                 } else {
                                     null
                                 },
+                            rowIndex = rowIndex,
+                            rowCount = rows.size,
+                            colIndex = cell.typingSlot,
+                            colCount = cells.typingCount,
                         )
                     }
                 }
@@ -348,19 +367,49 @@ internal fun Modifier.drawInset(inset: KeyDrawInset): Modifier =
         }
     }
 
+/** Alternates list wrapped so Compose can prove [KeyboardKey]'s parameter is stable. */
+@Immutable
+internal data class KeyAlternatesList(
+    val items: List<String>,
+)
+
 /** One cell of a key row: the key, the share of the row it occupies, and what is not drawn. */
 @Immutable
 internal data class RowCell(
     val key: KeyDefinition,
     val weight: Float,
     val inset: KeyDrawInset,
+    val alternatesList: KeyAlternatesList? = null,
+    /** Position among the row's typing keys, or -1 for a key that is not one. */
+    val typingSlot: Int = -1,
 )
 
 /** A row's cells, wrapped for the same stability reason as [KeyboardRows]. */
 @Immutable
 internal data class RowCells(
     val cells: List<RowCell>,
+    /** How many of [cells] are typing keys; the span a per-column theme decoration mirrors. */
+    val typingCount: Int = 0,
 )
+
+/**
+ * Numbers the typing keys of a row left to right, for themes that colour by column.
+ *
+ * A typing key is a single-weight, single-character key other than the two punctuation keys
+ * that sit beside the space bar, so the digit row and the three letter rows each get their own
+ * span while the action row gets none. Pure, so the numbering is testable without composing.
+ */
+internal fun withTypingSlots(cells: List<RowCell>): RowCells {
+    var count = 0
+    val slotted =
+        cells.map { cell ->
+            if (isTypingKey(cell.key)) cell.copy(typingSlot = count++) else cell
+        }
+    return RowCells(slotted, typingCount = count)
+}
+
+private fun isTypingKey(key: KeyDefinition): Boolean =
+    key.weight == 1f && key.output.length == 1 && key.output != "," && key.output != "."
 
 /**
  * Turns a layout row into touch cells that tile the full width with no holes.
@@ -403,7 +452,12 @@ internal fun rowCells(
                 startDp = if (i == 0) startEdgeInset else 0.dp,
                 endDp = if (i == keys.lastIndex) edgeInset else 0.dp,
             )
-        RowCell(key, weight, inset)
+        RowCell(
+            key = key,
+            weight = weight,
+            inset = inset,
+            alternatesList = key.alternates?.let(::KeyAlternatesList),
+        )
     }
 }
 

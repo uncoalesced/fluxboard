@@ -37,7 +37,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanIntentResult
@@ -165,9 +165,9 @@ fun TransferSection(
         }
     }
 
-    val state by viewModel.uiState.collectAsState()
-    val serverState by viewModel.migrationServer.state.collectAsState()
-    val clientState by viewModel.migrationClient.state.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val serverState by viewModel.migrationServer.state.collectAsStateWithLifecycle()
+    val clientState by viewModel.migrationClient.state.collectAsStateWithLifecycle()
 
     var includeClipboard by rememberSaveable { mutableStateOf(false) }
 

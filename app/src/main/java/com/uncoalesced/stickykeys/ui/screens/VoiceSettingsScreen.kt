@@ -37,7 +37,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +48,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.uncoalesced.stickykeys.R
 import com.uncoalesced.stickykeys.keyboardcore.haptics.LocalHapticsManager
 import com.uncoalesced.stickykeys.keyboardcore.voice.ChipClass
@@ -64,20 +64,20 @@ fun VoiceSettingsScreen(
     onBack: () -> Unit,
     viewModel: VoiceSettingsViewModel = hiltViewModel(),
 ) {
-    val manifest by viewModel.manifest.collectAsState()
-    val assessment by viewModel.assessment.collectAsState()
-    val installedIds by viewModel.installedIds.collectAsState()
-    val qualityPrefRaw by viewModel.qualityPreference.collectAsState()
-    val modelOverride by viewModel.modelOverride.collectAsState()
-    val savedLatencyMs by viewModel.savedBenchmarkLatencyMs.collectAsState()
-    val savedBenchmarkModel by viewModel.savedBenchmarkModelId.collectAsState()
-    val wifiOnlyDownloads by viewModel.wifiOnlyDownloads.collectAsState()
-    val autoStopDelayMs by viewModel.autoStopDelayMs.collectAsState()
+    val manifest by viewModel.manifest.collectAsStateWithLifecycle()
+    val assessment by viewModel.assessment.collectAsStateWithLifecycle()
+    val installedIds by viewModel.installedIds.collectAsStateWithLifecycle()
+    val qualityPrefRaw by viewModel.qualityPreference.collectAsStateWithLifecycle()
+    val modelOverride by viewModel.modelOverride.collectAsStateWithLifecycle()
+    val savedLatencyMs by viewModel.savedBenchmarkLatencyMs.collectAsStateWithLifecycle()
+    val savedBenchmarkModel by viewModel.savedBenchmarkModelId.collectAsStateWithLifecycle()
+    val wifiOnlyDownloads by viewModel.wifiOnlyDownloads.collectAsStateWithLifecycle()
+    val autoStopDelayMs by viewModel.autoStopDelayMs.collectAsStateWithLifecycle()
     val haptics = LocalHapticsManager.current
-    val downloadProgress by viewModel.downloadProgress.collectAsState()
-    val isBenchmarking by viewModel.isBenchmarkRunning.collectAsState()
-    val lastBenchmark by viewModel.lastBenchmark.collectAsState()
-    val statusMessage by viewModel.statusMessage.collectAsState()
+    val downloadProgress by viewModel.downloadProgress.collectAsStateWithLifecycle()
+    val isBenchmarking by viewModel.isBenchmarkRunning.collectAsStateWithLifecycle()
+    val lastBenchmark by viewModel.lastBenchmark.collectAsStateWithLifecycle()
+    val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
 
     val loadedManifest = manifest
     val loadedAssessment = assessment

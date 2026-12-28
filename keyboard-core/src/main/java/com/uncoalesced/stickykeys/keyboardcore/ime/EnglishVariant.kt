@@ -32,7 +32,7 @@ enum class EnglishVariant(
         "en-IN",
         "English (India)",
         Locale.forLanguageTag("en-IN"),
-        "base_dict_en_GB.bin",
+        "base_dict_en_IN.bin",
         usesDayMonthOrder = true,
     ),
     AU(

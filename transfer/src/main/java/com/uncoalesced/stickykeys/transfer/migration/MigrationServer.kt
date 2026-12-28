@@ -118,56 +118,72 @@ class MigrationServer
                         receiverPubKey = candidatePubKey
                     }
 
-                    val socket = authenticatedSocket
                     val pubKey = receiverPubKey!!
-                    _state.value = MigrationServerState.PackagingData
+                    authenticatedSocket.use { socket ->
+                        _state.value = MigrationServerState.PackagingData
 
-                    val dataOut = DataOutputStream(socket.getOutputStream())
+                        val dataOut = DataOutputStream(socket.getOutputStream())
 
-                    // 2. Derive Shared Secret
-                    val secret = cryptoManager.computeSharedSecret(pubKey)
-                    val secretKey = SecretKeySpec(secret, "AES")
+                        // 2. Derive Shared Secret
+                        val secret = cryptoManager.computeSharedSecret(pubKey)
+                        val secretKey = SecretKeySpec(secret, "AES")
 
-                    // 3. Package Data to Temp File
-                    val zipFile = packager.packageDataToTempFile(includeClipboard)
+                        // 3. Package Data to Temp File
+                        val zipFile = packager.packageDataToTempFile(includeClipboard)
 
-                    // 4. Setup GCM Cipher. Its tag rejects any changed byte, so no separate checksum.
-                    val iv = ByteArray(12)
-                    SecureRandom().nextBytes(iv)
-                    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-                    cipher.init(Cipher.ENCRYPT_MODE, secretKey, GCMParameterSpec(128, iv))
+                        // 4. Setup GCM Cipher. Its tag rejects any changed byte, so no separate
+                        // checksum.
+                        val iv = ByteArray(12)
+                        SecureRandom().nextBytes(iv)
+                        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                        cipher.init(Cipher.ENCRYPT_MODE, secretKey, GCMParameterSpec(128, iv))
 
-                    // 5. Send Metadata
-                    dataOut.write(iv)
-                    dataOut.writeLong(zipFile.length())
-                    dataOut.flush()
+                        // 5. Send Metadata
+                        dataOut.write(iv)
+                        dataOut.writeLong(zipFile.length())
+                        dataOut.flush()
 
-                    // 6. Send Encrypted Data
-                    try {
-                        val cipherOut = CipherOutputStream(socket.getOutputStream(), cipher)
-                        zipFile.inputStream().use { fileIn ->
-                            val buffer = ByteArray(8192)
-                            var totalRead = 0L
-                            val fileLength = zipFile.length().toFloat()
-                            var bytesRead: Int
+                        // 6. Send Encrypted Data
+                        try {
+                            val cipherOut = CipherOutputStream(socket.getOutputStream(), cipher)
+                            zipFile.inputStream().use { fileIn ->
+                                val buffer = ByteArray(8192)
+                                var totalRead = 0L
+                                val fileLength = zipFile.length().toFloat()
+                                var lastProgress = -1f
+                                var lastEmitMs = 0L
+                                var bytesRead: Int
 
-                            while (fileIn.read(buffer).also { bytesRead = it } != -1) {
-                                cipherOut.write(buffer, 0, bytesRead)
-                                totalRead += bytesRead
-                                if (fileLength > 0) {
-                                    _state.value =
-                                        MigrationServerState.Transferring(totalRead / fileLength)
+                                while (fileIn.read(buffer).also { bytesRead = it } != -1) {
+                                    cipherOut.write(buffer, 0, bytesRead)
+                                    totalRead += bytesRead
+                                    if (fileLength > 0) {
+                                        val progress = (totalRead / fileLength).coerceAtMost(1f)
+                                        val nowMs = System.nanoTime() / 1_000_000L
+                                        if (
+                                            shouldEmitProgress(
+                                                lastProgress = lastProgress,
+                                                lastEmitMs = lastEmitMs,
+                                                newProgress = progress,
+                                                nowMs = nowMs,
+                                            )
+                                        ) {
+                                            lastProgress = progress
+                                            lastEmitMs = nowMs
+                                            _state.value =
+                                                MigrationServerState.Transferring(progress)
+                                        }
+                                    }
                                 }
                             }
+                            cipherOut.close() // GCM flushes auth tag here
+                        } finally {
+                            // Holds the same plaintext data as the receiving side's copy: it must
+                            // not survive a send that threw partway through.
+                            zipFile.delete()
                         }
-                        cipherOut.close() // GCM flushes auth tag here
-                        socket.close()
-                        serverSocket?.close()
-                    } finally {
-                        // Holds the same plaintext data as the receiving side's copy: it must not
-                        // survive a send that threw partway through.
-                        zipFile.delete()
                     }
+                    serverSocket?.close()
 
                     _state.value = MigrationServerState.Success
                 } catch (e: Exception) {

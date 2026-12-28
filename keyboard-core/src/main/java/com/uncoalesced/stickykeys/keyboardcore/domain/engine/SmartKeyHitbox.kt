@@ -22,10 +22,12 @@ internal object SmartKeyHitbox {
     const val DEFAULT_VAR: Float = 0.25f
     const val MIN_VAR: Float = 0.09f
     const val MAX_VAR: Float = 0.64f
+    const val MIN_GAUSSIAN_SAMPLES: Int = 5
     private const val BASE_STD: Float = 0.50f
     private const val MIN_SCALE: Float = 0.65f
     private const val MAX_SCALE: Float = 1.35f
     private const val MAX_RETARGET_DISTANCE: Float = 1.35f
+    private const val NEUTRAL_GAUSSIAN_LL: Float = -8.0f
 
     /** Neutral finite distance when a character is absent from the grid (e.g. accented). */
     private const val NEUTRAL_NON_GRID_DISTANCE = 2.0f
@@ -51,8 +53,12 @@ internal object SmartKeyHitbox {
     /** Running anisotropic touch variances per key: char -> (varX, varY). */
     private val runningVariances = mutableMapOf<Char, Pair<Float, Float>>()
 
+    /** Number of accepted observations contributing to each key's Gaussian model. */
+    private val sampleCounts = mutableMapOf<Char, Int>()
+
     private var lastCentroidsSnapshot: Map<Char, Pair<Float, Float>>? = null
     private var lastVariancesSnapshot: Map<Char, Pair<Float, Float>>? = null
+    private var lastSampleCountsSnapshot: Map<Char, Int>? = null
 
     /**
      * Serialises file I/O. Deliberately not the object monitor that guards [runningCentroids]:
@@ -64,8 +70,10 @@ internal object SmartKeyHitbox {
     fun resetCentroids() {
         runningCentroids.clear()
         runningVariances.clear()
+        sampleCounts.clear()
         lastCentroidsSnapshot = null
         lastVariancesSnapshot = null
+        lastSampleCountsSnapshot = null
     }
 
     @Synchronized
@@ -76,11 +84,29 @@ internal object SmartKeyHitbox {
     fun getVariance(char: Char): Pair<Float, Float> =
         runningVariances[char.lowercaseChar()] ?: (DEFAULT_VAR to DEFAULT_VAR)
 
-    /** Captures a rollback snapshot of current learned centroids and variances. */
+    @Synchronized
+    fun getSampleCount(char: Char): Int = sampleCounts[char.lowercaseChar()] ?: 0
+
+    /**
+     * Variance used for noisy-channel Gaussian scoring. Falls back to [DEFAULT_VAR] until a key
+     * has accumulated at least [MIN_GAUSSIAN_SAMPLES] accepted observations, avoiding overfitting
+     * from a single outlier tap.
+     */
+    @Synchronized
+    fun effectiveVariance(char: Char): Pair<Float, Float> {
+        val lower = char.lowercaseChar()
+        val count = sampleCounts[lower] ?: 0
+        if (count < MIN_GAUSSIAN_SAMPLES) return DEFAULT_VAR to DEFAULT_VAR
+        val raw = runningVariances[lower] ?: return DEFAULT_VAR to DEFAULT_VAR
+        return raw.first.coerceIn(MIN_VAR, MAX_VAR) to raw.second.coerceIn(MIN_VAR, MAX_VAR)
+    }
+
+    /** Captures a rollback snapshot of current learned centroids, variances, and sample counts. */
     @Synchronized
     fun saveSnapshot() {
         lastCentroidsSnapshot = HashMap(runningCentroids)
         lastVariancesSnapshot = HashMap(runningVariances)
+        lastSampleCountsSnapshot = HashMap(sampleCounts)
     }
 
     /** Restores the most recent snapshot captured before adaptation, returning true if present. */
@@ -88,13 +114,17 @@ internal object SmartKeyHitbox {
     fun rollbackLastAdaptation(): Boolean {
         val centroidsSnap = lastCentroidsSnapshot
         val variancesSnap = lastVariancesSnapshot
-        if (centroidsSnap == null && variancesSnap == null) return false
+        val countsSnap = lastSampleCountsSnapshot
+        if (centroidsSnap == null && variancesSnap == null && countsSnap == null) return false
         runningCentroids.clear()
         centroidsSnap?.let { runningCentroids.putAll(it) }
         runningVariances.clear()
         variancesSnap?.let { runningVariances.putAll(it) }
+        sampleCounts.clear()
+        countsSnap?.let { sampleCounts.putAll(it) }
         lastCentroidsSnapshot = null
         lastVariancesSnapshot = null
+        lastSampleCountsSnapshot = null
         return true
     }
 
@@ -128,6 +158,7 @@ internal object SmartKeyHitbox {
         val newVarY =
             (ALPHA * curVar.second + (1f - ALPHA) * dy * dy).coerceIn(MIN_VAR, MAX_VAR)
         runningVariances[lower] = (newVarX to newVarY)
+        sampleCounts[lower] = (sampleCounts[lower] ?: 0) + 1
     }
 
     /**
@@ -382,6 +413,110 @@ internal object SmartKeyHitbox {
         val normDx = dx / scaleX
         val normDy = dy / scaleY
         return sqrt(normDx * normDx + normDy * normDy)
+    }
+
+    /**
+     * Clean-room 2D anisotropic Gaussian log-likelihood `log P(touch | candidateChar)` up to
+     * an additive constant (`-ln(2*pi)`):
+     * `-0.5 * (dx^2 / varX + dy^2 / varY + ln(varX) + ln(varY))`.
+     *
+     * Uses the key's learned centroid and [effectiveVariance] (safely falling back to
+     * [DEFAULT_VAR] when fewer than [MIN_GAUSSIAN_SAMPLES] taps have been observed).
+     */
+    fun gaussianLogLikelihood(
+        touch: TouchPoint,
+        candidateChar: Char,
+    ): Float {
+        val typedLower = touch.char.lowercaseChar()
+        val candLower = candidateChar.lowercaseChar()
+
+        val typedPos = nominalPositions[typedLower] ?: return NEUTRAL_GAUSSIAN_LL
+        val candPos = nominalPositions[candLower] ?: return NEUTRAL_GAUSSIAN_LL
+        if (!touch.normalizedX.isFinite() || !touch.normalizedY.isFinite()) {
+            return NEUTRAL_GAUSSIAN_LL
+        }
+
+        val (candMeanX, candMeanY) = getCentroid(candLower)
+        // Raw touch position in keyboard coordinates; compare directly against candidate's
+        // learned Gaussian center (nominal + centroid) so mean drift is subtracted exactly once.
+        val physX = typedPos.x + touch.normalizedX
+        val physY = typedPos.y + touch.normalizedY
+        val dx = physX - (candPos.x + candMeanX)
+        val dy = physY - (candPos.y + candMeanY)
+        val (varX, varY) = effectiveVariance(candLower)
+        val invVarX = 1f / varX
+        val invVarY = 1f / varY
+        val mahSq = dx * dx * invVarX + dy * dy * invVarY
+        val logDet =
+            kotlin.math.ln(varX.toDouble()).toFloat() +
+                kotlin.math.ln(varY.toDouble()).toFloat()
+        return -0.5f * (mahSq + logDet)
+    }
+
+    /**
+     * Returns a bounded average noisy-channel Gaussian log-likelihood across aligned touches
+     * between [normalizedTyped] and [candidateWord]. Higher is better; supports exact length
+     * (including adjacent transpositions) and +/-1 omission/insertion.
+     */
+    fun alignedGaussianLogLikelihood(
+        normalizedTyped: String,
+        candidateWord: String,
+        touches: List<TouchPoint>,
+    ): Float {
+        if (touches.isEmpty()) return 0f
+        val typedLen = normalizedTyped.length
+        val candLen = candidateWord.length
+        if (touches.size != typedLen) return NEUTRAL_GAUSSIAN_LL
+
+        if (candLen == typedLen) {
+            var sum = 0f
+            var i = 0
+            while (i < typedLen) {
+                if (i + 1 < typedLen &&
+                    normalizedTyped[i] != candidateWord[i] &&
+                    normalizedTyped[i] == candidateWord[i + 1] &&
+                    normalizedTyped[i + 1] == candidateWord[i]
+                ) {
+                    sum += gaussianLogLikelihood(touches[i], candidateWord[i + 1])
+                    sum += gaussianLogLikelihood(touches[i + 1], candidateWord[i])
+                    i += 2
+                } else {
+                    sum += gaussianLogLikelihood(touches[i], candidateWord[i])
+                    i += 1
+                }
+            }
+            return sum / typedLen
+        }
+
+        if (candLen == typedLen + 1) {
+            var bestSum = Float.NEGATIVE_INFINITY
+            for (skip in 0 until candLen) {
+                var sum = 0f
+                for (tIdx in 0 until typedLen) {
+                    val cIdx = if (tIdx < skip) tIdx else tIdx + 1
+                    sum += gaussianLogLikelihood(touches[tIdx], candidateWord[cIdx])
+                }
+                if (sum > bestSum) bestSum = sum
+            }
+            return bestSum / typedLen
+        }
+
+        if (typedLen == candLen + 1 && candLen > 0) {
+            var bestSum = Float.NEGATIVE_INFINITY
+            for (extra in 0 until typedLen) {
+                var sum = 0f
+                var cIdx = 0
+                for (tIdx in 0 until typedLen) {
+                    if (tIdx == extra) continue
+                    sum += gaussianLogLikelihood(touches[tIdx], candidateWord[cIdx])
+                    cIdx++
+                }
+                if (sum > bestSum) bestSum = sum
+            }
+            return bestSum / candLen
+        }
+
+        return NEUTRAL_GAUSSIAN_LL
     }
 
     /**

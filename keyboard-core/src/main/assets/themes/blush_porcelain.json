@@ -1,0 +1,57 @@
+{
+  "id": "preset_blush_porcelain",
+  "name": "Blush Porcelain",
+  "isLight": true,
+  "typeScale": "MEDIUM",
+  "category": "Pastel & Minimal",
+  "decorationId": "blush_porcelain",
+  "colors": {
+    "primary": "#FFC096A8",
+    "primaryVariant": "#FFB88AA0",
+    "secondary": "#FFF6EBF0",
+    "background": "#FFFAF6F8",
+    "surface": "#FFFDFBFC",
+    "surfaceVariant": "#FFF6EBF0",
+    "error": "#FFEF4444",
+    "onPrimary": "#FF383436",
+    "onSecondary": "#FF383436",
+    "onBackground": "#FF383436",
+    "onSurface": "#FF383436",
+    "onSurfaceVariant": "#FF756B70",
+    "onError": "#FFFFFFFF",
+    "accentText": "#FF8A5A70",
+    "onAccentText": "#FFFFFFFF",
+    "outline": "#FFDDD4D8"
+  },
+  "keyStyle": {
+    "capStyle": "ROUNDED",
+    "cornerRadiusDp": 7.0,
+    "bevelDepthDp": 0.0,
+    "neonGlowRadiusDp": 0.0,
+    "borderEnabled": true,
+    "borderColor": "#FFDDD4D8",
+    "borderOpacity": 0.9,
+    "borderWidth": 0.8,
+    "hazeColor": "#FFB8A8B0",
+    "hazeOpacity": 0.12,
+    "hazeRadius": 2.0,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0
+  },
+  "backgroundGradientAngle": 135.0,
+  "backgroundGradientColors": [
+    "#FFFAF6F8",
+    "#FFF3ECF0"
+  ],
+  "roleColors": {
+    "shiftBg": "#FFF6EBF0",
+    "backspaceBg": "#FFF6EBF0",
+    "enterBg": "#FFF6EBF0",
+    "enterFg": "#FF383436",
+    "spacebarBg": "#FFF6EBF0",
+    "modifierBg": "#FFF6EBF0",
+    "toolbarSurface": "#FFFCF9FA",
+    "toolbarAccent": "#FFC096A8"
+  }
+}

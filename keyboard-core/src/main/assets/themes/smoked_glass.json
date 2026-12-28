@@ -1,0 +1,59 @@
+{
+  "id": "preset_smoked_glass",
+  "name": "Smoked Glass",
+  "isLight": false,
+  "typeScale": "MEDIUM",
+  "category": "Inspired",
+  "decorationId": "smoked_glass",
+  "colors": {
+    "primary": "#FF2F6FE4",
+    "primaryVariant": "#FF1F56C4",
+    "secondary": "#FF1C2028",
+    "background": "#FF060608",
+    "surface": "#FF242830",
+    "surfaceVariant": "#FF1C2028",
+    "error": "#FFFF5C7A",
+    "onPrimary": "#FFFFFFFF",
+    "onSecondary": "#FFFFFFFF",
+    "onBackground": "#FFFFFFFF",
+    "onSurface": "#FFFFFFFF",
+    "onSurfaceVariant": "#FFB8C2D0",
+    "onError": "#FF060608",
+    "accentText": "#FF4A89F3",
+    "onAccentText": "#FF060608",
+    "outline": "#FFD8DEE8"
+  },
+  "keyStyle": {
+    "capStyle": "GLASS_PILL",
+    "cornerRadiusDp": 9.0,
+    "bevelDepthDp": 0.0,
+    "neonGlowRadiusDp": 0.0,
+    "borderEnabled": true,
+    "borderColor": "#FFD8DEE8",
+    "borderOpacity": 0.85,
+    "borderWidth": 1.2,
+    "hazeColor": "#FFD8DEE8",
+    "hazeOpacity": 0.18,
+    "hazeRadius": 3.5,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0
+  },
+  "backgroundGradientAngle": 135.0,
+  "backgroundGradientColors": [
+    "#FF060608",
+    "#FF0E1015",
+    "#FF060608"
+  ],
+  "roleColors": {
+    "shiftBg": "#FF1C2028",
+    "backspaceBg": "#FF1C2028",
+    "enterBg": "#FF2F6FE4",
+    "enterFg": "#FFFFFFFF",
+    "spacebarBg": "#FF1F242E",
+    "spacebarGradientEnd": "#FF2E3440",
+    "modifierBg": "#FF1E222A",
+    "toolbarSurface": "#FF060608",
+    "toolbarAccent": "#FF4A89F3"
+  }
+}

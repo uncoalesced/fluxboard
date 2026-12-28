@@ -83,6 +83,9 @@ class VoiceModelDownloadWorker
                         as? ConnectivityManager
                 val isMetered = cm?.isActiveNetworkMetered == true
 
+                if (spec.files.isEmpty()) {
+                    return@withContext Result.failure(errorData("Model has no files"))
+                }
                 val firstUrl = manifest.assetUrlFor(spec.files.first())
                 when (
                     val check =
@@ -130,6 +133,12 @@ class VoiceModelDownloadWorker
                                 return@withLock Result.failure(errorData("Download cancelled"))
                             }
                             val url = manifest.assetUrlFor(fileSpec)
+                            if (!VoiceDownloadPolicy.isAllowedUrl(url)) {
+                                stagingDir.deleteRecursively()
+                                return@withLock Result.failure(
+                                    errorData("Disallowed download URL"),
+                                )
+                            }
                             downloadAndVerifyFile(
                                 spec = spec,
                                 fileSpec = fileSpec,

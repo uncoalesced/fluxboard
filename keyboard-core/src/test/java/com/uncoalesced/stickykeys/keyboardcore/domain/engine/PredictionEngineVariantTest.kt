@@ -73,4 +73,60 @@ class PredictionEngineVariantTest {
             val usSuggestions = engine.getSuggestions("colo")
             assertEquals("color", usSuggestions.firstOrNull())
         }
+
+    @Test
+    fun `en-IN loads dedicated dictionary with British spellings and Indian vocabulary`() =
+        runBlocking {
+            engine.setEnglishVariant(EnglishVariant.IN)
+
+            assertNull(engine.getAutoCorrection("color"))
+            val colourSuggestions = engine.getSuggestions("colo")
+            val colourIndex = colourSuggestions.indexOf("colour")
+            val colorIndex = colourSuggestions.indexOf("color")
+            assertTrue("expected colour in $colourSuggestions", colourIndex >= 0)
+            assertTrue(
+                "expected colour ($colourIndex) before color ($colorIndex) in $colourSuggestions",
+                colorIndex < 0 || colourIndex < colorIndex,
+            )
+
+            val indianWords =
+                listOf(
+                    "lakh",
+                    "crore",
+                    "rupee",
+                    "paisa",
+                    "prepone",
+                    "preponed",
+                    "chai",
+                    "roti",
+                    "naan",
+                    "paneer",
+                    "biryani",
+                    "masala",
+                    "kurta",
+                    "saree",
+                    "diwali",
+                    "holi",
+                    "ganesh",
+                    "wicket",
+                    "bowler",
+                    "batsman",
+                    "sixer",
+                    "autorickshaw",
+                    "hostel",
+                    "tiffin",
+                    "bungalow",
+                    "petrol",
+                    "lorry",
+                    "tyre",
+                    "cheque",
+                    "jugaad",
+                )
+            indianWords.forEach { word ->
+                assertNull(
+                    "expected en-IN word '$word' to be accepted without autocorrect",
+                    engine.getAutoCorrection(word),
+                )
+            }
+        }
 }

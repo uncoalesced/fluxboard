@@ -67,6 +67,21 @@ private const val MIN_SPLIT_PART = 3
 /** Both halves of a split must be this common, so a split never invents a rare pairing. */
 private const val MIN_SPLIT_FREQUENCY = 40
 
+/** Conservative minimum length for omitted-space split recovery (e.g. "inme", "inthe", "thecat"). */
+private const val MIN_OMITTED_SPLIT_LENGTH = 4
+
+/** Negative log-probability prior discouraging spurious splits unless both parts are strong. */
+private const val OMITTED_SPLIT_PRIOR = -0.35f
+
+/**
+ * Minimum primary-dictionary frequency required for a merged word (`prev + typed`, e.g.
+ * `"t" + "he" -> "the"`) to be offered as a space-boundary merge recovery.
+ */
+private const val MIN_MERGE_FREQUENCY = 180
+
+/** Weight applied to the 2D Gaussian log-likelihood delta in noisy-channel candidate scoring. */
+private const val GAUSSIAN_SCORE_WEIGHT = 0.045f
+
 /**
  * FluxBloom Engine: Spelling correction and candidate scoring against the dictionary trie.
  *
@@ -82,12 +97,14 @@ internal class SpellingCorrector(
     private val dictionaries: List<() -> ByteBuffer?>,
     private val languageModel: LanguageModel,
     private val personalLexicon: BloomPersonalLexicon? = null,
+    private val trigramCache: BloomPersonalTrigramCache? = null,
 ) {
     constructor(
         dictionary: () -> ByteBuffer?,
         languageModel: LanguageModel,
         personalLexicon: BloomPersonalLexicon? = null,
-    ) : this(listOf(dictionary), languageModel, personalLexicon)
+        trigramCache: BloomPersonalTrigramCache? = null,
+    ) : this(listOf(dictionary), languageModel, personalLexicon, trigramCache)
 
     /**
      * Checks if [word] is a known word in any active dictionary trie or shielded in the
@@ -122,48 +139,182 @@ internal class SpellingCorrector(
      * Returns true if [norm] (lowercase, length >= 2) is outside the primary core lexicon and
      * lies within one localized edit (adjacent transposition, adjacent key slip, or single-char
      * omission/insertion) of a high-frequency core dictionary word.
+     *
+     * Uses a single pruned trie DFS with budget [COST_TRANSPOSE] and early return on
+     * `freq >= 210` instead of enumerating hundreds of modified strings.
      */
     internal fun isLikelyTypoOfHighFreqCoreWord(norm: String): Boolean {
         val lower = norm.lowercase()
         if (lower.length < 2) return false
-        if (primaryFrequencyOf(lower) != null) return false
+        val primary = dictionaries.firstOrNull()?.invoke() ?: return false
+        if (trieFrequencyOf(primary, lower) != null) return false
 
-        // 1. Adjacent transposition of a top-tier core English word (freq >= 210)
-        for (i in 0 until lower.length - 1) {
-            val transposed =
-                lower.substring(0, i) + lower[i + 1] + lower[i] + lower.substring(i + 2)
-            val freq = primaryFrequencyOf(transposed) ?: 0
-            if (freq >= 210) return true
+        val targetLen = lower.length
+        val maxErrors = COST_TRANSPOSE
+        val poolDepth = targetLen + maxErrors + 2
+        val rowPool = Array(poolDepth) { IntArray(targetLen + 1) }
+        for (i in 0..targetLen) {
+            rowPool[0][i] = i * COST_GAP
         }
-        // 2. Single adjacent QWERTY slip of a top-tier core English word (freq >= 215)
-        for (i in lower.indices) {
-            val ch = lower[i]
-            // English-only candidate enumeration; non-ASCII languages need alphabet expansion.
-            for (c in 'a'..'z') {
-                if (c != ch && KeyProximity.areAdjacent(ch, c)) {
-                    val substituted = lower.substring(0, i) + c + lower.substring(i + 1)
-                    val freq = primaryFrequencyOf(substituted) ?: 0
-                    if (freq >= 215) return true
+        return try {
+            dfsHasHighFreqNeighbor(
+                buf = primary,
+                offset = TRIE_HEADER_SIZE,
+                depth = 0,
+                targetWord = lower,
+                rowPool = rowPool,
+                prevChar = null,
+                maxErrors = maxErrors,
+                minFreq = 210,
+            )
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private fun dfsHasHighFreqNeighbor(
+        buf: ByteBuffer,
+        offset: Int,
+        depth: Int,
+        targetWord: String,
+        rowPool: Array<IntArray>,
+        prevChar: Char?,
+        maxErrors: Int,
+        minFreq: Int,
+    ): Boolean {
+        val freq = buf.get(offset).toInt() and 0xFF
+        val isTerminal = buf.get(offset + 1).toInt() and 0xFF
+        val childCount = buf.get(offset + 2).toInt() and 0xFF
+
+        val currentRow = rowPool[depth]
+        val prevRow = if (depth > 0) rowPool[depth - 1] else null
+        val targetLen = targetWord.length
+        if (isTerminal == 1 &&
+            depth >= 2 &&
+            freq >= minFreq &&
+            currentRow[targetLen] <= maxErrors
+        ) {
+            return true
+        }
+
+        if (childCount == 0 || depth + 1 >= rowPool.size) return false
+
+        val nextRow = rowPool[depth + 1]
+        val childrenStart = offset + 3
+        for (cIdx in 0 until childCount) {
+            val entryOff = childrenStart + cIdx * 6
+            val c1 = buf.get(entryOff).toInt() and 0xFF
+            val c2 = buf.get(entryOff + 1).toInt() and 0xFF
+            val childChar = ((c1 shl 8) or c2).toChar()
+            val childOffset = buf.getInt(entryOff + 2)
+
+            val stepDeleteCost =
+                if (prevChar != null && childChar == prevChar) {
+                    COST_OMISSION_SAME_CHAR
+                } else {
+                    COST_GAP
                 }
+            val row0 = currentRow[0] + stepDeleteCost
+            nextRow[0] = row0
+            var minNext = row0
+
+            for (i in 1..targetLen) {
+                val typed = targetWord[i - 1]
+                val insertCost = nextRow[i - 1] + COST_GAP
+                val deleteCost = currentRow[i] + stepDeleteCost
+                val substitution =
+                    when {
+                        typed == childChar -> 0
+                        KeyProximity.areAdjacent(typed, childChar) -> COST_ADJACENT_SUBSTITUTE
+                        else -> COST_SUBSTITUTE
+                    }
+                var cost = minOf(insertCost, deleteCost, currentRow[i - 1] + substitution)
+
+                if (i >= 2 &&
+                    prevRow != null &&
+                    prevChar != null &&
+                    targetWord[i - 1] == prevChar &&
+                    targetWord[i - 2] == childChar
+                ) {
+                    cost = minOf(cost, prevRow[i - 2] + COST_TRANSPOSE)
+                }
+
+                nextRow[i] = cost
+                if (cost < minNext) minNext = cost
             }
-        }
-        // 3. Single-character deletion (avoiding 1-char trie entries) or insertion (freq >= 215)
-        if (lower.length >= 3) {
-            for (i in lower.indices) {
-                val deleted = lower.substring(0, i) + lower.substring(i + 1)
-                val freq = primaryFrequencyOf(deleted) ?: 0
-                if (freq >= 215) return true
-            }
-        }
-        for (i in 0..lower.length) {
-            // English-only candidate enumeration; non-ASCII languages need alphabet expansion.
-            for (c in 'a'..'z') {
-                val inserted = lower.substring(0, i) + c + lower.substring(i)
-                val freq = primaryFrequencyOf(inserted) ?: 0
-                if (freq >= 215) return true
+            if (minNext <= maxErrors &&
+                dfsHasHighFreqNeighbor(
+                    buf = buf,
+                    offset = childOffset,
+                    depth = depth + 1,
+                    targetWord = targetWord,
+                    rowPool = rowPool,
+                    prevChar = childChar,
+                    maxErrors = maxErrors,
+                    minFreq = minFreq,
+                )
+            ) {
+                return true
             }
         }
         return false
+    }
+
+    /**
+     * Single-pass autocorrect and fallback offer evaluation so [candidatesFor] and
+     * [personalWords] execute at most once per word boundary.
+     *
+     * Returns `(autoCommit, offers)` where `offers` is populated only when `autoCommit` is null.
+     */
+    internal fun evaluateCorrection(
+        normalized: String,
+        previousWord: String? = null,
+        personalWords: () -> List<Pair<String, Float>> = { emptyList() },
+        touches: List<TouchPoint>? = null,
+        revertHistory: BloomRevertHistory? = null,
+        adaptiveThresholdOffset: Float = 0f,
+        offerLimit: Int = 3,
+        twoWordsBack: String? = null,
+    ): Pair<Pair<String, Int>?, List<String>> {
+        val inputLen = normalized.length
+        if (inputLen == 0) return null to emptyList()
+        if (hasWord(normalized)) return null to emptyList()
+
+        val effectivePersonalWords = personalWords()
+        if (effectivePersonalWords.any { it.first == normalized }) return null to emptyList()
+
+        val runOn = isArticleRunOn(normalized)
+        val base = candidatesFor(normalized, touches)
+        val merged =
+            if (base != null) {
+                withPersonalWords(normalized, base, effectivePersonalWords, touches)
+            } else {
+                emptyList()
+            }
+
+        if (!runOn) {
+            val match =
+                selectAutoCommit(
+                    normalized = normalized,
+                    previousWord = previousWord,
+                    effectivePersonalWords = effectivePersonalWords,
+                    eligible = merged,
+                    touches = touches,
+                    revertHistory = revertHistory,
+                    adaptiveThresholdOffset = adaptiveThresholdOffset,
+                    twoWordsBack = twoWordsBack,
+                )
+            if (match != null) return match to emptyList()
+        }
+
+        val offers =
+            buildOffersFromCandidates(
+                normalized = normalized,
+                isRunOn = runOn,
+                merged = merged,
+                limit = offerLimit,
+            )
+        return null to offers
     }
 
     /**
@@ -176,6 +327,7 @@ internal class SpellingCorrector(
         touches: List<TouchPoint>? = null,
         revertHistory: BloomRevertHistory? = null,
         adaptiveThresholdOffset: Float = 0f,
+        twoWordsBack: String? = null,
     ): Pair<String, Int>? {
         val inputLen = normalized.length
         if (inputLen == 0) return null
@@ -189,7 +341,84 @@ internal class SpellingCorrector(
         // Article run-ons ("ilike") have divergent readings and are offered rather than replaced.
         if (isArticleRunOn(normalized)) return null
 
-        // Spatial alignment boost for candidates matching physical touch points
+        val base = candidatesFor(normalized, touches)
+        val eligible =
+            if (base != null) {
+                withPersonalWords(normalized, base, effectivePersonalWords, touches)
+            } else {
+                emptyList()
+            }
+        return selectAutoCommit(
+            normalized = normalized,
+            previousWord = previousWord,
+            effectivePersonalWords = effectivePersonalWords,
+            eligible = eligible,
+            touches = touches,
+            revertHistory = revertHistory,
+            adaptiveThresholdOffset = adaptiveThresholdOffset,
+            twoWordsBack = twoWordsBack,
+        )
+    }
+
+    /**
+     * Combines static/recency-decayed bigram context with recency-decayed personal trigram
+     * cache boost `(twoWordsBack, previousWord) -> candidate`.
+     */
+    internal fun contextBoostFor(
+        twoWordsBack: String?,
+        previousWord: String?,
+        candidate: String,
+    ): Float {
+        if (previousWord.isNullOrBlank()) return 0f
+        val bigramBoost = languageModel.boostFor(previousWord, candidate)
+        val trigramBoost =
+            if (!twoWordsBack.isNullOrBlank() && trigramCache != null) {
+                trigramCache.boostFor(twoWordsBack, previousWord, candidate) *
+                    MAX_LANGUAGE_MODEL_BOOST
+            } else {
+                0f
+            }
+        if (trigramBoost <= 0f) return bigramBoost
+        return (maxOf(bigramBoost, trigramBoost) + minOf(bigramBoost, trigramBoost) * 0.25f)
+            .coerceAtMost(MAX_LANGUAGE_MODEL_BOOST * 1.25f)
+    }
+
+    /**
+     * Reranks a list of close candidates (e.g. adjacent-key or homophone pairs such as
+     * `form`/`from`, `in`/`on`, `of`/`if`, `there`/`their`) using bigram and recency-decayed
+     * personal trigram context `(twoWordsBack, previousWord)`.
+     */
+    internal fun rerankWithContext(
+        candidates: List<String>,
+        previousWord: String?,
+        twoWordsBack: String? = null,
+    ): List<String> {
+        if (candidates.size <= 1 || previousWord.isNullOrBlank()) return candidates
+        return candidates
+            .mapIndexed { idx, word ->
+                val baseFreq =
+                    (primaryFrequencyOf(word) ?: frequencyOf(word) ?: 0) / MAX_FREQ_SCALE
+                val ctx = contextBoostFor(twoWordsBack, previousWord, word) / MAX_FREQ_SCALE
+                Triple(word, baseFreq + ctx, idx)
+            }.sortedWith(
+                compareByDescending<Triple<String, Float, Int>> { it.second }
+                    .thenBy { it.third },
+            ).map { it.first }
+    }
+
+    private fun selectAutoCommit(
+        normalized: String,
+        previousWord: String?,
+        effectivePersonalWords: List<Pair<String, Float>>,
+        eligible: List<Pair<Suggestion, Int>>,
+        touches: List<TouchPoint>?,
+        revertHistory: BloomRevertHistory?,
+        adaptiveThresholdOffset: Float,
+        twoWordsBack: String? = null,
+    ): Pair<String, Int>? {
+        val inputLen = normalized.length
+
+        // Spatial alignment + 2D Gaussian noisy-channel likelihood for candidates matching taps
         fun scoreCandidate(
             suggestion: Suggestion,
             cost: Int,
@@ -209,13 +438,24 @@ internal class SpellingCorrector(
                 if (avgDist < 0.60f) {
                     baseScore *= (1.0f + (0.60f - avgDist) * 0.25f)
                 }
+                val avgLogL =
+                    SmartKeyHitbox.alignedGaussianLogLikelihood(
+                        normalized,
+                        suggestion.word,
+                        touches,
+                    )
+                if (avgLogL.isFinite()) {
+                    // Baseline log-likelihood at exact nominal center with DEFAULT_VAR=0.25 is ~1.39
+                    val gaussianDelta =
+                        ((avgLogL - 1.39f) * GAUSSIAN_SCORE_WEIGHT)
+                            .coerceIn(-0.08f, 0.08f)
+                    baseScore = (baseScore + gaussianDelta).coerceAtLeast(0.0f)
+                }
             }
             return baseScore
         }
 
-        val base = candidatesFor(normalized, touches)
-        if (base != null) {
-            val eligible = withPersonalWords(normalized, base, effectivePersonalWords, touches)
+        if (eligible.isNotEmpty()) {
             val valid =
                 eligible.filter { (suggestion, cost) ->
                     val candidateLen = suggestion.word.length
@@ -247,20 +487,24 @@ internal class SpellingCorrector(
                     plainBest.first.word != normalized &&
                     !hasCompetingDoubledReading(normalized, plainBest)
                 ) {
-                    // Sentence context re-ranking: only candidates as close as plainBest compete
+                    // Sentence context re-ranking: candidates at plainBest's edit cost
+                    // compete using bigram + recency-decayed personal trigram context so a
+                    // higher-cost word cannot override a literal transposition like "thier".
+                    val contextCostCap = plainBest.second
                     val eligibleForContext =
                         valid
-                            .filter { it.second <= plainBest.second }
+                            .filter { it.second <= contextCostCap }
                             .sortedByDescending { (suggestion, cost) ->
                                 val baseScore = scoreCandidate(suggestion, cost)
-                                val boost = languageModel.boostFor(previousWord, suggestion.word)
+                                val boost =
+                                    contextBoostFor(twoWordsBack, previousWord, suggestion.word)
                                 baseScore + (boost / MAX_FREQ_SCALE)
                             }
 
                     val top = eligibleForContext.firstOrNull()
                     if (top != null && top.first.word != normalized) {
                         val runnerUp = eligibleForContext.getOrNull(1)
-                        val topBoost = languageModel.boostFor(previousWord, top.first.word)
+                        val topBoost = contextBoostFor(twoWordsBack, previousWord, top.first.word)
                         val topSpatial = scoreCandidate(top.first, top.second)
                         val topScored =
                             ScoredCandidate(
@@ -280,7 +524,8 @@ internal class SpellingCorrector(
 
                         val runnerUpScored =
                             runnerUp?.let {
-                                val rBoost = languageModel.boostFor(previousWord, it.first.word)
+                                val rBoost =
+                                    contextBoostFor(twoWordsBack, previousWord, it.first.word)
                                 val rSpatial = scoreCandidate(it.first, it.second)
                                 ScoredCandidate(
                                     word = it.first.word,
@@ -324,12 +569,13 @@ internal class SpellingCorrector(
             var bestRelaxed: Pair<String, Int>? = null
             var bestRelaxedScore = Float.NEGATIVE_INFINITY
 
+            val scratch = Array(3) { IntArray(inputLen + 1) }
             for (follower in followers) {
                 if (follower.isEmpty() || follower == normalized) continue
                 val boost = languageModel.boostFor(previousWord, follower)
                 if (boost < 120f) continue
 
-                val cost = weightedEditCost(normalized, follower, touches)
+                val cost = weightedEditCost(normalized, follower, touches, scratch)
                 if (cost > maxRelaxedCost || cost >= follower.length * COST_GAP) continue
 
                 val rawScore =
@@ -380,8 +626,29 @@ internal class SpellingCorrector(
         limit: Int = 3,
     ): List<String> {
         if (hasWord(normalized)) return emptyList()
+        val isRunOn = isArticleRunOn(normalized)
+        val base =
+            candidatesFor(
+                normalized,
+                maxCostOverride = minOf(MAX_EDIT_COST, normalized.length * MAX_COST_PER_LETTER),
+            )
+        val merged =
+            if (base != null) {
+                withPersonalWords(normalized, base, personalWords())
+            } else {
+                emptyList()
+            }
+        return buildOffersFromCandidates(normalized, isRunOn, merged, limit)
+    }
+
+    private fun buildOffersFromCandidates(
+        normalized: String,
+        isRunOn: Boolean,
+        merged: List<Pair<Suggestion, Int>>,
+        limit: Int,
+    ): List<String> {
         val split =
-            if (isArticleRunOn(normalized)) {
+            if (isRunOn) {
                 listOf(normalized.take(1) + " " + normalized.substring(1))
             } else {
                 emptyList()
@@ -397,14 +664,8 @@ internal class SpellingCorrector(
             }
         }
 
-        val base =
-            candidatesFor(
-                normalized,
-                maxCostOverride = minOf(MAX_EDIT_COST, normalized.length * MAX_COST_PER_LETTER),
-            ) ?: return (split + doubledOffers).distinct().take(limit)
-        val effectivePersonalWords = personalWords()
         val near =
-            withPersonalWords(normalized, base, effectivePersonalWords)
+            merged
                 .filter { it.first.word != normalized }
                 .filter { it.second <= normalized.length * MAX_COST_PER_LETTER }
                 .sortedByDescending {
@@ -531,8 +792,12 @@ internal class SpellingCorrector(
     ): List<Pair<Suggestion, Int>> {
         if (personalWords.isEmpty()) return base
         val merged = base.associateBy { it.first.word }.toMutableMap()
+        val scratch = Array(3) { IntArray(normalized.length + 1) }
         for ((word, score) in personalWords) {
-            val cost = weightedEditCost(normalized, word, touches)
+            if (kotlin.math.abs(word.length - normalized.length) * COST_GAP > MAX_EDIT_COST) {
+                continue
+            }
+            val cost = weightedEditCost(normalized, word, touches, scratch)
             if (cost > MAX_EDIT_COST) continue
             val existing = merged[word]
             if (existing == null || existing.first.score < score) {
@@ -658,46 +923,113 @@ internal class SpellingCorrector(
 
     /**
      * Splits a run-on compound where the space between two common words was omitted.
+     * Supports unknown words length >= [MIN_OMITTED_SPLIT_LENGTH] (e.g. "thecat", "inthe",
+     * "dontknow") using conservative log-probability scoring:
+     * `ln(P(left)) + ln(P(right)) + contextBonus + splitPrior`.
      */
-    internal fun splitOnOmittedSpace(normalized: String): String? {
+    internal fun splitOnOmittedSpace(
+        normalized: String,
+        twoWordsBack: String? = null,
+    ): String? {
         if (normalized == "alot") return "a lot"
-        if (normalized.length < 6 || normalized.any { !it.isLetter() } || hasWord(normalized)) {
+        if (normalized.length < MIN_OMITTED_SPLIT_LENGTH ||
+            normalized.any { !it.isLetter() } ||
+            hasWord(normalized)
+        ) {
             return null
         }
 
         var bestSplit: String? = null
         var bestScore = Float.NEGATIVE_INFINITY
         for (i in 2..(normalized.length - 2)) {
-            val left = normalized.substring(0, i)
+            val rawLeft = normalized.substring(0, i)
             val right = normalized.substring(i)
-            val leftFreq = primaryFrequencyOf(left) ?: continue
             val rightFreq = primaryFrequencyOf(right) ?: continue
-            val pairBoost = languageModel.boostFor(left, right)
+
+            val directLeftFreq = primaryFrequencyOf(rawLeft)
+            val contractionLeft =
+                if (directLeftFreq == null && rawLeft.length >= 3) {
+                    restoreApostrophe(rawLeft)
+                } else {
+                    null
+                }
+            val leftDisplay = contractionLeft ?: rawLeft
+            val leftFreq =
+                directLeftFreq
+                    ?: contractionLeft?.let { primaryFrequencyOf(it.lowercase()) }
+                    ?: continue
+
+            val pairBoost = languageModel.boostFor(leftDisplay, right)
+            val trigramBoost =
+                if (!twoWordsBack.isNullOrBlank() && trigramCache != null) {
+                    trigramCache.boostFor(twoWordsBack, leftDisplay, right) *
+                        MAX_LANGUAGE_MODEL_BOOST
+                } else {
+                    0f
+                }
 
             val qualifies =
-                if (left.length == 2 || right.length == 2) {
-                    val boostedTwoLetterSplit =
-                        leftFreq >= 190 && rightFreq >= 150 && pairBoost > 0f
-                    val highFreqTwoLetterPrefix =
-                        left.length == 2 &&
-                            right.length >= 4 &&
-                            leftFreq >= 235 &&
-                            rightFreq >= 195
-                    boostedTwoLetterSplit || highFreqTwoLetterPrefix
-                } else {
-                    leftFreq >= 120 &&
-                        rightFreq >= 120 &&
-                        (pairBoost > 0f || minOf(leftFreq, rightFreq) >= 165)
+                when {
+                    normalized.length < 6 ->
+                        (leftFreq >= 200 && rightFreq >= 195) ||
+                            (leftFreq >= 175 && rightFreq >= 175 && pairBoost > 0f)
+                    leftDisplay.length == 2 || right.length == 2 -> {
+                        val boostedTwoLetterSplit =
+                            leftFreq >= 190 && rightFreq >= 150 && pairBoost > 0f
+                        val highFreqTwoLetterPrefix =
+                            leftDisplay.length == 2 &&
+                                right.length >= 4 &&
+                                leftFreq >= 235 &&
+                                rightFreq >= 195
+                        boostedTwoLetterSplit || highFreqTwoLetterPrefix
+                    }
+                    else ->
+                        leftFreq >= 120 &&
+                            rightFreq >= 120 &&
+                            (pairBoost > 0f || minOf(leftFreq, rightFreq) >= 165)
                 }
             if (!qualifies) continue
 
-            val score = minOf(leftFreq, rightFreq).toFloat() + pairBoost * 1.5f
+            val pLeft = (leftFreq / MAX_FREQ_SCALE).coerceIn(1e-4f, 1f)
+            val pRight = (rightFreq / MAX_FREQ_SCALE).coerceIn(1e-4f, 1f)
+            val contextBonus =
+                (pairBoost / MAX_LANGUAGE_MODEL_BOOST) * 0.65f +
+                    (trigramBoost / MAX_LANGUAGE_MODEL_BOOST) * 0.35f
+            val score =
+                kotlin.math.ln(pLeft.toDouble()).toFloat() +
+                    kotlin.math.ln(pRight.toDouble()).toFloat() +
+                    contextBonus +
+                    OMITTED_SPLIT_PRIOR
             if (score > bestScore) {
                 bestScore = score
-                bestSplit = "$left $right"
+                bestSplit = "$leftDisplay $right"
             }
         }
         return bestSplit
+    }
+
+    /**
+     * Lightweight space-boundary merge check (e.g. `"t"` + `"he"` -> `"the"`).
+     * Pure in-memory trie lookup requiring zero extra host IPC. Conservative: only triggers
+     * when [previousWord] is a single stray consonant/letter other than `"a"`/`"i"`, the bigram
+     * pair is not strongly attested, and the merged word is a high-frequency primary word.
+     */
+    internal fun checkMergeWithPrevious(
+        previousWord: String?,
+        typedWord: String,
+        twoWordsBack: String? = null,
+    ): String? {
+        if (previousWord.isNullOrBlank() || typedWord.isBlank()) return null
+        val prev = previousWord.trim().lowercase()
+        val typed = typedWord.trim().lowercase()
+        if (prev.length != 1 || !prev[0].isLetter()) return null
+        if (prev == "a" || prev == "i") return null
+        if (typed.length < 2 || typed.any { !it.isLetter() }) return null
+        if (contextBoostFor(twoWordsBack, prev, typed) >= 40f) return null
+
+        val merged = prev + typed
+        val mergedFreq = primaryFrequencyOf(merged) ?: return null
+        return if (mergedFreq >= MIN_MERGE_FREQUENCY) merged else null
     }
 
     /**
@@ -875,14 +1207,26 @@ internal fun weightedEditCost(
     typed: String,
     candidate: String,
     touches: List<TouchPoint>? = null,
+    scratch: Array<IntArray>? = null,
 ): Int {
-    val rows = Array(candidate.length + 1) { IntArray(typed.length + 1) }
-    for (i in 0..typed.length) rows[0][i] = i * COST_GAP
+    val rowLen = typed.length + 1
+    val rows =
+        if (scratch != null && scratch.size >= 3 && scratch[0].size >= rowLen) {
+            scratch
+        } else {
+            Array(3) { IntArray(rowLen) }
+        }
+    var prev2 = rows[0]
+    var prev = rows[1]
+    var curr = rows[2]
+
+    if (candidate.isEmpty()) return typed.length * COST_GAP
+    for (i in 0..typed.length) prev[i] = i * COST_GAP
     for (j in 1..candidate.length) {
         val c = candidate[j - 1]
         val stepDeleteCost =
             if (j >= 2 && c == candidate[j - 2]) COST_OMISSION_SAME_CHAR else COST_GAP
-        rows[j][0] = rows[j - 1][0] + stepDeleteCost
+        curr[0] = prev[0] + stepDeleteCost
         for (i in 1..typed.length) {
             val t = typed[i - 1]
             val substitution =
@@ -902,15 +1246,19 @@ internal fun weightedEditCost(
                 }
             var cost =
                 minOf(
-                    rows[j][i - 1] + COST_GAP,
-                    rows[j - 1][i] + stepDeleteCost,
-                    rows[j - 1][i - 1] + substitution,
+                    curr[i - 1] + COST_GAP,
+                    prev[i] + stepDeleteCost,
+                    prev[i - 1] + substitution,
                 )
             if (i >= 2 && j >= 2 && typed[i - 1] == candidate[j - 2] && typed[i - 2] == c) {
-                cost = minOf(cost, rows[j - 2][i - 2] + COST_TRANSPOSE)
+                cost = minOf(cost, prev2[i - 2] + COST_TRANSPOSE)
             }
-            rows[j][i] = cost
+            curr[i] = cost
         }
+        val rotated = prev2
+        prev2 = prev
+        prev = curr
+        curr = rotated
     }
-    return rows[candidate.length][typed.length]
+    return prev[typed.length]
 }

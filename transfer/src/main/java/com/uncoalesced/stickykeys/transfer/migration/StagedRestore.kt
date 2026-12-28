@@ -1,6 +1,7 @@
 // Engineered by uncoalesced
 package com.uncoalesced.stickykeys.transfer.migration
 
+import android.util.Log
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -14,15 +15,18 @@ import java.nio.file.StandardCopyOption
  * swap runs from `Application.attachBaseContext`, before anything has opened either.
  */
 object StagedRestore {
+    private const val TAG = "StagedRestore"
     const val STAGING_DIR = "transfer_staging"
     const val MARKER = "restore_pending"
+    internal const val RETRY_COUNT_FILE = "restore_attempts"
+    internal const val MAX_RETRY_ATTEMPTS = 3
 
     /**
      * Applies a staged restore if one is marked complete, and discards an unmarked one.
      *
      * Never throws: this runs before the app exists, and a failure leaves the marker so the next
-     * start carries on. Files move one at a time and leave staging as they go, so a swap a kill
-     * interrupted resumes where it stopped.
+     * start carries on up to [MAX_RETRY_ATTEMPTS] times before clearing it. Files move one at a
+     * time and leave staging as they go, so a swap a kill interrupted resumes where it stopped.
      *
      * shortcut: stickers the receiving phone already had stay on disk with no database row,
      * since the sticker index is replaced whole. Upgrade to a wholesale folder swap if receiving
@@ -32,14 +36,37 @@ object StagedRestore {
         dataDir: File,
         filesDir: File,
     ) {
+        val staging = File(filesDir, STAGING_DIR)
+        val marker = File(filesDir, MARKER)
+        val retryFile = File(filesDir, RETRY_COUNT_FILE)
+        var attempt = 0
         try {
-            val staging = File(filesDir, STAGING_DIR)
-            val marker = File(filesDir, MARKER)
             if (!marker.exists()) {
                 // An unmarked folder is a receive that never finished.
                 if (staging.exists()) staging.deleteRecursively()
+                if (retryFile.exists()) retryFile.delete()
                 return
             }
+            val priorAttempts =
+                runCatching {
+                    retryFile
+                        .takeIf { it.isFile }
+                        ?.readText()
+                        ?.trim()
+                        ?.toInt()
+                }.getOrNull() ?: 0
+            if (priorAttempts >= MAX_RETRY_ATTEMPTS) {
+                logWarning(
+                    "Clearing pending restore after $priorAttempts failed attempts",
+                )
+                staging.deleteRecursively()
+                marker.delete()
+                retryFile.delete()
+                return
+            }
+            attempt = priorAttempts + 1
+            retryFile.writeText(attempt.toString())
+
             val root = dataDir.canonicalFile
             staging
                 .walkTopDown()
@@ -48,8 +75,17 @@ object StagedRestore {
                 .forEach { moveIntoPlace(it, it.relativeTo(staging).invariantSeparatorsPath, root) }
             staging.deleteRecursively()
             marker.delete()
+            retryFile.delete()
         } catch (e: Exception) {
-            // The marker stays, so the next start retries.
+            logWarning("Staged restore attempt $attempt failed", e)
+            if (attempt >= MAX_RETRY_ATTEMPTS) {
+                logWarning(
+                    "Clearing pending restore after reaching $MAX_RETRY_ATTEMPTS attempts",
+                )
+                runCatching { staging.deleteRecursively() }
+                runCatching { marker.delete() }
+                runCatching { retryFile.delete() }
+            }
         }
     }
 
@@ -73,6 +109,34 @@ object StagedRestore {
             // Android restores a .bak over the .xml on load, which would silently undo this.
             "shared_prefs" -> File(target.path + ".bak").delete()
         }
-        Files.move(file.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+        try {
+            Files.move(
+                file.toPath(),
+                target.toPath(),
+                StandardCopyOption.ATOMIC_MOVE,
+                StandardCopyOption.REPLACE_EXISTING,
+            )
+        } catch (e: Exception) {
+            logWarning("Atomic move failed for $relative, falling back to REPLACE_EXISTING", e)
+            try {
+                Files.move(file.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            } catch (replaceError: Exception) {
+                logWarning(
+                    "Replace move failed for $relative, falling back to copy+delete",
+                    replaceError,
+                )
+                file.copyTo(target, overwrite = true)
+                file.delete()
+            }
+        }
+    }
+
+    private fun logWarning(
+        message: String,
+        error: Throwable? = null,
+    ) {
+        runCatching {
+            if (error != null) Log.w(TAG, message, error) else Log.w(TAG, message)
+        }
     }
 }

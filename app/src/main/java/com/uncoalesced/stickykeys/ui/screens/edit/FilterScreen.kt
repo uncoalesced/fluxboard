@@ -181,11 +181,19 @@ fun FilterScreen(
                                                 bmp.height,
                                                 Bitmap.Config.ARGB_8888,
                                             )
-                                        val paint = Paint()
-                                        paint.colorFilter =
-                                            ColorMatrixColorFilter(composeColorMatrix.values)
-                                        Canvas(resultBmp).drawBitmap(bmp, 0f, 0f, paint)
-                                        writeBitmapToCache(context.cacheDir, "filter", resultBmp)
+                                        try {
+                                            val paint = Paint()
+                                            paint.colorFilter =
+                                                ColorMatrixColorFilter(composeColorMatrix.values)
+                                            Canvas(resultBmp).drawBitmap(bmp, 0f, 0f, paint)
+                                            writeBitmapToCache(
+                                                context.cacheDir,
+                                                "filter",
+                                                resultBmp,
+                                            )
+                                        } finally {
+                                            resultBmp.recycle()
+                                        }
                                     }
                                 }.getOrNull()
                             if (cachedUri != null) {
@@ -222,8 +230,10 @@ fun FilterScreen(
                         .background(Color.Black, StickyKeysTheme.shapes.medium),
                 contentAlignment = Alignment.Center,
             ) {
+                val previewImageBitmap =
+                    remember(originalBitmap) { originalBitmap!!.asImageBitmap() }
                 Image(
-                    bitmap = originalBitmap!!.asImageBitmap(),
+                    bitmap = previewImageBitmap,
                     contentDescription = stringResource(R.string.desc_filter_preview),
                     colorFilter = ColorFilter.colorMatrix(composeColorMatrix),
                     modifier = Modifier.fillMaxSize().padding(StickyKeysTheme.spacing.sm),

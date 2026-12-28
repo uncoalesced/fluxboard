@@ -15,6 +15,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,6 +27,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asComposePath
@@ -63,7 +66,11 @@ fun EraseScreen(
     val saveFailedMessage = stringResource(R.string.text_sticker_save_failed)
 
     val strokes = remember { mutableStateListOf<EraseStroke>() }
-    var currentStroke by remember { mutableStateOf<EraseStroke?>(null) }
+    val completedPaths = remember { mutableStateListOf<Pair<Path, Float>>() }
+    val activePoints = remember { mutableListOf<EraseStrokePoint>() }
+    val activePath = remember { Path() }
+    var activeStrokeWidth by remember { mutableFloatStateOf(0f) }
+    var activeStrokeVersion by remember { mutableIntStateOf(0) }
     var isSaving by remember { mutableStateOf(false) }
 
     if (decoded is DecodedImage.Failed) {
@@ -94,7 +101,10 @@ fun EraseScreen(
                     // image, so removing a stroke here also keeps it out of the sticker.
                     TextButton(
                         enabled = !isSaving && strokes.isNotEmpty(),
-                        onClick = { strokes.removeAt(strokes.lastIndex) },
+                        onClick = {
+                            strokes.removeAt(strokes.lastIndex)
+                            completedPaths.removeAt(completedPaths.lastIndex)
+                        },
                     ) {
                         Text(stringResource(R.string.text_undo))
                     }
@@ -107,11 +117,18 @@ fun EraseScreen(
                                 val cachedUri =
                                     attempt {
                                         withContext(Dispatchers.IO) {
-                                            writeBitmapToCache(
-                                                context.cacheDir,
-                                                "erased",
-                                                applyEraseStrokes(source, finished),
-                                            )
+                                            val erased = applyEraseStrokes(source, finished)
+                                            try {
+                                                writeBitmapToCache(
+                                                    context.cacheDir,
+                                                    "erased",
+                                                    erased,
+                                                )
+                                            } finally {
+                                                if (erased !== source && !erased.isRecycled) {
+                                                    erased.recycle()
+                                                }
+                                            }
                                         }
                                     }.getOrNull()
                                 isSaving = false
@@ -141,7 +158,7 @@ fun EraseScreen(
                     .padding(paddingValues)
                     .background(Color.DarkGray),
         ) {
-            val imgBitmap = source.asImageBitmap()
+            val imgBitmap = remember(source) { source.asImageBitmap() }
             Canvas(
                 modifier =
                     Modifier
@@ -167,40 +184,75 @@ fun EraseScreen(
                             }
                             detectDragGestures(
                                 onDragStart = { position ->
-                                    currentStroke =
-                                        EraseStroke(
-                                            points = listOf(pointAt(position)),
-                                            width = fit().toBitmapLength(ERASER_BRUSH_WIDTH_PX),
-                                        )
+                                    val pt = pointAt(position)
+                                    activePoints.clear()
+                                    activePoints.add(pt)
+                                    activePath.reset()
+                                    activePath.moveTo(pt.x, pt.y)
+                                    activePath.lineTo(pt.x, pt.y + 0.01f)
+                                    activeStrokeWidth = fit().toBitmapLength(ERASER_BRUSH_WIDTH_PX)
+                                    activeStrokeVersion++
                                 },
                                 onDrag = { change, _ ->
                                     change.consume()
-                                    currentStroke =
-                                        currentStroke?.let {
-                                            it.copy(points = it.points + pointAt(change.position))
-                                        }
+                                    val pt = pointAt(change.position)
+                                    activePoints.add(pt)
+                                    activePath.lineTo(pt.x, pt.y)
+                                    activeStrokeVersion++
                                 },
                                 onDragEnd = {
-                                    currentStroke?.let { strokes.add(it) }
-                                    currentStroke = null
+                                    if (activePoints.isNotEmpty()) {
+                                        val completed =
+                                            EraseStroke(
+                                                points = activePoints.toList(),
+                                                width = activeStrokeWidth,
+                                            )
+                                        strokes.add(completed)
+                                        completedPaths.add(
+                                            erasePathOf(completed).asComposePath() to
+                                                activeStrokeWidth,
+                                        )
+                                    }
+                                    activePoints.clear()
+                                    activePath.reset()
+                                    activeStrokeVersion++
                                 },
-                                onDragCancel = { currentStroke = null },
+                                onDragCancel = {
+                                    activePoints.clear()
+                                    activePath.reset()
+                                    activeStrokeVersion++
+                                },
                             )
                         },
             ) {
                 val fit = ImageFit.of(size.width, size.height, source.width, source.height)
+                // Read version so Canvas redraws incrementally as points are added.
+                val hasActiveStroke = activeStrokeVersion >= 0 && activePoints.isNotEmpty()
                 withTransform({
                     translate(fit.left, fit.top)
                     scale(fit.scale, fit.scale, pivot = Offset.Zero)
                 }) {
                     drawImage(imgBitmap, topLeft = Offset.Zero)
-                    (strokes + listOfNotNull(currentStroke)).forEach { stroke ->
+                    completedPaths.forEach { (path, width) ->
                         drawPath(
-                            erasePathOf(stroke).asComposePath(),
+                            path,
                             Color.Black,
                             style =
                                 Stroke(
-                                    width = stroke.width,
+                                    width = width,
+                                    cap = StrokeCap.Round,
+                                    join = StrokeJoin.Round,
+                                ),
+                            blendMode = BlendMode.Clear,
+                        )
+                    }
+                    if (hasActiveStroke) {
+                        drawPath(
+                            activePath,
+                            Color.Black,
+                            style =
+                                Stroke(
+                                    width = activeStrokeWidth,
                                     cap = StrokeCap.Round,
                                     join = StrokeJoin.Round,
                                 ),

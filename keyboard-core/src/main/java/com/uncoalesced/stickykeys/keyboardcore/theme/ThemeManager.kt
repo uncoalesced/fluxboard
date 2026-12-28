@@ -2,9 +2,11 @@
 package com.uncoalesced.stickykeys.keyboardcore.theme
 
 import android.content.Context
+import android.util.Log
 import com.uncoalesced.stickykeys.keyboardcore.data.local.KeyboardPreferences
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.writeFileAtomically
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -105,38 +107,105 @@ class ThemeManager
         private suspend fun loadThemes() {
             val themes = mutableListOf<KeyboardTheme>()
 
-            // 1. Load built-ins from assets
             withContext(Dispatchers.IO) {
+                val activeId = keyboardPreferences.activeThemeId.value
+                var loadedActiveTheme: KeyboardTheme? = null
+                var loadedActiveAssetName: String? = null
+
+                // Fast path: parse the active theme file first and publish immediately so the
+                // IME renders on first frame without waiting for every preset to parse.
+                if (activeId.startsWith("preset_")) {
+                    val candidateAsset = "${activeId.removePrefix("preset_")}.json"
+                    try {
+                        val jsonStr =
+                            context.assets
+                                .open("themes/$candidateAsset")
+                                .bufferedReader()
+                                .use { it.readText() }
+                        val parsed = KeyboardTheme.fromJson(jsonStr)
+                        if (parsed.id == activeId) {
+                            loadedActiveTheme = parsed
+                            loadedActiveAssetName = candidateAsset
+                            themes.add(parsed)
+                            if (keyboardPreferences.activeThemeId.value == activeId) {
+                                _activeTheme.value = parsed.sanitized()
+                            }
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Fast-path preset load missed (${e.javaClass.simpleName})")
+                    }
+                } else if (activeId.isNotBlank()) {
+                    val activeFile = File(customThemesDir, "$activeId.json")
+                    if (activeFile.exists()) {
+                        try {
+                            val parsed = KeyboardTheme.fromJson(activeFile.readText())
+                            if (parsed.id == activeId) {
+                                loadedActiveTheme = parsed
+                                themes.add(parsed)
+                                if (keyboardPreferences.activeThemeId.value == activeId) {
+                                    _activeTheme.value = parsed.sanitized()
+                                }
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Log.w(
+                                TAG,
+                                "Fast-path custom theme load failed (${e.javaClass.simpleName})",
+                            )
+                        }
+                    }
+                }
+
+                // 1. Load remaining built-ins from assets
                 try {
                     val assetNames = context.assets.list("themes") ?: emptyArray()
                     for (assetName in assetNames) {
-                        if (assetName.endsWith(".json")) {
-                            val jsonStr =
-                                context.assets
-                                    .open(
-                                        "themes/$assetName",
-                                    ).bufferedReader()
-                                    .use { it.readText() }
+                        if (assetName.endsWith(".json") && assetName != loadedActiveAssetName) {
                             try {
-                                themes.add(KeyboardTheme.fromJson(jsonStr))
+                                val jsonStr =
+                                    context.assets
+                                        .open("themes/$assetName")
+                                        .bufferedReader()
+                                        .use { it.readText() }
+                                val parsed = KeyboardTheme.fromJson(jsonStr)
+                                if (parsed.id != loadedActiveTheme?.id) {
+                                    themes.add(parsed)
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
                             } catch (e: Exception) {
-                                e.printStackTrace()
+                                Log.w(
+                                    TAG,
+                                    "Failed to parse theme asset (${e.javaClass.simpleName})",
+                                )
                             }
                         }
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
-                    e.printStackTrace()
+                    Log.w(TAG, "Failed to list theme assets (${e.javaClass.simpleName})")
                 }
 
-                // 2. Load custom themes from filesDir
+                // 2. Load remaining custom themes from filesDir
                 val files = customThemesDir.listFiles() ?: emptyArray()
                 for (file in files) {
                     if (file.name.endsWith(".json")) {
+                        if (loadedActiveTheme != null &&
+                            file.name == "${loadedActiveTheme.id}.json"
+                        ) {
+                            continue
+                        }
                         try {
                             val jsonStr = file.readText()
                             themes.add(KeyboardTheme.fromJson(jsonStr))
+                        } catch (e: CancellationException) {
+                            throw e
                         } catch (e: Exception) {
-                            e.printStackTrace()
+                            Log.w(TAG, "Failed to parse custom theme (${e.javaClass.simpleName})")
                             // Moved aside rather than left in place. A file that cannot be
                             // parsed will not start parsing later, and leaving it means every
                             // load re-reads it, re-throws, and re-skips -- while the active
@@ -239,4 +308,8 @@ class ThemeManager
                 }
                 bgFile.absolutePath
             }
+
+        private companion object {
+            const val TAG = "ThemeManager"
+        }
     }

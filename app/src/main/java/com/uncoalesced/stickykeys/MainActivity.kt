@@ -10,11 +10,11 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.uncoalesced.stickykeys.data.local.AppPreferences
 import com.uncoalesced.stickykeys.data.local.ThemeMode
@@ -73,7 +73,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             // The app used to call StickyKeysTheme with its default darkTheme = true, so the
             // light palette was unreachable no matter what the user or the OS wanted.
-            val themeMode by appPreferences.themeMode.collectAsState()
+            val themeMode by appPreferences.themeMode.collectAsStateWithLifecycle()
             val darkTheme =
                 when (themeMode) {
                     ThemeMode.SYSTEM -> isSystemInDarkTheme()

@@ -8,8 +8,9 @@ reason is usually that the obvious version was tried and broke something.
 ## Principles
 
 Everything works offline. The only network code in the app is device-to-device
-transfer and optional user-initiated speech-model downloads from pinned `models-v1`
-GitHub release URLs; nothing about typing or speech decoding touches the network.
+transfer and optional user-initiated downloads of speech (`models-v1`) and
+background-removal (`sticker-models-v1`) models from pinned GitHub release URLs;
+nothing about typing, speech decoding, or sticker cutout touches the network.
 
 No telemetry, no analytics, no crash reporter, no Play Services. This is checked
 against the built APK in CI rather than trusted.
@@ -41,9 +42,9 @@ library inside its emoji picker.
 
 ## Tech stack
 
-Kotlin, Jetpack Compose with Material 3, Hilt, Room, Coroutines and Flow. OkHttp
-and Retrofit exist only in `transfer`. AGP 9 with its built-in Kotlin support,
-JDK 17, min SDK 26, target SDK 36.
+Kotlin, Jetpack Compose with Material 3, Hilt, Room, Coroutines and Flow. Local LAN
+transfer uses standard sockets and ECDH/AES encryption inside `transfer` (no OkHttp
+or Retrofit). AGP 9 with its built-in Kotlin support, JDK 17, min SDK 26, target SDK 36.
 
 Preferences are `SharedPreferences`, not DataStore. Each setter publishes to its
 own `StateFlow` directly. There is deliberately no
@@ -51,9 +52,12 @@ own `StateFlow` directly. There is deliberately no
 that keeps one alive, and the result was a release build where no setting took
 effect until the process restarted. A CI check rejects reintroducing one.
 
-Image work uses `webp-android` and `gifkt-jvm`. There is no segmentation engine.
-Extraction is crop plus a manual eraser; the ML Kit path was removed because it
-pulls Google's CCT logging transport with it.
+Image work uses `webp-android`, `gifkt-jvm`, and optional Play-Services-free
+ONNX Runtime (`onnxruntime-android`) subject segmentation via `OnnxSubjectSegmenter`
+and `SegmentationModelStore`. Extraction flows from `CropScreen` into `CutoutScreen`
+(Scan-and-Lift animation over Fast/Balanced/Studio Apache-2.0/MIT ONNX models
+downloaded on demand or sideloaded locally), with a manual eraser fallback in
+`EraseScreen`.
 
 ## The keyboard hosts Compose itself
 
@@ -120,10 +124,11 @@ via `duplicate()`, because navigating the shared instance's position corrupts
 concurrent lookups.
 
 `PredictionEngine` maps the compiled dictionaries (`base_dict.bin`,
-variant tries for US/GB/AU/CA/IN resolved through `EnglishVariant` and `VarConVariantTable`,
-and `names_dict.bin`) and bigram model (`bigram_lm.bin`), coordinates
-`PersonalLearningEngine` across in-memory L1 caches (`BloomPersonalLexicon`,
-`BloomPersonalBigramCache`) and Room L2 storage (`PersonalWordEntity`,
+dedicated variant tries for US/GB/AU/CA/IN resolved through `EnglishVariant` and
+`VarConVariantTable`, and `names_dict.bin`) and bigram model (`bigram_lm.bin`),
+coordinates `PersonalLearningEngine` across in-memory L1 caches (`BloomPersonalLexicon`
+with prefix bucketing, `BloomPersonalBigramCache` and recency-decayed
+`BloomPersonalTrigramCache`) and Room L2 storage (`PersonalWordEntity`,
 `PersonalBigramEntity` in `keyboard_database`), and ranks completions.
 `PersonalLearningEngine` isolates single-occurrence out-of-vocabulary typos via
 OOV typo quarantine until repeated and applies 14-day smooth exponential decay
@@ -131,20 +136,22 @@ alongside capacity pruning.
 
 On-device adaptive spatial, trajectory, and threshold modeling sits in
 `BloomSpatialProfile` (`bloom_profile.bin` per-key glide centroid offsets with
-snapshot/rollback on revert), `SmartKeyHitbox` (anisotropic 2D Gaussian tap
+snapshot/rollback on revert), `SmartKeyHitbox` (adaptive 2D Gaussian tap
 centroids and X/Y variances in `bloom_tap_profile.bin`, plus context-weighted
 boundary hit-testing near key borders), `BloomMemoryVault` (`bloom_user_memory.bin`
-SHA-256-verified unified snapshot across app updates, deleted atomically with the
-other `.bin` stores via `BloomStateFiles` on clear), `BloomAdaptiveThreshold`
-(local autocorrect threshold calibration tuned from accept/revert feedback),
-`BloomTrajectoryAligner` and `BloomTypeDecoder` (48-point arc-length trajectory
-resampling and DTW glide beam search), `BloomTriggerPredictor` (multi-gate
-autocorrect commit scoring), and `BloomRevertHistory` (session-scoped undo
-suppression). The glide decoder (`GlideDecoder`) and spelling correction
-(`SpellingCorrector`) are plain Kotlin classes with no Android dependencies, built
-from a function that hands out cursors so JVM tests can run against the shipped
-dictionary binaries directly. `Flictionary.kt` describes the trie format and holds
-the exact-word lookup they share.
+SHA-256-verified unified snapshot across app updates, coalesced off the keystroke
+hot path and deleted atomically with the other `.bin` stores via `BloomStateFiles`
+on clear), `BloomAdaptiveThreshold` (local autocorrect threshold calibration tuned
+from accept/revert feedback), `BloomTrajectoryAligner` and `BloomTypeDecoder`
+(SHARK² dual-channel shape/location matching with curvature/dwell weighting, soft
+endpoint priors, 48-point arc-length resampling, and top-K LM-reranked DTW glide
+beam search), `BloomTriggerPredictor` (multi-gate autocorrect commit scoring),
+and `BloomRevertHistory` (session-scoped undo suppression). The glide decoder
+(`GlideDecoder`) and spelling correction (`SpellingCorrector`, including omitted-space
+splitting and merge recovery) are plain Kotlin classes with no Android dependencies,
+built from a function that hands out cursors so JVM tests can run against the
+shipped dictionary binaries directly. `Flictionary.kt` describes the trie format
+and holds the exact-word lookup they share.
 
 Edit costs are weighted by key geometry (`SmartKeyHitbox` and `KeyProximity`)
 rather than uniform, with branch-and-bound pruning inside `dfsEditDistance`.
@@ -210,7 +217,9 @@ authority lives.
 
 The dictionary, emoji data, and launcher icons are generated offline by the Python
 tooling in `dictionary-tools/`, `emoji-tools/`, and `icon-tools/`, and committed.
-Nothing is fetched at runtime.
+Optional speech and sticker segmentation release manifests are staged and verified
+with `stt-tools/` and `sticker-tools/`. Nothing is fetched unless the user
+explicitly starts a model download.
 
 Emoji ship as categorisation data only. Android draws the glyphs from its own font,
 and `EmojiRepository` filters by `Paint.hasGlyph()` rather than an SDK version table,

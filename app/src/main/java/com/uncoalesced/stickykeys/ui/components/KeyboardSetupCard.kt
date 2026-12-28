@@ -7,12 +7,15 @@ import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -23,12 +26,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.uncoalesced.stickykeys.R
+import com.uncoalesced.stickykeys.keyboardcore.ime.EnglishVariant
 
 /**
  * Setup card for the two things a custom IME cannot do for itself: being enabled
@@ -42,6 +49,8 @@ fun KeyboardSetupCard(
     showVoiceSetup: Boolean = false,
     onEnableVoiceTyping: () -> Unit = {},
     onSkipVoiceTyping: () -> Unit = {},
+    englishVariantOverride: String = EnglishVariant.OVERRIDE_AUTO,
+    onSelectEnglishVariant: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -153,9 +162,127 @@ fun KeyboardSetupCard(
                     }
                 }
             }
+
+            RegionalEnglishOnboardingSection(
+                englishVariantOverride = englishVariantOverride,
+                onSelectEnglishVariant = onSelectEnglishVariant,
+            )
         }
     }
 }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RegionalEnglishOnboardingSection(
+    englishVariantOverride: String,
+    onSelectEnglishVariant: (String) -> Unit,
+) {
+    val configuration = LocalConfiguration.current
+    val autoDetected =
+        remember(configuration) {
+            EnglishVariant.resolve(configuration.locales, EnglishVariant.OVERRIDE_AUTO)
+        }
+    val activeVariant =
+        remember(configuration, englishVariantOverride) {
+            EnglishVariant.resolve(configuration.locales, englishVariantOverride)
+        }
+    val isAuto =
+        englishVariantOverride.isBlank() ||
+            englishVariantOverride.equals(EnglishVariant.OVERRIDE_AUTO, ignoreCase = true)
+
+    val quickOptions =
+        listOf(
+            EnglishVariant.US to stringResource(R.string.onboarding_region_chip_us),
+            EnglishVariant.GB to stringResource(R.string.onboarding_region_chip_uk),
+            EnglishVariant.AU to stringResource(R.string.onboarding_region_chip_au),
+            EnglishVariant.CA to stringResource(R.string.onboarding_region_chip_ca),
+            EnglishVariant.IN to stringResource(R.string.onboarding_region_chip_in),
+        )
+
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.onboarding_region_title),
+            style = MaterialTheme.typography.labelLarge,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            FilterChip(
+                selected = isAuto,
+                onClick = { onSelectEnglishVariant(EnglishVariant.OVERRIDE_AUTO) },
+                label = {
+                    Text(
+                        stringResource(R.string.onboarding_region_auto),
+                        maxLines = 1,
+                    )
+                },
+            )
+            quickOptions.forEach { (variant, shortLabel) ->
+                val selected =
+                    !isAuto &&
+                        EnglishVariant.fromTag(englishVariantOverride) == variant
+                FilterChip(
+                    selected = selected,
+                    onClick = { onSelectEnglishVariant(variant.tag) },
+                    label = {
+                        Text(shortLabel, maxLines = 1)
+                    },
+                )
+            }
+        }
+        val spellingPreview =
+            stringResource(
+                if (activeVariant == EnglishVariant.US || activeVariant == EnglishVariant.PH) {
+                    R.string.onboarding_region_spelling_us
+                } else {
+                    R.string.onboarding_region_spelling_intl
+                },
+            )
+        val currencyPreview = displayCurrencyForPreview(activeVariant)
+        val datePreview =
+            stringResource(
+                if (activeVariant.usesDayMonthOrder) {
+                    R.string.onboarding_region_date_dm
+                } else {
+                    R.string.onboarding_region_date_md
+                },
+            )
+        val previewLine =
+            stringResource(
+                R.string.onboarding_region_preview,
+                spellingPreview,
+                currencyPreview,
+                datePreview,
+            )
+        val subtitle =
+            if (isAuto) {
+                val regionCode = autoDetected.locale.country.ifBlank { "US" }
+                val autoSummary =
+                    stringResource(R.string.onboarding_region_auto_summary, regionCode)
+                "$autoSummary · $previewLine"
+            } else {
+                "${activeVariant.displayName} · $previewLine"
+            }
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+private fun displayCurrencyForPreview(variant: EnglishVariant): String =
+    when (variant) {
+        EnglishVariant.AU -> "A$"
+        EnglishVariant.CA -> "C$"
+        EnglishVariant.NZ -> "NZ$"
+        EnglishVariant.SG -> "S$"
+        else -> variant.currencySymbol
+    }
 
 /** True when this app's IME appears in the system's enabled input-method list. */
 private fun isKeyboardEnabled(context: Context): Boolean {

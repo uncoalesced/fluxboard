@@ -77,17 +77,17 @@ After installing:
 
 ### Stickers
 
-- Cut a sticker out of a screenshot or photo with crop and a manual eraser, edit it later, sort it into categories and send it from the keyboard.
+- Cut a sticker out of a screenshot or photo using crop plus optional Play-Services-free ONNX background removal (`Fast` 4.6 MB, `Balanced` 44 MB, or `Studio` 98 MB open-licensed models downloaded on demand or sideloaded locally, with a Scan-and-Lift preview) and a manual eraser. Edit it later, sort it into categories and send it from the keyboard over Android `commitContent`.
 - Trim a video clip and export it as a GIF or an animated WebP.
-- Move your whole library to a new phone over Wi-Fi, paired with a QR code.
+- Move your whole library to a new phone over local Wi-Fi (LAN only, no relay server), paired with a QR code.
 
 ## Themes
 
 <p align="center">
-  <img src="assets/screenshots/themes-grid.png" alt="All 26 FluxBoard theme presets, each shown on the keyboard and labelled with its name" width="100%">
+  <img src="assets/screenshots/themes-grid.png" alt="FluxBoard theme presets shown on the keyboard and labelled with their name" width="100%">
 </p>
 
-There are 26 presets, from GameBoy DMG and Atari Retro to Paper Minimal and AMOLED Dark. v1.0.0-beta-02 ships three of them (Default Dark, Default Light and AMOLED Dark). The other 23 and Theme Studio as pictured here are on `main` and arrive in the next release.
+There are 32 presets, from ZapCannonYT, GameBoy DMG and Atari Retro to Pastel Macaron, Ceramic Mechanical, Slate Ombre, Blush Porcelain, Smoked Glass, Paper Minimal and AMOLED Dark, with Light/Dark gallery filters and Theme Studio controls.
 
 ### Customize a theme
 
@@ -113,16 +113,6 @@ Two of FluxBoard's biggest privacy claims are checked by the build, so breaking 
 - Your personal dictionary and clipboard history are kept out of Android's cloud backup.
 
 The full picture, including every permission and why it exists, is in [PRIVACY.md](docs/PRIVACY.md). See also [SECURITY.md](docs/SECURITY.md) and [TERMS.md](docs/TERMS.md).
-
-## Known limitations in v1.0.0-beta-02
-
-- No automatic background removal. ML Kit was taken out because it pulls in Play Services and a telemetry transport. Automatic removal will return only with an open, on-device model that ships in this repo.
-- Sticker links only work on your own network. The relay that would carry them further is written but not deployed.
-- Offline voice typing currently targets English (`en-*` variants) and needs a one-time speech model download or local file import (44 MB to 661 MB depending on model tier) before first use.
-- English only, on one QWERTY-family layout (fully remappable, with automatic US/UK/AU/CA/IN spelling variants).
-- Sticker delivery to WhatsApp and Discord is not confirmed on a real device.
-
-If something breaks, [open an issue](https://github.com/uncoalesced/fluxboard/issues/new/choose) and say which phone you use.
 
 ## Build from source
 
@@ -152,7 +142,7 @@ Release signing reads a `keystore.properties` at the repo root that points at a 
 | License | [MIT](LICENSE) |
 | Source tag | Each release is tagged with its version name |
 | Store metadata | [`fastlane/metadata/android/en-US`](fastlane/metadata/android/en-US) |
-| Language | Kotlin. Python is used only for the offline dictionary, emoji, STT manifest, and icon tooling. |
+| Language | Kotlin. Python is used only for offline dictionary, emoji, STT/segmentation manifest, and icon tooling. |
 
 ## Under the hood
 
@@ -161,10 +151,12 @@ Release signing reads a `keystore.properties` at the repo root that points at a 
 | UI | Jetpack Compose, including inside the keyboard itself |
 | Architecture | MVVM with unidirectional data flow |
 | DI | Hilt (the IME's own ViewModels are built by hand) |
-| Persistence | Room for anything queryable, files on disk for sticker bytes and voice models |
-| Speech | `sherpa-onnx` v2.0.4 + bundled Silero VAD v5 (Moonshine Tiny/Base EN and Parakeet TDT 0.6B v2 INT8 downloaded or sideloaded on demand) |
+| Persistence | Room for anything queryable, files on disk for sticker bytes, voice models, and cutout models |
+| Speech | `sherpa-onnx` v2.0.4 + bundled Silero VAD v5 (optional `en-*` models downloaded from `models-v1` or sideloaded on demand) |
+| Sticker cutout | `onnxruntime-android` v1.20.0 (optional Apache-2.0/MIT `Fast`/`Balanced`/`Studio` models downloaded from `sticker-models-v1` or sideloaded on demand) + manual eraser fallback |
 | Concurrency | Coroutines and Flow |
-| Size | The v1.0.0-beta-02 APK is 54.8 MB, native ONNX Runtime/sherpa-onnx libraries included. CI enforces a 100 MB ceiling |
+| Transfer | Encrypted local Wi-Fi (LAN) device-to-device migration using standard sockets |
+| Size | Per-ABI split APKs (`arm64-v8a`, `armeabi-v7a`) stay well under the CI-enforced 100 MB ceiling |
 
 The Gradle modules are `app` (settings and sticker management), `keyboard-core` (the IME, prediction, theming, clipboard, voice session), `sticker-core` (data layer and image pipeline), `transfer` (device-to-device migration), `sherpa-onnx` (static AAR wrapper), and `baselineprofile`. More in [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 

@@ -126,4 +126,20 @@ class StagedRestoreTest {
         assertArrayEquals("c".toByteArray(), live("files/stickers/c.sticker").readBytes())
         assertTrue(!staging.exists())
     }
+
+    @Test
+    fun `restore clears marker and staging once max retry attempts are reached`() {
+        stage("files/stickers/d.sticker", "d")
+        marker.createNewFile()
+        File(filesDir, StagedRestore.RETRY_COUNT_FILE).writeText(
+            StagedRestore.MAX_RETRY_ATTEMPTS.toString(),
+        )
+
+        restore()
+
+        assertFalse(live("files/stickers/d.sticker").exists())
+        assertFalse(staging.exists())
+        assertFalse(marker.exists())
+        assertFalse(File(filesDir, StagedRestore.RETRY_COUNT_FILE).exists())
+    }
 }

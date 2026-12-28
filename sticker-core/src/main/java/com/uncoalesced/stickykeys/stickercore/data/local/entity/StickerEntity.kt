@@ -2,9 +2,16 @@
 package com.uncoalesced.stickykeys.stickercore.data.local.entity
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "stickers")
+@Entity(
+    tableName = "stickers",
+    indices = [
+        Index(value = ["categoryId", "createdAt"]),
+        Index(value = ["isFavourite", "createdAt"]),
+    ],
+)
 data class StickerEntity(
     @PrimaryKey val id: String,
     val packId: String?,

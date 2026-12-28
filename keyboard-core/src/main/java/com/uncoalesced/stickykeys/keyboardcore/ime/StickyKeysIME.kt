@@ -469,6 +469,7 @@ class StickyKeysIME :
         // Same reason as the line above: an IME process can be killed at any moment, so
         // counters that only ever existed in memory would be lost with it.
         typingStats.flush()
+        predictionEngine.flushPendingSaves()
         // Keyboard no longer shown -> no field-driven incognito any more. A manual private
         // mode stays on: clipboard capture keeps running while the keyboard is hidden, and
         // that is precisely the window a user who threw the switch wants covered.
@@ -488,6 +489,7 @@ class StickyKeysIME :
         voiceInitJob?.cancel()
         voiceStateMirrorJob?.cancel()
         voiceControllerInstance?.shutdown()
+        predictionEngine.flushPendingSaves()
         clipboardHistoryManager.stopListening()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         store.clear()

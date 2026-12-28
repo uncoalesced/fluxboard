@@ -16,10 +16,10 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -31,8 +31,7 @@ class WorkManagerVoiceDownloadBridge
         @ApplicationContext private val context: Context,
     ) : VoiceDownloadBridge {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        private val flows = ConcurrentHashMap<String, MutableStateFlow<VoiceDownloadProgress>>()
-        private val observed = ConcurrentHashMap.newKeySet<String>()
+        private val flows = ConcurrentHashMap<String, StateFlow<VoiceDownloadProgress>>()
 
         override fun enqueueDownload(
             modelId: String,
@@ -60,67 +59,55 @@ class WorkManagerVoiceDownloadBridge
             WorkManager
                 .getInstance(context)
                 .enqueueUniqueWork(uniqueWorkName(modelId), ExistingWorkPolicy.REPLACE, request)
-            ensureObserving(modelId)
         }
 
         override fun cancelDownload(modelId: String) {
             WorkManager.getInstance(context).cancelUniqueWork(uniqueWorkName(modelId))
-            flowFor(modelId).value =
-                VoiceDownloadProgress(modelId, isRunning = false, progressPercent = 0)
         }
 
-        override fun observeDownload(modelId: String): StateFlow<VoiceDownloadProgress> {
-            ensureObserving(modelId)
-            return flowFor(modelId).asStateFlow()
-        }
-
-        private fun flowFor(modelId: String): MutableStateFlow<VoiceDownloadProgress> =
-            flows.computeIfAbsent(modelId) {
-                MutableStateFlow(
-                    VoiceDownloadProgress(modelId, isRunning = false, progressPercent = 0),
-                )
-            }
-
-        private fun ensureObserving(modelId: String) {
-            if (!observed.add(modelId)) return
-            scope.launch {
+        override fun observeDownload(modelId: String): StateFlow<VoiceDownloadProgress> =
+            flows.computeIfAbsent(modelId) { id ->
                 WorkManager
                     .getInstance(context)
-                    .getWorkInfosForUniqueWorkFlow(uniqueWorkName(modelId))
-                    .collect { infos ->
-                        val info = infos.firstOrNull()
-                        val target = flowFor(modelId)
-                        if (info == null) {
-                            target.value = VoiceDownloadProgress(modelId, false, 0)
-                        } else {
-                            when (info.state) {
-                                WorkInfo.State.ENQUEUED,
-                                WorkInfo.State.RUNNING,
-                                WorkInfo.State.BLOCKED,
-                                -> {
-                                    val pct =
-                                        info.progress.getInt(
-                                            VoiceModelDownloadWorker.KEY_PROGRESS,
-                                            0,
-                                        )
-                                    target.value = VoiceDownloadProgress(modelId, true, pct)
-                                }
-                                WorkInfo.State.SUCCEEDED ->
-                                    target.value = VoiceDownloadProgress(modelId, false, 100)
-                                WorkInfo.State.FAILED -> {
-                                    val err =
-                                        info.outputData.getString(
-                                            VoiceModelDownloadWorker.KEY_ERROR,
-                                        ) ?: "Download failed"
-                                    target.value = VoiceDownloadProgress(modelId, false, 0, err)
-                                }
-                                WorkInfo.State.CANCELLED ->
-                                    target.value = VoiceDownloadProgress(modelId, false, 0)
-                            }
-                        }
-                    }
+                    .getWorkInfosForUniqueWorkFlow(uniqueWorkName(id))
+                    .map { infos -> mapWorkInfosToProgress(id, infos) }
+                    .stateIn(
+                        scope = scope,
+                        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+                        initialValue =
+                            VoiceDownloadProgress(id, isRunning = false, progressPercent = 0),
+                    )
+            }
+
+        private fun mapWorkInfosToProgress(
+            modelId: String,
+            infos: List<WorkInfo>,
+        ): VoiceDownloadProgress {
+            val info = infos.firstOrNull() ?: return VoiceDownloadProgress(modelId, false, 0)
+            return when (info.state) {
+                WorkInfo.State.ENQUEUED,
+                WorkInfo.State.RUNNING,
+                WorkInfo.State.BLOCKED,
+                -> {
+                    val pct = info.progress.getInt(VoiceModelDownloadWorker.KEY_PROGRESS, 0)
+                    VoiceDownloadProgress(modelId, true, pct)
+                }
+                WorkInfo.State.SUCCEEDED ->
+                    VoiceDownloadProgress(modelId, false, 100)
+                WorkInfo.State.FAILED -> {
+                    val err =
+                        info.outputData.getString(VoiceModelDownloadWorker.KEY_ERROR)
+                            ?: "Download failed"
+                    VoiceDownloadProgress(modelId, false, 0, err)
+                }
+                WorkInfo.State.CANCELLED ->
+                    VoiceDownloadProgress(modelId, false, 0)
             }
         }
 
         private fun uniqueWorkName(modelId: String): String = "voice_dl_$modelId"
+
+        private companion object {
+            const val STOP_TIMEOUT_MS = 5_000L
+        }
     }

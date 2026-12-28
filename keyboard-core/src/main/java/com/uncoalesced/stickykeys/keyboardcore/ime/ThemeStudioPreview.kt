@@ -16,6 +16,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -59,7 +60,30 @@ fun ThemeStudioInteractivePreview(
             reqHeightPx = previewHeightPx,
         )
     val alternates = remember { KeyAlternatesState() }
-    var lastPressed by remember { mutableStateOf("Tap keys to feel style & haptics") }
+    val isZapDecorated = theme.decorationId == "zap_cannon"
+    var zapTapCount by remember(theme.decorationId) { mutableIntStateOf(0) }
+    var lastPressed by remember(theme.decorationId) {
+        mutableStateOf(
+            if (isZapDecorated) {
+                "WILD KEY APPEARED! Tap to zap"
+            } else {
+                "Tap keys to feel style & haptics"
+            },
+        )
+    }
+    val onPreviewKeyPress: (String) -> Unit = { key ->
+        if (isZapDecorated) {
+            zapTapCount++
+            lastPressed =
+                if (zapTapCount % 2 == 1) {
+                    "ZAP! Key tapped: $key"
+                } else {
+                    ZAP_PREVIEW_LINES[(zapTapCount / 2 - 1) % ZAP_PREVIEW_LINES.size]
+                }
+        } else {
+            lastPressed = "Key tapped: $key"
+        }
+    }
 
     StickyKeysTheme(
         darkTheme = !theme.isLight,
@@ -72,6 +96,7 @@ fun ThemeStudioInteractivePreview(
                 colors = theme.backgroundGradientColors,
                 angleDegrees = theme.backgroundGradientAngle,
             ),
+        decorationId = theme.decorationId,
     ) {
         val bgGrad = StickyKeysTheme.backgroundGradient
         val bgMod =
@@ -115,11 +140,12 @@ fun ThemeStudioInteractivePreview(
                         alpha = theme.keyStyle.backgroundImageOpacity,
                         modifier = Modifier.fillMaxSize(),
                     )
+                    val scrimColor = if (theme.isLight) Color.White else Color.Black
                     Box(
                         modifier =
                             Modifier
                                 .fillMaxSize()
-                                .background(Color.Black.copy(alpha = theme.imageOverlayOpacity)),
+                                .background(scrimColor.copy(alpha = theme.imageOverlayOpacity)),
                     )
                 }
 
@@ -163,7 +189,7 @@ fun ThemeStudioInteractivePreview(
                                 alternates = alternates,
                                 preferredCellWidthPx = 48f,
                                 availableWidthPx = previewWidthPx.toFloat(),
-                                onKeyPress = { lastPressed = "Key tapped: $it" },
+                                onKeyPress = onPreviewKeyPress,
                                 modifier = Modifier.weight(1f).fillMaxSize(),
                             )
                         }
@@ -200,7 +226,7 @@ fun ThemeStudioInteractivePreview(
                                 alternates = alternates,
                                 preferredCellWidthPx = 48f,
                                 availableWidthPx = previewWidthPx.toFloat(),
-                                onKeyPress = { lastPressed = "Key tapped: $it" },
+                                onKeyPress = onPreviewKeyPress,
                                 gradientEndColor =
                                     if (key == "SPACE") {
                                         theme.roleColors.spacebarGradientEnd
@@ -216,3 +242,10 @@ fun ThemeStudioInteractivePreview(
         }
     }
 }
+
+private val ZAP_PREVIEW_LINES =
+    listOf(
+        "CRITICAL HIT!",
+        "SUPER EFFECTIVE!",
+        "WILD KEY APPEARED!",
+    )

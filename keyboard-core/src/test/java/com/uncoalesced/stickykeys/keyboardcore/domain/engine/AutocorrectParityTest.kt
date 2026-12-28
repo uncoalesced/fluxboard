@@ -120,6 +120,7 @@ class AutocorrectParityTest {
     fun `a near miss of a learned word corrects to the learned word`() =
         runBlocking {
             dao.insertOrUpdate(PersonalWordEntity("zorbly", 2, System.currentTimeMillis()))
+            engine.personalLearningEngine.prewarmSync()
             assertEquals("zorbly", engine.getAutoCorrection("zorbli"))
         }
 

@@ -1,0 +1,57 @@
+{
+  "id": "preset_ceramic_mechanical",
+  "name": "Ceramic Mechanical",
+  "isLight": true,
+  "typeScale": "MEDIUM",
+  "category": "Retro",
+  "decorationId": "ceramic_mechanical",
+  "colors": {
+    "primary": "#FF4A4A4A",
+    "primaryVariant": "#FF2B2B2B",
+    "secondary": "#FFF2F2F0",
+    "background": "#FF666666",
+    "surface": "#FFFFFFFF",
+    "surfaceVariant": "#FFF8F8F8",
+    "error": "#FFEF4444",
+    "onPrimary": "#FFFFFFFF",
+    "onSecondary": "#FF262626",
+    "onBackground": "#FFF5F5F5",
+    "onSurface": "#FF262626",
+    "onSurfaceVariant": "#FF5E5E5E",
+    "onError": "#FFFFFFFF",
+    "accentText": "#FF3D3D3D",
+    "onAccentText": "#FFFFFFFF",
+    "outline": "#FFCCCCCC"
+  },
+  "keyStyle": {
+    "capStyle": "BEVEL_3D",
+    "cornerRadiusDp": 5.0,
+    "bevelDepthDp": 3.2,
+    "neonGlowRadiusDp": 0.0,
+    "borderEnabled": true,
+    "borderColor": "#FFD0D0D0",
+    "borderOpacity": 0.85,
+    "borderWidth": 0.9,
+    "hazeColor": "#FF2B2B2B",
+    "hazeOpacity": 0.25,
+    "hazeRadius": 3.0,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0
+  },
+  "backgroundGradientAngle": 135.0,
+  "backgroundGradientColors": [
+    "#FF6B6B6B",
+    "#FF5C5C5C"
+  ],
+  "roleColors": {
+    "shiftBg": "#FFFFFFFF",
+    "backspaceBg": "#FFFFFFFF",
+    "enterBg": "#FFFFFFFF",
+    "enterFg": "#FF262626",
+    "spacebarBg": "#FFFFFFFF",
+    "modifierBg": "#FFF8F8F8",
+    "toolbarSurface": "#FFF2F2F0",
+    "toolbarAccent": "#FF555555"
+  }
+}

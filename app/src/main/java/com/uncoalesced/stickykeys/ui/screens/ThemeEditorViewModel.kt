@@ -16,6 +16,7 @@ import com.uncoalesced.stickykeys.keyboardcore.theme.TypeScale
 import com.uncoalesced.stickykeys.keyboardcore.theme.darkStickyKeysColors
 import com.uncoalesced.stickykeys.keyboardcore.theme.lightStickyKeysColors
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import javax.inject.Inject
 
@@ -142,24 +144,32 @@ class ThemeEditorViewModel
             context: Context,
         ) {
             val current = _draftTheme.value ?: activeTheme.value ?: return
+            val targetId = resolveTargetCustomId(current)
+            val appContext = context.applicationContext
             viewModelScope.launch {
-                context.contentResolver.openInputStream(uri)?.use { inputStream ->
-                    val targetId = resolveTargetCustomId(current)
-                    val imagePath = themeManager.saveThemeBackgroundImage(inputStream, targetId)
-                    val updated =
-                        current.copy(
-                            id = targetId,
-                            name =
-                                if (current.id.startsWith("preset_")) {
-                                    "Custom ${current.name}"
-                                } else {
-                                    current.name
-                                },
-                            category = "Custom",
-                            backgroundImagePath = imagePath,
-                        )
+                val updated =
+                    withContext(Dispatchers.IO) {
+                        appContext.contentResolver.openInputStream(uri)?.use { inputStream ->
+                            val imagePath =
+                                themeManager.saveThemeBackgroundImage(inputStream, targetId)
+                            val next =
+                                current.copy(
+                                    id = targetId,
+                                    name =
+                                        if (current.id.startsWith("preset_")) {
+                                            "Custom ${current.name}"
+                                        } else {
+                                            current.name
+                                        },
+                                    category = "Custom",
+                                    backgroundImagePath = imagePath,
+                                )
+                            themeManager.saveCustomTheme(next)
+                            next
+                        }
+                    }
+                if (updated != null) {
                     _draftTheme.value = updated
-                    themeManager.saveCustomTheme(updated)
                 }
             }
         }

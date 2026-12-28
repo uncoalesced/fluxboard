@@ -1,11 +1,13 @@
 // Engineered by uncoalesced
 package com.uncoalesced.stickykeys.keyboardcore.domain.engine
 
+import android.util.Log
 import com.uncoalesced.stickykeys.keyboardcore.data.local.KeyboardPreferences
 import com.uncoalesced.stickykeys.keyboardcore.data.local.dao.PersonalBigramDao
 import com.uncoalesced.stickykeys.keyboardcore.data.local.dao.PersonalDictionaryDao
 import com.uncoalesced.stickykeys.keyboardcore.data.local.entity.PersonalBigramEntity
 import com.uncoalesced.stickykeys.keyboardcore.data.local.entity.PersonalWordEntity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -81,6 +83,7 @@ class PersonalLearningEngine(
 
     private val quarantinedTypos = ConcurrentHashMap<String, Int>()
     private val styleSavePending = AtomicBoolean(false)
+    private val styleSaveDirty = AtomicBoolean(false)
 
     /** Serialises database writes against [clearAll]'s wipe. */
     private val dbLock = Any()
@@ -104,6 +107,8 @@ class PersonalLearningEngine(
                     }
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                logWarn("Failed to persist personal learning mutation", e)
             }
         }
     }
@@ -143,6 +148,8 @@ class PersonalLearningEngine(
             personalDao.halveIdleEntries(cutoffTimestamp, now)
             personalBigramDao?.pruneOldEntries(cutoffTimestamp)
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            logWarn("Failed to prune idle personal learning entries", e)
         }
 
         try {
@@ -154,7 +161,9 @@ class PersonalLearningEngine(
                 }
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             // In-memory operation degrades gracefully if DB read fails
+            logWarn("Failed to preload personal unigrams", e)
         }
 
         try {
@@ -173,7 +182,9 @@ class PersonalLearningEngine(
                 }
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             // Graceful degradation
+            logWarn("Failed to preload personal bigrams", e)
         }
 
         stateDir?.let { dir ->
@@ -335,21 +346,38 @@ class PersonalLearningEngine(
 
     private fun scheduleStyleSave() {
         val dir = stateDir ?: return
+        styleSaveDirty.set(true)
+        // When wired into PredictionEngine, coalesce BloomStyleVault.save() (fd.sync()) inside
+        // the engine's idle/threshold flush so per-word commits never trigger disk syncs.
+        if (onMemoryMutated != null) {
+            onMemoryMutated?.invoke()
+            return
+        }
         if (!styleSavePending.compareAndSet(false, true)) return
         val generation = clearGeneration.get()
         scope.launch {
             styleSavePending.set(false)
-            if (generation != clearGeneration.get()) return@launch
-            synchronized(dbLock) {
-                if (generation != clearGeneration.get()) return@launch
-                runCatching {
-                    BloomStyleVault.save(
-                        File(dir, BloomStateFiles.STYLE_V2),
-                        surfaceForms,
-                        trigramCache,
-                        styleProfile,
-                    )
-                }
+            flushPendingStyleSave(generation, dir)
+        }
+    }
+
+    /** Writes pending style/trigram state atomically when dirty; called on flush. */
+    internal fun flushPendingStyleSave(
+        expectedGeneration: Int = clearGeneration.get(),
+        dir: File? = stateDir,
+    ) {
+        val targetDir = dir ?: return
+        if (!styleSaveDirty.getAndSet(false)) return
+        if (expectedGeneration != clearGeneration.get()) return
+        synchronized(dbLock) {
+            if (expectedGeneration != clearGeneration.get()) return
+            runCatching {
+                BloomStyleVault.save(
+                    File(targetDir, BloomStateFiles.STYLE_V2),
+                    surfaceForms,
+                    trigramCache,
+                    styleProfile,
+                )
             }
         }
     }
@@ -452,6 +480,8 @@ class PersonalLearningEngine(
             personalDao.pruneOldEntries(cutoffTimestamp)
             personalBigramDao?.pruneOldEntries(cutoffTimestamp)
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            logWarn("Failed to run personal learning decay maintenance", e)
         }
     }
 
@@ -465,6 +495,7 @@ class PersonalLearningEngine(
         surfaceForms.clear()
         trigramCache.clear()
         styleProfile.clear()
+        styleSaveDirty.set(false)
         quarantinedTypos.clear()
         onMemoryCleared?.invoke()
         scope.launch {
@@ -479,13 +510,23 @@ class PersonalLearningEngine(
                     }
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                logWarn("Failed to clear personal learning storage", e)
             }
         }
     }
 
     companion object {
+        private const val TAG = "PersonalLearningEngine"
         private const val THIRTY_DAYS_MS = 30L * 24 * 60 * 60 * 1000
         const val QUARANTINE_STRIKE_THRESHOLD = 3
         private const val MAX_QUARANTINED = 2_000
+
+        private fun logWarn(
+            message: String,
+            error: Throwable,
+        ) {
+            runCatching { Log.w(TAG, message, error) }
+        }
     }
 }

@@ -53,7 +53,6 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -69,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.uncoalesced.stickykeys.R
 import com.uncoalesced.stickykeys.keyboardcore.haptics.LocalHapticsManager
 import com.uncoalesced.stickykeys.keyboardcore.ime.ThemeStudioInteractivePreview
@@ -88,6 +88,14 @@ import kotlin.math.roundToInt
 
 private val GALLERY_CATEGORIES =
     listOf("All", "Custom", "Essentials", "Inspired", "Neon", "Retro", "Pastel & Minimal")
+
+private enum class BrightnessFilter(
+    val label: String,
+) {
+    ALL("All"),
+    LIGHT("Light"),
+    DARK("Dark"),
+}
 
 private enum class ColorTarget(
     val title: String,
@@ -113,15 +121,56 @@ fun ThemeEditorScreen(
     onOpenPreview: () -> Unit = {},
     viewModel: ThemeEditorViewModel = hiltViewModel(),
 ) {
-    val themes by viewModel.availableThemes.collectAsState()
-    val activeTheme by viewModel.activeTheme.collectAsState()
-    val draftTheme by viewModel.draftTheme.collectAsState()
+    val themes by viewModel.availableThemes.collectAsStateWithLifecycle()
+    val activeTheme by viewModel.activeTheme.collectAsStateWithLifecycle()
+    val draftTheme by viewModel.draftTheme.collectAsStateWithLifecycle()
     val haptics = LocalHapticsManager.current
     val context = LocalContext.current
 
     var inStudio by remember { mutableStateOf(false) }
     var selectedCategory by remember { mutableStateOf("All") }
+    var brightnessFilter by remember { mutableStateOf(BrightnessFilter.ALL) }
+    var showNewThemeDialog by remember { mutableStateOf(false) }
     var themeToDelete by remember { mutableStateOf<KeyboardTheme?>(null) }
+
+    if (showNewThemeDialog) {
+        AlertDialog(
+            onDismissRequest = { showNewThemeDialog = false },
+            title = { Text("Create New Theme") },
+            text = { Text("Choose a starting base for your custom theme.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showNewThemeDialog = false
+                        haptics?.performKeyPressHaptic()
+                        viewModel.createNewCustomTheme(isLight = false) {
+                            inStudio = true
+                        }
+                    },
+                ) {
+                    Text("Dark Theme")
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { showNewThemeDialog = false }) {
+                        Text(stringResource(R.string.text_cancel))
+                    }
+                    TextButton(
+                        onClick = {
+                            showNewThemeDialog = false
+                            haptics?.performKeyPressHaptic()
+                            viewModel.createNewCustomTheme(isLight = true) {
+                                inStudio = true
+                            }
+                        },
+                    ) {
+                        Text("Light Theme")
+                    }
+                }
+            },
+        )
+    }
 
     val pendingDelete = themeToDelete
     if (pendingDelete != null) {
@@ -179,9 +228,14 @@ fun ThemeEditorScreen(
                     themes = themes,
                     activeTheme = activeTheme,
                     selectedCategory = selectedCategory,
+                    brightnessFilter = brightnessFilter,
                     onSelectCategory = {
                         haptics?.performDetentTick()
                         selectedCategory = it
+                    },
+                    onSelectBrightness = {
+                        haptics?.performDetentTick()
+                        brightnessFilter = it
                     },
                     onNavigateBack = onNavigateBack,
                     onSelectTheme = { viewModel.setActiveTheme(it.id) },
@@ -195,9 +249,7 @@ fun ThemeEditorScreen(
                     },
                     onCreateNew = {
                         haptics?.performKeyPressHaptic()
-                        viewModel.createNewCustomTheme(isLight = false) {
-                            inStudio = true
-                        }
+                        showNewThemeDialog = true
                     },
                     onRequestDelete = { themeToDelete = it },
                 )
@@ -229,7 +281,9 @@ private fun ThemeGalleryView(
     themes: List<KeyboardTheme>,
     activeTheme: KeyboardTheme?,
     selectedCategory: String,
+    brightnessFilter: BrightnessFilter,
     onSelectCategory: (String) -> Unit,
+    onSelectBrightness: (BrightnessFilter) -> Unit,
     onNavigateBack: () -> Unit,
     onSelectTheme: (KeyboardTheme) -> Unit,
     onCustomizeActive: () -> Unit,
@@ -237,11 +291,21 @@ private fun ThemeGalleryView(
     onRequestDelete: (KeyboardTheme) -> Unit,
 ) {
     val filteredThemes =
-        remember(themes, selectedCategory) {
-            when (selectedCategory) {
-                "All" -> themes
-                "Custom" -> themes.filter { !it.id.startsWith("preset_") }
-                else -> themes.filter { it.category.equals(selectedCategory, ignoreCase = true) }
+        remember(themes, selectedCategory, brightnessFilter) {
+            themes.filter { theme ->
+                val matchesCategory =
+                    when (selectedCategory) {
+                        "All" -> true
+                        "Custom" -> !theme.id.startsWith("preset_")
+                        else -> theme.category.equals(selectedCategory, ignoreCase = true)
+                    }
+                val matchesBrightness =
+                    when (brightnessFilter) {
+                        BrightnessFilter.ALL -> true
+                        BrightnessFilter.LIGHT -> theme.isLight
+                        BrightnessFilter.DARK -> !theme.isLight
+                    }
+                matchesCategory && matchesBrightness
             }
         }
 
@@ -321,7 +385,7 @@ private fun ThemeGalleryView(
         }
 
         LazyRow(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -340,6 +404,25 @@ private fun ThemeGalleryView(
             }
         }
 
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            BrightnessFilter.entries.forEach { option ->
+                val selected = option == brightnessFilter
+                FilterChip(
+                    selected = selected,
+                    onClick = { onSelectBrightness(option) },
+                    label = { Text(option.label) },
+                    colors =
+                        FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = StickyKeysTheme.colors.surfaceVariant,
+                            selectedLabelColor = StickyKeysTheme.colors.accentText,
+                        ),
+                )
+            }
+        }
+
         if (filteredThemes.isEmpty()) {
             Box(
                 modifier = Modifier.fillMaxWidth().weight(1f),
@@ -349,9 +432,16 @@ private fun ThemeGalleryView(
                     Text(
                         text =
                             if (selectedCategory == "Custom") {
-                                "No custom themes yet"
-                            } else {
+                                if (brightnessFilter == BrightnessFilter.ALL) {
+                                    "No custom themes yet"
+                                } else {
+                                    "No ${brightnessFilter.label.lowercase()} custom themes yet"
+                                }
+                            } else if (brightnessFilter == BrightnessFilter.ALL) {
                                 "No themes in $selectedCategory"
+                            } else {
+                                val tone = brightnessFilter.label.lowercase()
+                                "No $tone themes in $selectedCategory"
                             },
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -736,7 +826,12 @@ private fun ThemeStudioView(
                                 viewModel.updateKeyStyle { it.copy(backgroundImageOpacity = next) }
                             }
                             StudioSliderRow(
-                                label = "Dark Scrim Overlay",
+                                label =
+                                    if (theme.isLight) {
+                                        "Light Scrim Overlay"
+                                    } else {
+                                        "Dark Scrim Overlay"
+                                    },
                                 valueText = "${(theme.imageOverlayOpacity * 100).roundToInt()}%",
                                 value = theme.imageOverlayOpacity,
                                 range = 0f..0.9f,

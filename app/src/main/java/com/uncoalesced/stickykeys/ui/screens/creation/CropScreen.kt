@@ -128,8 +128,8 @@ fun CropScreen(
                             )
                         isPreparing = true
                         coroutineScope.launch {
-                            // v1 has no automatic segmentation: save the crop and hand
-                            // straight to the manual eraser.
+                            // Save the crop and hand it to the next step (on-device cutout
+                            // in the creation flow, or back to the overview when editing).
                             val croppedUri =
                                 attempt {
                                     withContext(Dispatchers.IO) {

@@ -327,8 +327,27 @@ fun AppNavGraph(
                 val uri = backStackEntry.arguments?.getString("uri") ?: ""
                 com.uncoalesced.stickykeys.ui.screens.creation.CropScreen(
                     uriString = uri,
-                    // No auto-segmentation in v1: crop hands straight to the eraser.
                     onCropComplete = { croppedUri ->
+                        val encodedUri = Uri.encode(croppedUri)
+                        navController.navigate("cutout/$encodedUri")
+                    },
+                    onCancel = backToStickers,
+                )
+            }
+
+            composable("cutout/{uri}") { backStackEntry ->
+                val uri = backStackEntry.arguments?.getString("uri") ?: ""
+                com.uncoalesced.stickykeys.ui.screens.creation.CutoutScreen(
+                    uriString = uri,
+                    onUseSticker = { cutoutUri ->
+                        val encodedUri = Uri.encode(cutoutUri)
+                        navController.navigate("save/$encodedUri")
+                    },
+                    onRefineEdges = { cutoutUri ->
+                        val encodedUri = Uri.encode(cutoutUri)
+                        navController.navigate("erase/$encodedUri")
+                    },
+                    onSkipToEraser = { croppedUri ->
                         val encodedUri = Uri.encode(croppedUri)
                         navController.navigate("erase/$encodedUri")
                     },

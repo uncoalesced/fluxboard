@@ -6,6 +6,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.dp
 
@@ -43,6 +45,9 @@ val LocalStickyKeysRoleColors = staticCompositionLocalOf { KeyRoleColors() }
 val LocalStickyKeysBackgroundGradient =
     staticCompositionLocalOf { BackgroundGradient() }
 
+val LocalStickyKeysDecorationId =
+    compositionLocalOf<String?> { null }
+
 object StickyKeysTheme {
     val colors: StickyKeysColors
         @Composable
@@ -78,6 +83,11 @@ object StickyKeysTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalStickyKeysBackgroundGradient.current
+
+    val decorationId: String?
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalStickyKeysDecorationId.current
 }
 
 @Composable
@@ -90,16 +100,19 @@ fun StickyKeysTheme(
     keyStyle: KeyStyle = KeyStyle.Default,
     roleColors: KeyRoleColors = KeyRoleColors(),
     backgroundGradient: BackgroundGradient = BackgroundGradient(),
+    decorationId: String? = null,
     content: @Composable () -> Unit,
 ) {
     val colors =
-        customColors ?: if (darkTheme) {
-            darkStickyKeysColors()
-        } else {
-            lightStickyKeysColors()
+        customColors ?: remember(darkTheme) {
+            if (darkTheme) {
+                darkStickyKeysColors()
+            } else {
+                lightStickyKeysColors()
+            }
         }
 
-    val typography = stickyKeysTypography(scale = typeScale)
+    val typography = remember(typeScale) { stickyKeysTypography(scale = typeScale) }
     val spacing = defaultStickyKeysSpacing
     val shapes = defaultStickyKeysShapes
 
@@ -118,66 +131,68 @@ fun StickyKeysTheme(
     // `tertiary` is the pure accent, for the one small piece of Material that wants a loud fill
     // with a dark label (the pre-release badge): black on Watermelon is 5.18.
     val materialColors =
-        if (darkTheme) {
-            androidx.compose.material3.darkColorScheme(
-                primary = colors.accentText,
-                onPrimary = colors.onAccentText,
-                primaryContainer = colors.primaryVariant,
-                onPrimaryContainer = Porcelain,
-                secondary = colors.secondary,
-                onSecondary = colors.onSecondary,
-                secondaryContainer = colors.surfaceVariant,
-                onSecondaryContainer = colors.onSurface,
-                tertiary = colors.primary,
-                onTertiary = colors.onPrimary,
-                tertiaryContainer = colors.surface,
-                onTertiaryContainer = colors.onSurface,
-                background = colors.background,
-                onBackground = colors.onBackground,
-                surface = colors.background,
-                onSurface = colors.onSurface,
-                surfaceVariant = colors.surfaceVariant,
-                onSurfaceVariant = colors.onSurfaceVariant,
-                surfaceContainerLowest = colors.background,
-                surfaceContainerLow = colors.surface,
-                surfaceContainer = colors.surface,
-                surfaceContainerHigh = colors.surface,
-                surfaceContainerHighest = colors.surfaceVariant,
-                error = colors.error,
-                onError = colors.onError,
-                outline = colors.outline,
-                outlineVariant = colors.outline,
-            )
-        } else {
-            androidx.compose.material3.lightColorScheme(
-                primary = colors.accentText,
-                onPrimary = colors.onAccentText,
-                primaryContainer = colors.primaryVariant,
-                onPrimaryContainer = Porcelain,
-                secondary = colors.secondary,
-                onSecondary = colors.onSecondary,
-                secondaryContainer = colors.surfaceVariant,
-                onSecondaryContainer = colors.onSurface,
-                tertiary = colors.primary,
-                onTertiary = colors.onPrimary,
-                tertiaryContainer = colors.surface,
-                onTertiaryContainer = colors.onSurface,
-                background = colors.background,
-                onBackground = colors.onBackground,
-                surface = colors.background,
-                onSurface = colors.onSurface,
-                surfaceVariant = colors.surfaceVariant,
-                onSurfaceVariant = colors.onSurfaceVariant,
-                surfaceContainerLowest = colors.background,
-                surfaceContainerLow = colors.surface,
-                surfaceContainer = colors.surface,
-                surfaceContainerHigh = colors.surface,
-                surfaceContainerHighest = colors.surfaceVariant,
-                error = colors.error,
-                onError = colors.onError,
-                outline = colors.outline,
-                outlineVariant = colors.outline,
-            )
+        remember(darkTheme, colors) {
+            if (darkTheme) {
+                androidx.compose.material3.darkColorScheme(
+                    primary = colors.accentText,
+                    onPrimary = colors.onAccentText,
+                    primaryContainer = colors.primaryVariant,
+                    onPrimaryContainer = Porcelain,
+                    secondary = colors.secondary,
+                    onSecondary = colors.onSecondary,
+                    secondaryContainer = colors.surfaceVariant,
+                    onSecondaryContainer = colors.onSurface,
+                    tertiary = colors.primary,
+                    onTertiary = colors.onPrimary,
+                    tertiaryContainer = colors.surface,
+                    onTertiaryContainer = colors.onSurface,
+                    background = colors.background,
+                    onBackground = colors.onBackground,
+                    surface = colors.background,
+                    onSurface = colors.onSurface,
+                    surfaceVariant = colors.surfaceVariant,
+                    onSurfaceVariant = colors.onSurfaceVariant,
+                    surfaceContainerLowest = colors.background,
+                    surfaceContainerLow = colors.surface,
+                    surfaceContainer = colors.surface,
+                    surfaceContainerHigh = colors.surface,
+                    surfaceContainerHighest = colors.surfaceVariant,
+                    error = colors.error,
+                    onError = colors.onError,
+                    outline = colors.outline,
+                    outlineVariant = colors.outline,
+                )
+            } else {
+                androidx.compose.material3.lightColorScheme(
+                    primary = colors.accentText,
+                    onPrimary = colors.onAccentText,
+                    primaryContainer = colors.primaryVariant,
+                    onPrimaryContainer = Porcelain,
+                    secondary = colors.secondary,
+                    onSecondary = colors.onSecondary,
+                    secondaryContainer = colors.surfaceVariant,
+                    onSecondaryContainer = colors.onSurface,
+                    tertiary = colors.primary,
+                    onTertiary = colors.onPrimary,
+                    tertiaryContainer = colors.surface,
+                    onTertiaryContainer = colors.onSurface,
+                    background = colors.background,
+                    onBackground = colors.onBackground,
+                    surface = colors.background,
+                    onSurface = colors.onSurface,
+                    surfaceVariant = colors.surfaceVariant,
+                    onSurfaceVariant = colors.onSurfaceVariant,
+                    surfaceContainerLowest = colors.background,
+                    surfaceContainerLow = colors.surface,
+                    surfaceContainer = colors.surface,
+                    surfaceContainerHigh = colors.surface,
+                    surfaceContainerHighest = colors.surfaceVariant,
+                    error = colors.error,
+                    onError = colors.onError,
+                    outline = colors.outline,
+                    outlineVariant = colors.outline,
+                )
+            }
         }
     val materialTypography = androidx.compose.runtime.remember { fluxMaterialTypography() }
     val materialShapes =
@@ -198,6 +213,7 @@ fun StickyKeysTheme(
         LocalStickyKeysKeyStyle provides keyStyle,
         LocalStickyKeysRoleColors provides roleColors,
         LocalStickyKeysBackgroundGradient provides backgroundGradient,
+        LocalStickyKeysDecorationId provides decorationId,
     ) {
         MaterialTheme(
             colorScheme = materialColors,

@@ -19,6 +19,8 @@ internal fun handleKeyPress(
     setMode: (KeyboardMode) -> Unit,
 ) {
     if (keyLabel == KeyboardLayouts.SPACER) return
+    // Always record keystroke telemetry/stats regardless of whether down-haptics already fired.
+    viewModel.recordKeystroke()
     if (fireHaptic) viewModel.performKeyPressHaptic()
     when (keyLabel) {
         "SHIFT" -> {
@@ -46,22 +48,26 @@ internal fun handleKeyPress(
         "STICKERS" -> controller.switchMode(AppMode.STICKER_PICKER)
         "CLIPBOARD" -> controller.switchMode(AppMode.CLIPBOARD)
         "DEL" -> {
+            // Fast path when deleting strictly inside a tracked word with no pending undo or
+            // glide commit: reuse the local tail mirror and skip the blocking getTextBeforeCursor
+            // Binder IPC altogether.
+            if (viewModel.canDeleteLocally()) {
+                val deleteLen = backspaceLengthFor(viewModel.localLastTwoChars())
+                if (deleteLen in 1 until viewModel.getCurrentWord().length) {
+                    viewModel.onDeleteLocal(deleteLen)
+                    controller.deleteBefore(deleteLen)
+                    return
+                }
+            }
             // Read before the delete lands, the same shape and for the same reason the SPACE
             // branch below reads for doubleSpaceReplacement: onDelete has to know whether the
             // caret is landing on a sentence boundary, and the local currentWord mirror cannot
             // answer that -- it is always empty straight after punctuation, which is not the
             // same fact (roadmap 4G.7).
             //
-            // One bounded read per backspace. The repeat loop in `keyGestures` calls this as
-            // fast as every 22ms at full speed, so it is worth naming that `sendDelete` below
-            // already performs its own `getTextBeforeCursor` on every one of those same steps
-            // to size a surrogate pair -- this is a second bounded read on a path that already
-            // pays one, not a new class of blocking call on the keystroke path.
-            //
-            // A backspace straight after a glide takes the whole word back, because one
-            // gesture put it there. Anything else goes through sendDelete, which sizes
-            // itself against the real text so a surrogate pair never loses half of
-            // itself -- deleteBefore(1) would.
+            // One bounded read per backspace; reuse its last two characters to size the delete
+            // directly instead of issuing a second blocking getTextBeforeCursor IPC inside
+            // StickyKeysIME.sendDelete().
             val textBefore = controller.textBeforeCursor(WORD_CONTEXT_CHARS)
             // Straight after an autocorrect, backspace takes the correction back rather than
             // eating the space: "The " returns to "teh" with the caret at its end (roadmap
@@ -76,7 +82,14 @@ internal fun handleKeyPress(
                 return
             }
             val charCount = viewModel.onDelete(textBefore)
-            if (charCount > 1) controller.deleteBefore(charCount) else controller.sendDelete()
+            if (charCount > 1) {
+                controller.deleteBefore(charCount)
+            } else if (textBefore.isNotEmpty()) {
+                val deleteLen = backspaceLengthFor(textBefore.takeLast(2))
+                if (deleteLen > 0) controller.deleteBefore(deleteLen)
+            } else {
+                controller.sendDelete()
+            }
         }
         "ENTER" -> {
             // Whether Enter may finish a word depends on what Enter *is* in this field, and

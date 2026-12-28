@@ -66,9 +66,6 @@ internal fun Modifier.keyGestures(
             // key, where a lambda parameter would be reallocated on each recomposition and
             // take the whole grid out of skipping.
             pressed.value = true
-            if (activeKeyOutput != KeyboardLayouts.SPACER) {
-                haptics?.performKeyPressHaptic()
-            }
             // What this press ended as, for the debug build's per-press log. Assigned next to
             // each call that decides it; nothing reads it until the finally block below.
             var outcome = PressOutcome.NOTHING
@@ -121,6 +118,9 @@ internal fun Modifier.keyGestures(
                     commitKey(activeKeyOutput)
                     committedOnPress = true
                     outcome = PressOutcome.COMMITTED
+                }
+                if (activeKeyOutput != KeyboardLayouts.SPACER) {
+                    haptics?.performKeyPressHaptic()
                 }
                 // Scrubbing is decided before the long-press clock, not after it. Gating it on
                 // the hold threshold would mean the cursor sat still for the first 350ms of a
@@ -255,7 +255,7 @@ internal fun Modifier.keyGestures(
                             glide.move(origin.topLeft + change.position)
                             change.consume()
                             if (!change.pressed) {
-                                glide.finish()?.let {
+                                glide.finishDeferred()?.let {
                                     outcome = PressOutcome.GLIDE
                                     onGlide(it)
                                 }
@@ -480,8 +480,8 @@ internal fun Modifier.keyGestures(
                         val picked = if (committed) alternates.consume() else null
                         alternates.hide()
                         if (picked != null) {
-                            haptics?.performSubtleTapHaptic()
                             onCommit(picked)
+                            haptics?.performSubtleTapHaptic()
                             outcome = PressOutcome.ALTERNATE
                         }
                     }
