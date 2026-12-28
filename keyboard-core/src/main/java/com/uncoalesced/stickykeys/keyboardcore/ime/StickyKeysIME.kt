@@ -6,8 +6,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
-import android.view.KeyCharacterMap
-import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import androidx.compose.runtime.CompositionLocalProvider
@@ -30,6 +28,7 @@ import com.uncoalesced.stickykeys.keyboardcore.data.local.KeyboardPreferences
 import com.uncoalesced.stickykeys.keyboardcore.diagnostics.LatencyTracker
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.PredictionEngine
 import com.uncoalesced.stickykeys.keyboardcore.haptics.ProvideHapticIndication
+import com.uncoalesced.stickykeys.keyboardcore.ime.ic.InputConnectionController
 import com.uncoalesced.stickykeys.keyboardcore.voice.DeviceVoiceProfile
 import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceCommitTarget
 import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceDownloadBridge
@@ -110,23 +109,19 @@ class StickyKeysIME :
     lateinit var voiceModelStore: VoiceModelStore
 
     /**
-     * Where the caret is, mirrored from [onUpdateSelection].
-     *
-     * Held rather than queried so [moveCursor] costs no binder round-trip in the common case;
-     * re-seeded from `EditorInfo` at the start of every input session, because a new field
-     * never reports its initial selection through onUpdateSelection.
+     * Owns editor strategy selection, composing state, phantom space, caret prediction,
+     * API 33/34 dispatch, and password/PIN privacy isolation.
      */
-    private var selStart = 0
-    private var selEnd = 0
-    private val pendingCarets = ArrayDeque<Pair<Int, Int>>()
+    internal val inputConnectionController =
+        InputConnectionController(
+            onCaretPredicted = { LatencyTracker.markCommitted() },
+        )
 
-    /**
-     * Whether the last caret move was refused because there was nowhere to go.
-     *
-     * Held so the limit haptic fires once per arrival at an end rather than once per refused
-     * step. Cleared by any move that succeeds, so leaving the end and coming back buzzes again.
-     */
-    private var caretMoveRefused = false
+    override val phantomSpace
+        get() = inputConnectionController.phantomSpace
+
+    override val allowsAutoSpace: Boolean
+        get() = inputConnectionController.allowsAutoSpace
 
     private val lifecycleRegistry = LifecycleRegistry(this)
     private val store = ViewModelStore()
@@ -175,6 +170,11 @@ class StickyKeysIME :
         lifecycleScope.launch {
             keyboardPreferences.englishVariantOverride.collect {
                 refreshEnglishVariant()
+            }
+        }
+        lifecycleScope.launch {
+            keyboardPreferences.privateModeEnabled.collect { enabled ->
+                inputConnectionController.manualPrivateMode = enabled
             }
         }
         lifecycleScope.launch {
@@ -314,6 +314,14 @@ class StickyKeysIME :
      */
     override fun onEvaluateFullscreenMode(): Boolean = false
 
+    override fun onStartInput(
+        attribute: EditorInfo?,
+        restarting: Boolean,
+    ) {
+        super.onStartInput(attribute, restarting)
+        inputConnectionController.onStartInput(attribute, restarting)
+    }
+
     override fun onStartInputView(
         editorInfo: EditorInfo?,
         restarting: Boolean,
@@ -327,12 +335,9 @@ class StickyKeysIME :
         // keyboard whenever the host is busy. LatinIME and FlorisBoard seed-and-track for
         // the same reason.
         val info = editorInfo ?: currentInputEditorInfo
-        // A fresh field reports its caret here and nowhere else -- onUpdateSelection only
-        // fires on subsequent moves -- so without this the first cursor move of every session
-        // would be computed against a stale position from the previous field.
-        pendingCarets.clear()
-        selStart = (info?.initialSelStart ?: 0).coerceAtLeast(0)
-        selEnd = (info?.initialSelEnd ?: 0).coerceAtLeast(selStart)
+        // Preserve a fresher onUpdateSelection caret when onStartInputView fires for the same
+        // editor session already initialized in onStartInput.
+        inputConnectionController.onStartInputView(info, restarting)
         if (voiceUiState.value is VoiceSessionState.PermissionRequired) {
             voiceControllerInstance?.resetStateToIdle()
             voiceUiState.value = VoiceSessionState.Idle
@@ -382,6 +387,7 @@ class StickyKeysIME :
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
         stopVoiceIfActive(commitComposing = false)
+        inputConnectionController.onFinishInput()
         // Scope the host's flag and the field's type to the field actually being edited: once
         // this input session ends they must not linger over unrelated clipboard copies. The
         // user's manual switch deliberately survives -- see TypingViewModel.onInputFinished.
@@ -391,6 +397,7 @@ class StickyKeysIME :
     override fun onFinishInput() {
         super.onFinishInput()
         stopVoiceIfActive(commitComposing = false)
+        inputConnectionController.onFinishInput()
         typingViewModel().onInputFinished()
     }
 
@@ -424,22 +431,15 @@ class StickyKeysIME :
         //
         // Every edit made here predicts its own caret, so a mismatch means something else
         // moved it. Only then is the field re-read, which keeps this off the keystroke path.
-        val incoming = newSelStart to newSelEnd
-        val matchIdx = pendingCarets.indexOf(incoming)
-        val external: Boolean
-        if (matchIdx >= 0) {
-            repeat(matchIdx + 1) { pendingCarets.removeFirst() }
-            if (pendingCarets.isEmpty()) {
-                selStart = newSelStart
-                selEnd = newSelEnd
-            }
-            external = false
-        } else {
-            external = newSelStart != selStart || newSelEnd != selEnd
-            pendingCarets.clear()
-            selStart = newSelStart
-            selEnd = newSelEnd
-        }
+        val external =
+            inputConnectionController.onUpdateSelection(
+                oldSelStart = oldSelStart,
+                oldSelEnd = oldSelEnd,
+                newSelStart = newSelStart,
+                newSelEnd = newSelEnd,
+                candidatesStart = candidatesStart,
+                candidatesEnd = candidatesEnd,
+            )
         if (external) {
             typingViewModel().onEditorContextChanged(readTextBeforeCursor(WORD_CONTEXT_CHARS))
         }
@@ -684,309 +684,67 @@ class StickyKeysIME :
     }
 
     override fun commitText(text: String) {
-        val ic = currentInputConnection ?: return
-        ic.commitText(text, 1)
-        // A commit replaces any selection, so the caret lands at the selection's start plus
-        // what was inserted. Predicting it here is what lets onUpdateSelection tell this
-        // keyboard's own edits apart from the user's -- see there for why that matters.
-        predictCaret(minOf(selStart, selEnd) + text.length)
+        inputConnectionController.commitText(currentInputConnection, text)
     }
 
     override fun setComposingText(text: String) {
-        currentInputConnection?.setComposingText(text, 1)
+        inputConnectionController.setComposingText(currentInputConnection, text)
     }
 
     override fun finishComposingText() {
-        currentInputConnection?.finishComposingText()
+        inputConnectionController.finishComposingText(currentInputConnection)
     }
 
     override fun replaceTextBeforeCursor(
         charCount: Int,
         replacement: String,
     ) {
-        val ic = currentInputConnection ?: return
-        // beginBatchEdit keeps the host editor from rendering the intermediate state.
-        ic.beginBatchEdit()
-        try {
-            if (charCount > 0) {
-                ic.deleteSurroundingText(charCount, 0)
-            }
-            ic.commitText(replacement, 1)
-        } finally {
-            ic.endBatchEdit()
-        }
-        val caret = minOf(selStart, selEnd)
-        predictCaret((caret - charCount).coerceAtLeast(0) + replacement.length)
+        inputConnectionController.replaceTextBeforeCursor(
+            currentInputConnection,
+            charCount,
+            replacement,
+        )
     }
 
-    /**
-     * Backspace, as a structured edit rather than a synthetic key event.
-     *
-     * This used to send a bare `KEYCODE_DEL` down/up pair built with the two-argument
-     * `KeyEvent` constructor, which leaves `downTime`/`eventTime` at zero -- the same shape
-     * `sendRawEnter` was rewritten away from, because several editors treat a zero-timestamp
-     * event as stale and drop it. A dropped delete is invisible from here: `predictCaret`
-     * assumed it landed either way, so the tracked caret drifted by one and the user saw a
-     * dead keypress until `onUpdateSelection` noticed the mismatch and resynced. That is the
-     * "takes a few tries to delete one letter" report. `deleteSurroundingText` is the call
-     * the InputConnection API actually provides for this, the way `moveCursor` uses
-     * `setSelection` instead of a DPAD event.
-     */
     override fun sendDelete() {
-        val ic = currentInputConnection ?: return
-        if (selStart != selEnd) {
-            // A selection deletes as a unit, same as a physical Delete key over a highlighted
-            // range. commitText("", 1) replaces the selection with nothing --
-            // deleteSurroundingText explicitly ignores any active selection, so it is the
-            // wrong call here. No caret prediction: the typing model only knows the text up to
-            // the selection end, so the host's report must read as external and resync it.
-            ic.commitText("", 1)
-            return
-        }
-        val before = ic.getTextBeforeCursor(2, 0)?.toString() ?: ""
-        val charCount = backspaceLengthFor(before)
-        if (charCount == 0) return
-        ic.deleteSurroundingText(charCount, 0)
-        predictCaret((selEnd - charCount).coerceAtLeast(0))
+        inputConnectionController.sendDelete(currentInputConnection)
     }
 
     override fun deleteBefore(charCount: Int) {
-        if (charCount <= 0) return
-        val ic = currentInputConnection ?: return
-        if (selStart != selEnd) {
-            // A selection deletes as a unit and its size is its own, not the caller's. Left
-            // unpredicted for the same reason as in sendDelete.
-            ic.commitText("", 1)
-            return
-        }
-        ic.deleteSurroundingText(charCount, 0)
-        predictCaret((selEnd - charCount).coerceAtLeast(0))
+        inputConnectionController.deleteBefore(currentInputConnection, charCount)
     }
 
     override fun textBeforeCursor(maxChars: Int): String = readTextBeforeCursor(maxChars) ?: ""
 
     /** Null when there is no connection or the host did not answer, which is not an empty field. */
     private fun readTextBeforeCursor(maxChars: Int): String? =
-        currentInputConnection?.getTextBeforeCursor(maxChars, 0)?.toString()
+        inputConnectionController.readTextBeforeCursor(currentInputConnection, maxChars)
 
-    /**
-     * Records where this keyboard's own edit should have left the caret.
-     *
-     * Not an optimization -- it is the discriminator. `onUpdateSelection` fires for every
-     * change including the ones made here, so without a prediction to compare against, either
-     * every keystroke looks like an external edit (and re-reading the field on each one is the
-     * blocking-IPC-per-key that this codebase forbids) or none of them do (and a caret the
-     * user moved by hand is never noticed at all).
-     */
-    private fun predictCaret(position: Int) {
-        if (pendingCarets.size >= 32) {
-            pendingCarets.removeFirst()
-        }
-        pendingCarets.addLast(position to position)
-        selStart = position
-        selEnd = position
-        // Every edit this keyboard makes to the host passes through here -- that is the whole
-        // reason it exists -- so it is also the one place that can say "this keyboard's work
-        // for that key press is finished" without a mark in each of commitText, sendDelete,
-        // replaceTextBeforeCursor, deleteBefore and the newline path, and without the next
-        // edit primitive added being quietly left out of the measurement.
-        //
-        // Silent unless a key press is actually outstanding, so a suggestion tap, a paste or
-        // an autocorrect follow-up is not timed against whatever the finger last did.
-        LatencyTracker.markCommitted()
-    }
-
-    /**
-     * What the Enter key does, decided from the field rather than assumed.
-     *
-     * Four defects lived in the previous version, and between them they account for Enter
-     * behaving differently in every app:
-     *
-     * 1. `currentInputEditorInfo ?: return` meant Enter did **nothing at all** in any field
-     *    that had not published an EditorInfo yet -- a real state during the first frames of
-     *    a newly focused field, and permanent in a few hosts.
-     * 2. `IME_ACTION_UNSPECIFIED` is 0 and `IME_ACTION_NONE` is 1, so the old
-     *    `actionId != IME_ACTION_NONE` test treated *unspecified* as a real action and called
-     *    `performEditorAction(0)`. Most editors ignore that, so Enter silently did nothing;
-     *    a few treat it as Done and dismissed the keyboard. Unspecified is the default for
-     *    plain text fields, which is why this was so widespread.
-     * 3. Multi-line fields were never checked. A note or a message composer that also carries
-     *    an action would send instead of inserting a line break.
-     * 4. `performEditorAction` returns whether the editor handled it, and that was discarded,
-     *    so a refusal left the keypress with no effect rather than falling back.
-     */
     override fun sendEnter() {
-        val ic = currentInputConnection ?: return
-        val info = currentInputEditorInfo
-
-        if (info == null) {
-            sendRawEnter(ic)
-            return
-        }
-
-        // A field that accepts line breaks always gets one. Its action, if it declares any,
-        // belongs to a button in the host's own UI -- not to the return key.
-        //
-        // The test lives in `enterInsertsNewline` rather than here because the typing model
-        // needs the same answer to decide whether Enter may learn the word it just ended, and
-        // two copies of this arithmetic would eventually disagree about the same field.
-        if (enterInsertsNewline(info.inputType, info.imeOptions)) {
-            sendRawEnter(ic)
-            // A newline is this keyboard's own edit and has to say so, exactly like commitText.
-            //
-            // Without this, onUpdateSelection cannot match the caret to anything predicted and
-            // treats it as the user having edited elsewhere, so it re-reads the field and
-            // bumps the generation token -- a blocking IPC on every Enter, which is the thing
-            // this codebase avoids everywhere else. It also made the token stale immediately,
-            // which is how the fact that Enter had *ended* a word arrived after the model had
-            // already been told the text moved.
-            //
-            // If a host does something other than insert one character the prediction simply
-            // misses and the existing resync path handles it, which is the behaviour this
-            // replaces rather than a new risk.
-            predictCaret(minOf(selStart, selEnd) + 1)
-            return
-        }
-        val action = info.imeOptions and EditorInfo.IME_MASK_ACTION
-        val actionable =
-            action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED
-        // The return value matters: an editor that declines the action leaves the keypress
-        // with no effect unless something else happens, which reads as a dead Enter key.
-        if (!actionable || !ic.performEditorAction(action)) {
-            sendRawEnter(ic)
-        }
-    }
-
-    /**
-     * A literal Enter keypress.
-     *
-     * Built with real timestamps and the soft-keyboard flags rather than the two-argument
-     * `KeyEvent` constructor, which leaves `downTime`/`eventTime` at zero. Several editors
-     * treat a zero-timestamp event as stale and drop it, and `FLAG_SOFT_KEYBOARD` is how a
-     * host distinguishes an on-screen keyboard from a physical one -- some suppress their
-     * hardware-keyboard shortcut handling on the strength of it.
-     */
-    private fun sendRawEnter(ic: android.view.inputmethod.InputConnection) {
-        val now = android.os.SystemClock.uptimeMillis()
-        val flags = KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE
-        ic.sendKeyEvent(
-            KeyEvent(
-                now,
-                now,
-                KeyEvent.ACTION_DOWN,
-                KeyEvent.KEYCODE_ENTER,
-                0,
-                0,
-                KeyCharacterMap.VIRTUAL_KEYBOARD,
-                0,
-                flags,
-            ),
-        )
-        ic.sendKeyEvent(
-            KeyEvent(
-                now,
-                now,
-                KeyEvent.ACTION_UP,
-                KeyEvent.KEYCODE_ENTER,
-                0,
-                0,
-                KeyCharacterMap.VIRTUAL_KEYBOARD,
-                0,
-                flags,
-            ),
-        )
+        inputConnectionController.sendEnter(currentInputConnection, currentInputEditorInfo)
     }
 
     override fun switchMode(mode: AppMode) {
         // Mode state is mostly handled internally in MainIMEView
     }
 
-    /**
-     * The field's full length, for End. [moveCursor]'s read is capped at [MAX_SCAN], so End in a
-     * long note stopped 2000 characters down. One larger read, on a button press only.
-     */
-    private fun docEnd(ic: android.view.inputmethod.InputConnection): Int? =
-        ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)?.let {
-            it.startOffset + (it.text?.length ?: 0)
-        }
-
-    /**
-     * Moves the caret entirely inside the InputConnection.
-     *
-     * This replaces `sendKeyEvent(KEYCODE_DPAD_*)`, which was the focus-escape bug. Android
-     * routes a DPAD key event to the focused view first and, when that view does not consume
-     * it, to the window's focus search -- so an arrow sent while the caret is already at the
-     * end of the text stops being a caret movement and becomes "move focus to the next view",
-     * landing somewhere else in the host app. A scrub that ran off the end of a message
-     * therefore ended with the text field no longer focused. Nothing about scoping the gesture
-     * to this view hierarchy could have prevented that: the event is delivered to the host
-     * process on purpose, and only never producing one fixes it.
-     *
-     * Positions come from [selStart]/[selEnd], which the framework keeps current through
-     * [onUpdateSelection], so the common case costs no IPC at all. The surrounding text is
-     * requested only where the target genuinely depends on it, and always with a bounded
-     * length -- an unbounded `getExtractedText` per scrub step would pull the whole field
-     * across a binder transaction dozens of times a second.
-     */
     override fun moveCursor(
         move: CursorMove,
         extend: Boolean,
     ) {
-        val ic = currentInputConnection ?: return
-        val caret = if (extend) selEnd else maxOf(selStart, selEnd)
-        val anchor = if (extend) selStart else caret
-
-        // One character either side is enough for the two moves that make up a scrub, which is
-        // the only path that runs at speed. The wider read is taken only for moves that
-        // genuinely depend on where the line boundaries are.
-        // Two, not one: an emoji is two UTF-16 units, and a one-unit step stops between them.
-        val scan = if (move == CursorMove.LEFT || move == CursorMove.RIGHT) 2 else MAX_SCAN
-        var before = ic.getTextBeforeCursor(scan, 0)?.toString() ?: return
-        var after = ic.getTextAfterCursor(scan, 0)?.toString() ?: return
-        // Selection mode only: the reads sit on the outer edges, but the end that moves is selEnd.
-        if (extend && selStart != selEnd) {
-            val selected = ic.getSelectedText(0)?.toString().orEmpty()
-            val around = textAroundSelectionEnd(before, after, selected, selStart, selEnd, scan)
-            before = around.first
-            after = around.second
-        }
-
-        val target =
-            (if (move == CursorMove.DOC_END) docEnd(ic)?.takeIf { it > caret } else null)
-                ?: cursorTargetFor(before, after, caret, move)?.coerceAtLeast(0)
-        if (target == null) {
-            // Fired on the transition into "stuck", not on every refused step. A held scrub at
-            // the end of the text asks for a move every few milliseconds, and an unthrottled
-            // buzz there stops being a signal and becomes one continuous vibration -- the same
-            // reason the scrub's own step haptic is throttled.
-            if (!caretMoveRefused) {
-                caretMoveRefused = true
-                hapticsManager.performCaretLimitHaptic()
-            }
-            return
-        }
-        caretMoveRefused = false
-
-        if (extend) {
-            ic.setSelection(anchor, target)
-            if (pendingCarets.size >= 32) pendingCarets.removeFirst()
-            pendingCarets.addLast(anchor to target)
-            selStart = anchor
-            selEnd = target
-        } else {
-            ic.setSelection(target, target)
-            if (pendingCarets.size >= 32) pendingCarets.removeFirst()
-            pendingCarets.addLast(target to target)
-            selStart = target
-            selEnd = target
-        }
+        inputConnectionController.moveCursor(
+            ic = currentInputConnection,
+            move = move,
+            extend = extend,
+            onLimitRefused = { hapticsManager.performCaretLimitHaptic() },
+        )
     }
 
     override fun performEditAction(actionId: Int) {
         if (actionId == android.R.id.paste) {
             clipChipTracker.onPasted()
         }
-        currentInputConnection?.performContextMenuAction(actionId)
+        inputConnectionController.performContextMenuAction(currentInputConnection, actionId)
     }
 
     override fun showInputMethodPicker() {
@@ -999,15 +757,5 @@ class StickyKeysIME :
     private companion object {
         const val ACTION_REQUEST_RECORD_AUDIO =
             "com.uncoalesced.stickykeys.action.REQUEST_RECORD_AUDIO"
-
-        /**
-         * Upper bound on how much surrounding text a single cursor move will pull across IPC.
-         *
-         * Line-relative moves genuinely need the text, but an unbounded request would copy
-         * the whole field through a binder transaction -- and a large one throws
-         * `TransactionTooLargeException` rather than merely being slow. Two thousand
-         * characters covers any realistic line while staying far inside that limit.
-         */
-        const val MAX_SCAN = 2000
     }
 }

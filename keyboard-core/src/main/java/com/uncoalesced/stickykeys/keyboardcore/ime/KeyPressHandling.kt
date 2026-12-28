@@ -2,6 +2,7 @@
 package com.uncoalesced.stickykeys.keyboardcore.ime
 
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.TouchPoint
+import com.uncoalesced.stickykeys.keyboardcore.domain.policy.PhantomSpaceController
 import kotlinx.coroutines.launch
 
 // What a key press does, kept apart from TypingKeyboardView so the composable file
@@ -16,6 +17,7 @@ internal fun handleKeyPress(
     coroutineScope: kotlinx.coroutines.CoroutineScope,
     touchPoint: TouchPoint? = null,
     fireHaptic: Boolean = true,
+    phantomSpace: PhantomSpaceController? = null,
     setMode: (KeyboardMode) -> Unit,
 ) {
     if (keyLabel == KeyboardLayouts.SPACER) return
@@ -54,6 +56,7 @@ internal fun handleKeyPress(
             if (viewModel.canDeleteLocally()) {
                 val deleteLen = backspaceLengthFor(viewModel.localLastTwoChars())
                 if (deleteLen in 1 until viewModel.getCurrentWord().length) {
+                    phantomSpace?.reset()
                     viewModel.onDeleteLocal(deleteLen)
                     controller.deleteBefore(deleteLen)
                     return
@@ -74,6 +77,7 @@ internal fun handleKeyPress(
             // 4R.3). Same one round-trip the undo chip uses, minus the trailing space.
             val revert = viewModel.autocorrectToRevert(textBefore)
             if (revert != null) {
+                phantomSpace?.reset()
                 controller.replaceTextBeforeCursor(
                     revert.corrected.length + revert.suffix.length,
                     revert.original,
@@ -81,6 +85,9 @@ internal fun handleKeyPress(
                 viewModel.onAutocorrectReverted(revert.original)
                 return
             }
+            // Always run onDelete before disarming so a glide undo consumes lastGlideCommit and
+            // deletes the whole word + space in one step instead of leaving stale glide state.
+            phantomSpace?.reset()
             val charCount = viewModel.onDelete(textBefore)
             if (charCount > 1) {
                 controller.deleteBefore(charCount)
@@ -116,6 +123,7 @@ internal fun handleKeyPress(
             // *rewrite* against text having moved underneath it. Nothing is rewritten here, and
             // a word the user finished stays a word they finished however much they type next.
             if (viewModel.enterEndsAWord()) {
+                phantomSpace?.onEditorSwitched()
                 val typedWord = currentWordText(controller)
                 val touches = viewModel.consumeWordTouches()
                 controller.sendEnter()
@@ -137,6 +145,7 @@ internal fun handleKeyPress(
                 return
             }
             viewModel.onWordAbandoned()
+            phantomSpace?.onEditorSwitched()
             controller.sendEnter()
             // Enter both finishes what was typed and starts something new -- a sent message,
             // or a fresh line. Latched shift and caps lock used to survive that, so the next
@@ -169,6 +178,7 @@ internal fun handleKeyPress(
                 // Nothing has changed since textBefore was read, so no second editor read.
                 val replacement = doubleSpaceReplacement(textBefore)
                 if (replacement != null) {
+                    phantomSpace?.reset()
                     viewModel.consumeWordTouches()
                     controller.replaceTextBeforeCursor(1, replacement)
                     viewModel.onSentenceStarted()
@@ -178,6 +188,7 @@ internal fun handleKeyPress(
             }
 
             val touches = viewModel.consumeWordTouches()
+            phantomSpace?.consume()
             // Commit the space FIRST, synchronously, so key order can never invert.
             // Waiting on the autocorrect lookup here used to let a following letter
             // commit before the space ("a b" arriving as "ab ").
@@ -231,6 +242,7 @@ internal fun handleKeyPress(
         else -> {
             val isLetter = keyLabel.length == 1 && keyLabel.first().isLetter()
             if (isLetter) {
+                phantomSpace?.onLetterOrDigit()
                 val (resolvedLabel, resolvedTouch) =
                     viewModel.resolveContextWeightedKey(keyLabel, touchPoint)
                 viewModel.onKeyPressed(resolvedLabel, resolvedTouch)
@@ -238,13 +250,20 @@ internal fun handleKeyPress(
             } else {
                 // Editor-derived, same as the space bar and for the same reason.
                 val textBefore = controller.textBeforeCursor(WORD_CONTEXT_CHARS)
-                val typedWord = wordUnderCaret(textBefore)
-                val clauseStart = startsClause(textBefore)
+                val eatPhantomSpace =
+                    phantomSpace?.onPunctuation(keyLabel) == true && textBefore.endsWith(" ")
+                val contextBefore = if (eatPhantomSpace) textBefore.dropLast(1) else textBefore
+                val typedWord = wordUnderCaret(contextBefore)
+                val clauseStart = startsClause(contextBefore)
                 val touches = viewModel.consumeWordTouches()
                 // Committed first and synchronously, for the same reason the space bar is:
                 // waiting on the correction lookup here would let a following key land before
                 // this one and invert what the user typed.
-                controller.commitText(keyLabel)
+                if (eatPhantomSpace) {
+                    controller.replaceTextBeforeCursor(1, keyLabel)
+                } else {
+                    controller.commitText(keyLabel)
+                }
                 val token = viewModel.onSymbolCommitted(keyLabel)
 
                 if (typedWord.isNotBlank() && endsAWord(keyLabel)) {

@@ -166,6 +166,76 @@ fun isLiteralField(inputType: Int): Boolean {
 }
 
 /**
+ * Whether [inputType] is `TYPE_NULL` (untyped raw input connection, common in games,
+ * custom canvases, and terminal emulators).
+ */
+fun isTypeNull(inputType: Int): Boolean = inputType == InputType.TYPE_NULL
+
+/**
+ * Whether [inputType] represents a URI, email address, filter, or no-suggestions code-like
+ * text field where composing spans and autocorrect should be suppressed.
+ */
+fun isUriOrEmailOrCode(inputType: Int): Boolean {
+    if (inputType and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT) return false
+    if (inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0) return true
+    return when (inputType and InputType.TYPE_MASK_VARIATION) {
+        InputType.TYPE_TEXT_VARIATION_URI,
+        InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+        InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
+        InputType.TYPE_TEXT_VARIATION_FILTER,
+        -> true
+        else -> false
+    }
+}
+
+/**
+ * Whether the editor should be treated as a terminal, SSH client, or code editor requiring
+ * literal key delivery without composing spans, auto-space, or auto-correct.
+ */
+fun isTerminalLike(
+    packageName: String?,
+    inputType: Int,
+): Boolean {
+    if (isTypeNull(inputType)) return true
+    if (packageName.isNullOrBlank()) return false
+    val lower = packageName.lowercase()
+    if (lower in TERMINAL_PACKAGES) return true
+    val segments = lower.split('.')
+    return segments.any { it in TERMINAL_PACKAGE_SEGMENTS }
+}
+
+private val TERMINAL_PACKAGES =
+    setOf(
+        "com.termux",
+        "com.termux.nix",
+        "org.connectbot",
+        "com.sonelli.juicessh",
+        "com.server.auditor.ssh.client",
+        "jackpal.androidterm",
+        "com.termoneplus",
+        "com.offsec.nethunter",
+        "com.kvass.ssh",
+        "com.google.android.apps.cloudconsole",
+        "com.foxdebug.acode",
+        "com.foxdebug.acodefree",
+        "io.spck",
+        "com.rhmsoft.code",
+        "com.rhmsoft.edit",
+        "com.rhmsoft.edit.pro",
+    )
+
+private val TERMINAL_PACKAGE_SEGMENTS =
+    setOf(
+        "termux",
+        "terminal",
+        "androidterm",
+        "termoneplus",
+        "ssh",
+        "connectbot",
+        "juicessh",
+    )
+
+/**
  * The capitalization the field asked for: its `TYPE_TEXT_FLAG_CAP_*` bits, or 0.
  *
  * Text fields only. A number field reuses the same bits for SIGNED and DECIMAL, so reading them

@@ -1,7 +1,19 @@
 // Engineered by uncoalesced
 package com.uncoalesced.stickykeys.keyboardcore.ime
 
+import com.uncoalesced.stickykeys.keyboardcore.domain.policy.PhantomSpaceController
+
 interface KeyboardController {
+    /**
+     * Session-scoped phantom-space tracker, or `null` for non-IME controllers and test fakes.
+     */
+    val phantomSpace: PhantomSpaceController?
+        get() = null
+
+    /** Whether automatic trailing spaces (phantom spaces) are allowed in the active field. */
+    val allowsAutoSpace: Boolean
+        get() = true
+
     fun commitText(text: String)
 
     /**

@@ -274,6 +274,7 @@ fun TypingKeyboardView(
                         viewModel = typingViewModel,
                         coroutineScope = coroutineScope,
                         fireHaptic = !hasDownHaptics,
+                        phantomSpace = keyboardController.phantomSpace,
                     ) { newMode -> modeState.value = newMode }
                 }
             }
@@ -300,6 +301,7 @@ fun TypingKeyboardView(
                         coroutineScope = coroutineScope,
                         touchPoint = touch,
                         fireHaptic = !hasDownHaptics,
+                        phantomSpace = keyboardController.phantomSpace,
                     ) { newMode -> modeState.value = newMode }
                 }
             }
@@ -316,14 +318,22 @@ fun TypingKeyboardView(
         if (isEmojiSearchKeyboard) {
             remember(keyboardController) { { keyboardController.deleteBefore(32) } }
         } else {
-            rememberDeleteWordHandler(keyboardController, typingViewModel)
+            rememberDeleteWordHandler(
+                keyboardController,
+                typingViewModel,
+                keyboardController.phantomSpace,
+            )
         }
 
     val onScrub =
         if (isEmojiSearchKeyboard) {
             remember { { _: Int, _: Boolean -> } }
         } else {
-            rememberScrubHandler(keyboardController, typingViewModel)
+            rememberScrubHandler(
+                keyboardController,
+                typingViewModel,
+                keyboardController.phantomSpace,
+            )
         }
 
     // One tracker for the whole grid, remembered: every key registers its rectangle into it,
@@ -337,10 +347,21 @@ fun TypingKeyboardView(
         if (isEmojiSearchKeyboard) {
             remember { { _: com.uncoalesced.stickykeys.keyboardcore.domain.engine.GlideStroke -> } }
         } else {
-            rememberGlideHandler(keyboardController, typingViewModel, coroutineScope, modeState)
+            rememberGlideHandler(
+                keyboardController,
+                typingViewModel,
+                coroutineScope,
+                modeState,
+                keyboardController.phantomSpace,
+            )
         }
 
-    val onSuggestionTap = rememberSuggestionTapHandler(keyboardController, typingViewModel)
+    val onSuggestionTap =
+        rememberSuggestionTapHandler(
+            keyboardController,
+            typingViewModel,
+            keyboardController.phantomSpace,
+        )
     val onClipChipTap =
         remember(keyboardController, typingViewModel) {
             { text: String ->

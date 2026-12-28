@@ -6,6 +6,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.remember
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.GlideStroke
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.TouchPoint
+import com.uncoalesced.stickykeys.keyboardcore.domain.policy.PhantomSpaceController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -34,8 +35,16 @@ internal fun rememberKeyPressHandler(
     coroutineScope: CoroutineScope,
     modeState: MutableState<KeyboardMode>,
     fireHaptic: Boolean = true,
+    phantomSpace: PhantomSpaceController? = null,
 ): (String) -> Unit =
-    remember(keyboardController, typingViewModel, coroutineScope, modeState, fireHaptic) {
+    remember(
+        keyboardController,
+        typingViewModel,
+        coroutineScope,
+        modeState,
+        fireHaptic,
+        phantomSpace,
+    ) {
         { key: String ->
             pressKey(
                 key,
@@ -45,6 +54,7 @@ internal fun rememberKeyPressHandler(
                 coroutineScope,
                 modeState,
                 fireHaptic,
+                phantomSpace,
             )
         }
     }
@@ -59,8 +69,16 @@ internal fun rememberTouchKeyPressHandler(
     coroutineScope: CoroutineScope,
     modeState: MutableState<KeyboardMode>,
     fireHaptic: Boolean = true,
+    phantomSpace: PhantomSpaceController? = null,
 ): (String, TouchPoint) -> Unit =
-    remember(keyboardController, typingViewModel, coroutineScope, modeState, fireHaptic) {
+    remember(
+        keyboardController,
+        typingViewModel,
+        coroutineScope,
+        modeState,
+        fireHaptic,
+        phantomSpace,
+    ) {
         { key: String, touch: TouchPoint ->
             pressKey(
                 key,
@@ -70,6 +88,7 @@ internal fun rememberTouchKeyPressHandler(
                 coroutineScope,
                 modeState,
                 fireHaptic,
+                phantomSpace,
             )
         }
     }
@@ -83,6 +102,7 @@ private fun pressKey(
     coroutineScope: CoroutineScope,
     modeState: MutableState<KeyboardMode>,
     fireHaptic: Boolean,
+    phantomSpace: PhantomSpaceController?,
 ) = handleKeyPress(
     key,
     keyboardController,
@@ -91,6 +111,7 @@ private fun pressKey(
     coroutineScope,
     touchPoint = touch,
     fireHaptic = fireHaptic,
+    phantomSpace = phantomSpace,
 ) { newMode -> modeState.value = newMode }
 
 /**
@@ -136,8 +157,9 @@ internal fun rememberKeyRevokeHandler(
 internal fun rememberDeleteWordHandler(
     keyboardController: KeyboardController,
     typingViewModel: TypingViewModel,
+    phantomSpace: PhantomSpaceController? = null,
 ): () -> Unit =
-    remember(keyboardController, typingViewModel) {
+    remember(keyboardController, typingViewModel, phantomSpace) {
         {
             // Read the editor now rather than trusting the in-memory word mirror. This is
             // a destructive edit, and the mirror is only correct while this keyboard is
@@ -145,6 +167,7 @@ internal fun rememberDeleteWordHandler(
             val before = keyboardController.textBeforeCursor(MAX_WORD_DELETE_LOOKBEHIND)
             val length = wordDeleteLength(before)
             if (length > 0) {
+                phantomSpace?.onCaretMoved()
                 keyboardController.deleteBefore(length)
                 // The tracked word is gone along with the text, and anything downstream
                 // still holding it would size its next edit against text that no longer
@@ -169,8 +192,9 @@ internal fun rememberDeleteWordHandler(
 internal fun rememberScrubHandler(
     keyboardController: KeyboardController,
     typingViewModel: TypingViewModel,
+    phantomSpace: PhantomSpaceController? = null,
 ): (Int, Boolean) -> Unit =
-    remember(keyboardController, typingViewModel) {
+    remember(keyboardController, typingViewModel, phantomSpace) {
         scrub@{ direction: Int, withHaptic: Boolean ->
             if (direction == 0) {
                 // The scrub ended. Its steps are predicted moves, so nothing resynced the typing
@@ -182,6 +206,7 @@ internal fun rememberScrubHandler(
                 return@scrub
             }
             if (withHaptic) typingViewModel.performKeyPressHaptic()
+            phantomSpace?.onCaretMoved()
             // moveCursor, never a DPAD key event. An arrow the editor cannot consume --
             // which is exactly what a scrub run to either end of the text produces -- is
             // handed to the host window's focus search, and the text field loses focus.
@@ -212,8 +237,9 @@ internal fun rememberGlideHandler(
     typingViewModel: TypingViewModel,
     coroutineScope: CoroutineScope,
     modeState: MutableState<KeyboardMode>,
+    phantomSpace: PhantomSpaceController? = null,
 ): (GlideStroke) -> Unit =
-    remember(keyboardController, typingViewModel, coroutineScope, modeState) {
+    remember(keyboardController, typingViewModel, coroutineScope, modeState, phantomSpace) {
         { stroke: GlideStroke ->
             // The decode suspends; a glide finished in one field must not land in the next.
             val session = typingViewModel.inputSession.value
@@ -240,6 +266,9 @@ internal fun rememberGlideHandler(
                 val lead =
                     if (glideNeedsLeadingSpace(keyboardController.textBeforeCursor(1))) " " else ""
                 keyboardController.commitText("$lead$word ")
+                if (keyboardController.allowsAutoSpace) {
+                    phantomSpace?.arm()
+                }
                 typingViewModel.onGlideCommitted(word, alternatives, stroke)
                 modeAfterPrintableKey(currentMode, typingViewModel.shouldAutoCapitalize.value)
                     ?.let { modeState.value = it }
@@ -264,8 +293,9 @@ internal fun rememberGlideHandler(
 internal fun rememberSuggestionTapHandler(
     keyboardController: KeyboardController,
     typingViewModel: TypingViewModel,
+    phantomSpace: PhantomSpaceController? = null,
 ): (String) -> Unit =
-    remember(keyboardController, typingViewModel) {
+    remember(keyboardController, typingViewModel, phantomSpace) {
         { suggestion: String ->
             // After a glide the strip holds the readings that lost, and the text already
             // contains the winner plus its space -- so the span to replace is what the
@@ -281,6 +311,9 @@ internal fun rememberSuggestionTapHandler(
                     currentWordSpan(keyboardController)
                 }
             keyboardController.replaceTextBeforeCursor(span, "$suggestion ")
+            if (keyboardController.allowsAutoSpace) {
+                phantomSpace?.arm()
+            }
             typingViewModel.onSuggestionSelected(suggestion)
         }
     }
