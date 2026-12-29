@@ -1,24 +1,27 @@
 // Engineered by uncoalesced
 package com.uncoalesced.stickykeys.keyboardcore.ime
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.positionChange
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
+import kotlin.math.hypot
 
-// The space-bar scrub: drag along the space bar to move the caret.
+// The space-bar scrub and hold-first 2D trackpad.
 
 /**
- * How far the finger must travel sideways before a space-bar press becomes a scrub.
- *
- * This is the "low sensitivity" requirement, and it is the whole reason the gesture is safe
- * to put on the most-pressed key on the board. Ordinary taps move a couple of pixels and
- * thumbs wobble on the way down; anything under this is still a space. Once crossed, the
- * press can no longer produce a space at all -- a gesture that both moved the caret and
- * typed would be worse than either.
+ * How far the finger must travel sideways before a space-bar press becomes a 1D horizontal scrub.
  */
 internal const val SCRUB_ACTIVATION_DP = 18f
+
+/** Hold duration on the spacebar before unlocking full 2D (Left/Right/Up/Down) trackpad mode. */
+internal const val TRACKPAD_HOLD_MS = 220L
+
+/** Maximum drift allowed during the hold window before 2D trackpad hold-entry is cancelled. */
+internal const val TRACKPAD_HOLD_SLOP_DP = 10f
+
+/** Vertical finger travel per visual line step while 2D trackpad mode is active. */
+internal const val TRACKPAD_VERTICAL_STEP_DP = 24f
 
 /** Finger travel per caret step at the start of a scrub. */
 private const val SCRUB_STEP_START_DP = 14f
@@ -32,16 +35,11 @@ private const val SCRUB_ACCEL_DELAY_MS = 250L
 /** How long the ramp from the start step to the minimum step takes. */
 private const val SCRUB_ACCEL_RAMP_MS = 1200f
 
+/** Floor between scrub haptics, so the accelerated end does not become a continuous buzz. */
+private const val SCRUB_HAPTIC_MIN_INTERVAL_MS = 28L
+
 /**
  * Finger travel required for one caret step, given how long the scrub has been running.
- *
- * This is the acceleration: the distance per character *shrinks* the longer the drag is
- * sustained, so the same finger speed walks the caret faster the longer it is held. Ramping
- * the step rather than multiplying a velocity keeps the gesture positional -- the caret
- * still tracks the finger and stops dead when the finger stops, which a velocity model does
- * not do.
- *
- * Pure, so the ramp is assertable without a touchscreen.
  */
 internal fun scrubStepDp(heldMillis: Long): Float {
     val past = (heldMillis - SCRUB_ACCEL_DELAY_MS).coerceAtLeast(0L)
@@ -50,86 +48,188 @@ internal fun scrubStepDp(heldMillis: Long): Float {
 }
 
 /**
- * The space-bar scrub: touch down, drag distance, hold duration.
- *
- * Three pieces of state rather than an `onDrag` callback, because each answers a different
- * question that a raw drag stream cannot. Accumulated horizontal travel decides *whether*
- * this is a scrub at all and survives the finger changing direction; elapsed time since
- * activation decides *how fast* it walks; and the leftover accumulator decides *when* the
- * next step lands, so travel is never rounded away between events. A plain drag callback
- * would emit one step per touch sample, which makes the speed a property of the device's
- * reporting rate instead of the user's finger.
- *
- * Emits nothing until [activationPx] is crossed, and once it has, never types a space. A scrub
- * ends with one `onScrub(0, false)`, the signal to resync.
+ * Pure state machine backing [runScrub] so 1D sideways scrub and hold-first 2D trackpad logic
+ * can be unit-tested without a touch screen.
  */
-internal suspend fun AwaitPointerEventScope.runScrub(
-    activationPx: Float,
-    stepPxFor: (Long) -> Float,
-    onScrub: (Int, Boolean) -> Unit,
-    onTap: () -> Unit,
+internal class SpacebarScrubTracker(
+    private val activationPx: Float,
+    private val verticalStepPx: Float,
+    private val holdSlopPx: Float,
+    private val stepPxFor: (Long) -> Float,
+    private val onScrub: (CursorMove?, Boolean) -> Unit,
+    private val onTrackpadActiveChange: (Boolean) -> Unit = {},
+    private val onTrackpadEntered: () -> Unit = {},
 ) {
-    var travelX = 0f
-    var travelY = 0f
-    var accumulator = 0f
-    var scrubbing = false
-    var scrubStartedAt = 0L
-    var lastHapticAt = 0L
+    var scrubbing: Boolean = false
+        private set
+    var is2DTrackpad: Boolean = false
+        private set
+    var holdCancelled: Boolean = false
+        private set
 
-    while (true) {
-        val event = awaitPointerEvent()
-        val change = event.changes.firstOrNull() ?: break
-        val delta = change.positionChange()
-        travelX += delta.x
-        travelY += delta.y
+    private var travelX: Float = 0f
+    private var travelY: Float = 0f
+    private var maxDrift: Float = 0f
+    private var accumulatorX: Float = 0f
+    private var accumulatorY: Float = 0f
+    private var scrubStartedAt: Long = 0L
+    private var lastHapticAt: Long = 0L
+
+    /** Processes one pointer delta. Returns `true` when the gesture consumed movement. */
+    fun onMove(
+        dx: Float,
+        dy: Float,
+        uptimeMs: Long,
+    ): Boolean {
+        travelX += dx
+        travelY += dy
+        val drift = hypot(travelX, travelY)
+        if (drift > maxDrift) maxDrift = drift
 
         if (!scrubbing) {
-            // Sideways intent required, not just distance: a swipe down off the space bar to
-            // dismiss the keyboard travels far, and should not drag the caret on its way out.
+            // Immediate sideways drag activates 1D Left/Right scrub without entering 2D dim mode.
             if (abs(travelX) >= activationPx && abs(travelX) > abs(travelY)) {
                 scrubbing = true
-                scrubStartedAt = change.uptimeMillis
-                accumulator = 0f
-                // Step once on activation rather than only arming the accumulator. Crossing
-                // the threshold is already an unambiguous sideways intent, and making the
-                // user travel the activation distance *and then* a full step before anything
-                // moved would put roughly 32dp of dead travel at the start of every scrub.
-                onScrub(if (travelX > 0f) 1 else -1, true)
-                lastHapticAt = change.uptimeMillis
+                is2DTrackpad = false
+                scrubStartedAt = uptimeMs
+                accumulatorX = 0f
+                accumulatorY = 0f
+                onScrub(if (travelX > 0f) CursorMove.RIGHT else CursorMove.LEFT, true)
+                lastHapticAt = uptimeMs
+                return true
             }
+            if (maxDrift > holdSlopPx) {
+                holdCancelled = true
+            }
+            return false
         }
 
-        if (scrubbing) {
-            accumulator += delta.x
-            val held = change.uptimeMillis - scrubStartedAt
-            val step = stepPxFor(held)
-            while (abs(accumulator) >= step && step > 0f) {
-                val direction = if (accumulator > 0f) 1 else -1
-                // Throttled, not per-step. At the accelerated end a fast drag crosses a step
-                // every few milliseconds, and an unthrottled buzz there stops being discrete
-                // feedback and becomes one continuous vibration -- which conveys nothing and
-                // is unpleasant to hold.
-                val hapticDue = change.uptimeMillis - lastHapticAt >= SCRUB_HAPTIC_MIN_INTERVAL_MS
-                onScrub(direction, hapticDue)
-                if (hapticDue) lastHapticAt = change.uptimeMillis
-                accumulator -= direction * step
-            }
-            // Claim the events so no ancestor can also read this drag as a scroll.
-            change.consume()
+        accumulatorX += dx
+        val held = (uptimeMs - scrubStartedAt).coerceAtLeast(0L)
+        val stepX = stepPxFor(held)
+        while (abs(accumulatorX) >= stepX && stepX > 0f) {
+            val dir = if (accumulatorX > 0f) CursorMove.RIGHT else CursorMove.LEFT
+            val hapticDue = uptimeMs - lastHapticAt >= SCRUB_HAPTIC_MIN_INTERVAL_MS
+            onScrub(dir, hapticDue)
+            if (hapticDue) lastHapticAt = uptimeMs
+            accumulatorX -= (if (accumulatorX > 0f) 1f else -1f) * stepX
         }
 
-        if (!change.pressed) break
+        if (is2DTrackpad && verticalStepPx > 0f) {
+            accumulatorY += dy
+            while (abs(accumulatorY) >= verticalStepPx) {
+                val dir = if (accumulatorY > 0f) CursorMove.DOWN else CursorMove.UP
+                val hapticDue = uptimeMs - lastHapticAt >= SCRUB_HAPTIC_MIN_INTERVAL_MS
+                onScrub(dir, hapticDue)
+                if (hapticDue) lastHapticAt = uptimeMs
+                accumulatorY -= (if (accumulatorY > 0f) 1f else -1f) * verticalStepPx
+            }
+        }
+        return true
     }
 
-    // A press that never became a scrub is still an ordinary space. The elapsed time is not
-    // consulted: resting on the space bar without moving should type one space, not none.
-    if (!scrubbing) {
-        onTap()
-    } else {
-        // Once, at the end: the caret has stopped, so the typing state can be re-read there.
-        onScrub(0, false)
+    /** Called when the stationary [TRACKPAD_HOLD_MS] timer expires while finger is still down. */
+    fun onHoldTimeout(uptimeMs: Long): Boolean {
+        if (scrubbing || holdCancelled) return false
+        scrubbing = true
+        is2DTrackpad = true
+        scrubStartedAt = uptimeMs
+        accumulatorX = 0f
+        accumulatorY = 0f
+        lastHapticAt = uptimeMs
+        onTrackpadActiveChange(true)
+        onTrackpadEntered()
+        return true
+    }
+
+    /** Cleans up any active 2D visual cue; safe to invoke inside `finally`. */
+    fun releaseVisualState() {
+        if (is2DTrackpad) {
+            is2DTrackpad = false
+            onTrackpadActiveChange(false)
+        }
     }
 }
 
-/** Floor between scrub haptics, so the accelerated end does not become a continuous buzz. */
-private const val SCRUB_HAPTIC_MIN_INTERVAL_MS = 28L
+/**
+ * Space-bar gesture detector supporting:
+ * - quick tap -> [onTap] (commits space)
+ * - immediate sideways drag past [activationPx] -> 1D horizontal scrub (`LEFT` / `RIGHT`)
+ * - stationary hold for [TRACKPAD_HOLD_MS] -> 2D trackpad (`LEFT`/`RIGHT`/`UP`/`DOWN`) with visual
+ *   dim callback [onTrackpadActiveChange] and haptic confirmation [onTrackpadEntered].
+ */
+internal suspend fun AwaitPointerEventScope.runScrub(
+    activationPx: Float,
+    verticalStepPx: Float,
+    holdSlopPx: Float,
+    stepPxFor: (Long) -> Float,
+    onScrub: (CursorMove?, Boolean) -> Unit,
+    onTrackpadActiveChange: (Boolean) -> Unit = {},
+    onTrackpadEntered: () -> Unit = {},
+    onTap: () -> Unit,
+) {
+    val tracker =
+        SpacebarScrubTracker(
+            activationPx = activationPx,
+            verticalStepPx = verticalStepPx,
+            holdSlopPx = holdSlopPx,
+            stepPxFor = stepPxFor,
+            onScrub = onScrub,
+            onTrackpadActiveChange = onTrackpadActiveChange,
+            onTrackpadEntered = onTrackpadEntered,
+        )
+    var releasedCleanly = false
+    var lastEventUptimeMs = 0L
+
+    try {
+        val holdWindowResult =
+            withTimeoutOrNull(TRACKPAD_HOLD_MS) {
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull() ?: return@withTimeoutOrNull false
+                    lastEventUptimeMs = change.uptimeMillis
+                    val delta = change.positionChange()
+                    if (tracker.onMove(delta.x, delta.y, change.uptimeMillis)) {
+                        change.consume()
+                    }
+                    if (!change.pressed) {
+                        releasedCleanly = true
+                        return@withTimeoutOrNull true
+                    }
+                    if (tracker.scrubbing || tracker.holdCancelled) {
+                        return@withTimeoutOrNull false
+                    }
+                }
+                @Suppress("UNREACHABLE_CODE")
+                false
+            }
+
+        if (holdWindowResult == null) {
+            tracker.onHoldTimeout(lastEventUptimeMs)
+        }
+
+        if (!releasedCleanly) {
+            while (true) {
+                val event = awaitPointerEvent()
+                val change = event.changes.firstOrNull() ?: break
+                lastEventUptimeMs = change.uptimeMillis
+                val delta = change.positionChange()
+                if (tracker.onMove(delta.x, delta.y, change.uptimeMillis)) {
+                    change.consume()
+                }
+                if (!change.pressed) {
+                    releasedCleanly = true
+                    break
+                }
+            }
+        }
+    } finally {
+        tracker.releaseVisualState()
+    }
+
+    if (tracker.scrubbing) {
+        onScrub(null, false)
+    } else if (releasedCleanly) {
+        onTap()
+    }
+}

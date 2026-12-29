@@ -44,7 +44,8 @@ internal fun Modifier.keyGestures(
     keyBounds: () -> Rect,
     onCommit: (String) -> Unit,
     pressed: MutableState<Boolean>,
-    onScrub: (Int, Boolean) -> Unit = { _, _ -> },
+    onScrub: (CursorMove?, Boolean) -> Unit = { _, _ -> },
+    onTrackpadActiveChange: (Boolean) -> Unit = {},
     onDeleteWord: () -> Unit = {},
     glide: GlideTracker? = null,
     onGlide: (com.uncoalesced.stickykeys.keyboardcore.domain.engine.GlideStroke) -> Unit = {},
@@ -133,8 +134,12 @@ internal fun Modifier.keyGestures(
                     outcome = PressOutcome.SCRUB
                     runScrub(
                         activationPx = SCRUB_ACTIVATION_DP.dp.toPx(),
+                        verticalStepPx = TRACKPAD_VERTICAL_STEP_DP.dp.toPx(),
+                        holdSlopPx = TRACKPAD_HOLD_SLOP_DP.dp.toPx(),
                         stepPxFor = { held -> scrubStepDp(held).dp.toPx() },
                         onScrub = onScrub,
+                        onTrackpadActiveChange = onTrackpadActiveChange,
+                        onTrackpadEntered = { haptics?.performSubtleTapHaptic() },
                         onTap = { commitKey(activeKeyOutput) },
                     )
                     return@awaitEachGesture

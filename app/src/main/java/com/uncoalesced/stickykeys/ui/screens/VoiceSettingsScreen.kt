@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -686,22 +685,7 @@ private fun VoiceModelCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        if (row.isActive) {
-                            FilledTonalButton(
-                                onClick = {},
-                                enabled = false,
-                                contentPadding = CompactButtonPadding,
-                                colors =
-                                    ButtonDefaults.filledTonalButtonColors(
-                                        disabledContainerColor =
-                                            StickyKeysTheme.colors.primary.copy(alpha = 0.14f),
-                                        disabledContentColor = StickyKeysTheme.colors.accentText,
-                                    ),
-                                modifier = Modifier.heightIn(min = 36.dp),
-                            ) {
-                                Text(text = "Active", maxLines = 1, softWrap = false)
-                            }
-                        } else {
+                        if (!row.isActive) {
                             OutlinedButton(
                                 onClick = onUse,
                                 contentPadding = CompactButtonPadding,

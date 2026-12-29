@@ -369,6 +369,90 @@ class InputConnectionControllerTest {
     }
 
     @Test
+    fun `multiline moveCursor UP and DOWN dispatches DPAD events on soft-wrapped text`() {
+        val ic =
+            RecordingInputConnection(
+                initialText = "One two three four five six seven eight",
+                initialSelStart = 18,
+                initialSelEnd = 18,
+            )
+        val controller = InputConnectionController()
+        controller.onStartInput(
+            textEditor(
+                pkg = "com.example.notes",
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE,
+                selStart = 18,
+            ),
+        )
+
+        assertTrue(controller.moveCursor(ic, CursorMove.UP))
+        assertTrue(controller.moveCursor(ic, CursorMove.DOWN))
+        assertEquals(
+            listOf(
+                KeyEvent.KEYCODE_DPAD_UP,
+                KeyEvent.KEYCODE_DPAD_UP,
+                KeyEvent.KEYCODE_DPAD_DOWN,
+                KeyEvent.KEYCODE_DPAD_DOWN,
+            ),
+            ic.sentKeyEvents.map { it.keyCode },
+        )
+    }
+
+    @Test
+    fun `vertical moveCursor refuses at doc start and doc end without sending DPAD`() {
+        val atStart = RecordingInputConnection("hello world", initialSelStart = 0)
+        val atEnd = RecordingInputConnection("hello world", initialSelStart = 11)
+        val controller = InputConnectionController()
+        controller.onStartInput(
+            textEditor(
+                pkg = "com.example.notes",
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE,
+                selStart = 0,
+            ),
+        )
+        var refused = 0
+
+        assertFalse(controller.moveCursor(atStart, CursorMove.UP) { refused++ })
+        assertTrue(atStart.sentKeyEvents.isEmpty())
+        assertEquals(1, refused)
+
+        controller.onStartInput(
+            textEditor(
+                pkg = "com.example.notes",
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE,
+                selStart = 11,
+            ),
+        )
+        assertFalse(controller.moveCursor(atEnd, CursorMove.DOWN) { refused++ })
+        assertTrue(atEnd.sentKeyEvents.isEmpty())
+        assertEquals(2, refused)
+    }
+
+    @Test
+    fun `single-line and sensitive fields never dispatch DPAD for vertical moves`() {
+        val singleLineIc = RecordingInputConnection("hello world", initialSelStart = 5)
+        val passwordIc = RecordingInputConnection("secret text", initialSelStart = 5)
+        val controller = InputConnectionController()
+
+        controller.onStartInput(textEditor("com.example.notes", selStart = 5))
+        assertFalse(controller.moveCursor(singleLineIc, CursorMove.UP))
+        assertTrue(singleLineIc.sentKeyEvents.isEmpty())
+
+        controller.onStartInput(
+            textEditor(
+                pkg = "com.example.bank",
+                inputType =
+                    InputType.TYPE_CLASS_TEXT or
+                        InputType.TYPE_TEXT_VARIATION_PASSWORD or
+                        InputType.TYPE_TEXT_FLAG_MULTI_LINE,
+                selStart = 5,
+            ),
+        )
+        assertFalse(controller.moveCursor(passwordIc, CursorMove.UP))
+        assertTrue(passwordIc.sentKeyEvents.isEmpty())
+    }
+
+    @Test
     fun `composing updates predict caret for normal and cursor-0 retry round-trips`() {
         val ic =
             RecordingInputConnection(

@@ -16,12 +16,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
@@ -170,7 +172,9 @@ internal fun KeyboardRowsView(
     hasBackgroundImage: Boolean,
     onKeyPress: (String) -> Unit,
     modifier: Modifier = Modifier,
-    onScrub: (Int, Boolean) -> Unit = { _, _ -> },
+    onScrub: (CursorMove?, Boolean) -> Unit = { _, _ -> },
+    onTrackpadActiveChange: (Boolean) -> Unit = {},
+    trackpadActiveState: State<Boolean>? = null,
     onDeleteWord: () -> Unit = {},
     glide: GlideTracker? = null,
     onGlide: (com.uncoalesced.stickykeys.keyboardcore.domain.engine.GlideStroke) -> Unit = {},
@@ -249,7 +253,21 @@ internal fun KeyboardRowsView(
                     // Rows share whatever height is left after the suggestion strip rather than
                     // each claiming a fixed key height. That is what lets the same layout work in
                     // a short landscape window without overflowing it.
-                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    // In 2D spacebar trackpad mode, softly dim rows above the spacebar via
+                    // graphicsLayer (zero recompositions) as an iOS-style trackpad cue.
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .then(
+                                if (rowIndex < rows.lastIndex && trackpadActiveState != null) {
+                                    Modifier.graphicsLayer {
+                                        alpha = if (trackpadActiveState.value) 0.30f else 1f
+                                    }
+                                } else {
+                                    Modifier
+                                },
+                            ),
                 ) {
                     for (cell in cells.cells) {
                         val keyDef = cell.key
@@ -299,6 +317,7 @@ internal fun KeyboardRowsView(
                             onKeyPress = onKeyPress,
                             onKeyRevoke = onKeyRevoke,
                             onScrub = onScrub,
+                            onTrackpadActiveChange = onTrackpadActiveChange,
                             drawInset = cell.inset,
                             onTouchPress = onTouchPress,
                             gradientEndColor =

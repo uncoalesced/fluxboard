@@ -4,6 +4,7 @@ package com.uncoalesced.stickykeys.transfer.migration
 import com.uncoalesced.stickykeys.transfer.crypto.CryptoManager
 import com.uncoalesced.stickykeys.transfer.pairing.PairingManager
 import com.uncoalesced.stickykeys.transfer.pairing.PairingToken
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -54,6 +55,7 @@ class MigrationServer
         private val _state = MutableStateFlow<MigrationServerState>(MigrationServerState.Idle)
         val state: StateFlow<MigrationServerState> = _state.asStateFlow()
 
+        @Volatile
         private var serverSocket: ServerSocket? = null
 
         /**
@@ -186,11 +188,15 @@ class MigrationServer
                     serverSocket?.close()
 
                     _state.value = MigrationServerState.Success
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     if (!stopRequested) {
                         _state.value = MigrationServerState.Error(e.message ?: "Server Error")
                     }
-                    serverSocket?.close()
+                } finally {
+                    runCatching { serverSocket?.close() }
+                    serverSocket = null
                 }
             }
 

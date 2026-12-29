@@ -181,25 +181,18 @@ internal fun rememberDeleteWordHandler(
     }
 
 /**
- * Space-bar scrub: one caret step per call, in the direction given, and a resync on direction 0,
- * which [runScrub] sends once when the scrub ends.
- *
- * Remembered for the same reason as the key-press handler: an unmemoized lambda here is
- * a fresh instance every recomposition, which hands the space bar a changed parameter and
- * takes the whole grid out of skipping.
+ * Space-bar scrub / 2D trackpad: one caret step per call, and a resync on `null`,
+ * which [runScrub] sends once when the gesture ends.
  */
 @Composable
 internal fun rememberScrubHandler(
     keyboardController: KeyboardController,
     typingViewModel: TypingViewModel,
     phantomSpace: PhantomSpaceController? = null,
-): (Int, Boolean) -> Unit =
+): (CursorMove?, Boolean) -> Unit =
     remember(keyboardController, typingViewModel, phantomSpace) {
-        scrub@{ direction: Int, withHaptic: Boolean ->
-            if (direction == 0) {
-                // The scrub ended. Its steps are predicted moves, so nothing resynced the typing
-                // model on the way: one read here puts the word and the capitalization back in
-                // step with where the caret stopped. Learns nothing.
+        scrub@{ move: CursorMove?, withHaptic: Boolean ->
+            if (move == null) {
                 typingViewModel.onEditorContextChanged(
                     keyboardController.textBeforeCursor(WORD_CONTEXT_CHARS),
                 )
@@ -207,23 +200,33 @@ internal fun rememberScrubHandler(
             }
             if (withHaptic) typingViewModel.performKeyPressHaptic()
             phantomSpace?.onCaretMoved()
-            // moveCursor, never a DPAD key event. An arrow the editor cannot consume --
-            // which is exactly what a scrub run to either end of the text produces -- is
-            // handed to the host window's focus search, and the text field loses focus.
-            // That is why the drag worked but releasing it left the field.
-            keyboardController.moveCursor(
-                if (direction > 0) CursorMove.RIGHT else CursorMove.LEFT,
-            )
-            // Whatever word was being tracked is no longer under the caret, so the
-            // autocorrect buffer has to be dropped -- otherwise the next space would
-            // rewrite text somewhere else entirely.
-            //
-            // Abandoned, not finished. This runs once per caret step, and onWordFinished
-            // *learns* what it clears, so scrubbing out of the middle of a word was
-            // writing the fragment under the caret into the personal dictionary -- where,
-            // after two sightings, PredictionEngine starts treating it as a word the user
-            // means and stops correcting it.
+            keyboardController.moveCursor(move, extend = false)
             typingViewModel.onWordAbandoned()
+        }
+    }
+
+/**
+ * Navigation arrow key handler: clears phantom space, abandons active word tracking, moves the
+ * caret, and resyncs editor context so subsequent typing stays aligned with the new position.
+ */
+@Composable
+internal fun rememberNavArrowHandler(
+    keyboardController: KeyboardController,
+    typingViewModel: TypingViewModel,
+    phantomSpace: PhantomSpaceController? = null,
+    hasDownHaptics: Boolean = true,
+): (CursorMove) -> Unit =
+    remember(keyboardController, typingViewModel, phantomSpace, hasDownHaptics) {
+        { move: CursorMove ->
+            if (!hasDownHaptics) {
+                typingViewModel.performKeyPressHaptic()
+            }
+            phantomSpace?.onCaretMoved()
+            keyboardController.moveCursor(move, extend = false)
+            typingViewModel.onWordAbandoned()
+            typingViewModel.onEditorContextChanged(
+                keyboardController.textBeforeCursor(WORD_CONTEXT_CHARS),
+            )
         }
     }
 

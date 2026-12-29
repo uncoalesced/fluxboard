@@ -441,7 +441,9 @@ class InputConnectionController(
     }
 
     /**
-     * Moves the caret inside [ic] via `setSelection`, never producing focus-escaping DPAD keys.
+     * Moves the caret inside [ic]. Uses `setSelection` for horizontal/document navigation and
+     * boundary-guarded vertical DPAD key events in multiline fields so `UP`/`DOWN` follow visual
+     * wrapped lines instead of skipping whole newline-delimited paragraphs.
      */
     fun moveCursor(
         ic: InputConnection?,
@@ -461,6 +463,39 @@ class InputConnectionController(
             val around = textAroundSelectionEnd(before, after, selected, selStart, selEnd, scan)
             before = around.first
             after = around.second
+        }
+
+        if (move == CursorMove.UP || move == CursorMove.DOWN) {
+            val atBoundary =
+                (move == CursorMove.UP && before.isEmpty()) ||
+                    (move == CursorMove.DOWN && after.isEmpty())
+            if (atBoundary) {
+                if (!caretMoveRefused) {
+                    caretMoveRefused = true
+                    onLimitRefused()
+                }
+                return false
+            }
+            val allowVisualDpad =
+                !activeProfile.isSensitive &&
+                    !activeProfile.isUriOrEmailOrCode &&
+                    (activeProfile.isMultiline || before.contains('\n') || after.contains('\n'))
+            if (allowVisualDpad) {
+                caretMoveRefused = false
+                phantomSpace.onCaretMoved()
+                if (isComposing) {
+                    finishComposingText(ic)
+                }
+                val keyCode =
+                    if (move == CursorMove.UP) {
+                        KeyEvent.KEYCODE_DPAD_UP
+                    } else {
+                        KeyEvent.KEYCODE_DPAD_DOWN
+                    }
+                if (sendDpadVertical(ic, keyCode, extend)) {
+                    return true
+                }
+            }
         }
 
         val target =
@@ -596,6 +631,75 @@ class InputConnectionController(
             editorInfo.imeOptions == lastImeOptions &&
             editorInfo.initialSelStart == lastInitialSelStart &&
             editorInfo.initialSelEnd == lastInitialSelEnd
+
+    private fun sendDpadVertical(
+        ic: InputConnection,
+        keyCode: Int,
+        extend: Boolean,
+    ): Boolean {
+        val now = uptimeMillis()
+        val flags = KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE
+        val meta = if (extend) KeyEvent.META_SHIFT_ON else 0
+        if (extend) {
+            ic.sendKeyEvent(
+                KeyEvent(
+                    now,
+                    now,
+                    KeyEvent.ACTION_DOWN,
+                    KeyEvent.KEYCODE_SHIFT_LEFT,
+                    0,
+                    KeyEvent.META_SHIFT_ON,
+                    KeyCharacterMap.VIRTUAL_KEYBOARD,
+                    0,
+                    flags,
+                ),
+            )
+        }
+        val down =
+            ic.sendKeyEvent(
+                KeyEvent(
+                    now,
+                    now,
+                    KeyEvent.ACTION_DOWN,
+                    keyCode,
+                    0,
+                    meta,
+                    KeyCharacterMap.VIRTUAL_KEYBOARD,
+                    0,
+                    flags,
+                ),
+            )
+        val up =
+            ic.sendKeyEvent(
+                KeyEvent(
+                    now,
+                    now,
+                    KeyEvent.ACTION_UP,
+                    keyCode,
+                    0,
+                    meta,
+                    KeyCharacterMap.VIRTUAL_KEYBOARD,
+                    0,
+                    flags,
+                ),
+            )
+        if (extend) {
+            ic.sendKeyEvent(
+                KeyEvent(
+                    now,
+                    now,
+                    KeyEvent.ACTION_UP,
+                    KeyEvent.KEYCODE_SHIFT_LEFT,
+                    0,
+                    0,
+                    KeyCharacterMap.VIRTUAL_KEYBOARD,
+                    0,
+                    flags,
+                ),
+            )
+        }
+        return down || up
+    }
 
     private fun sendRawEnter(ic: InputConnection): Boolean {
         val now = uptimeMillis()

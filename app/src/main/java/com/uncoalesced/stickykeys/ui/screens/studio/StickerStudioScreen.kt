@@ -1038,24 +1038,14 @@ fun StickerStudioScreen(
                             }
                         }
 
-                        // Busy overlay during cutout inference
+                        // Aurora overlay during cutout inference (light/dark aware)
                         if (cutoutState is StudioCutoutState.Running) {
                             val running = cutoutState as StudioCutoutState.Running
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .fillMaxSize()
-                                        .background(Color.Black.copy(alpha = 0.45f)),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    CircularProgressIndicator(
-                                        color = StickyKeysTheme.colors.primary,
-                                    )
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    Text(running.phaseLabel, color = Color.White)
-                                }
-                            }
+                            CutoutAuroraOverlay(
+                                phaseLabel = running.phaseLabel,
+                                isLightTheme = StickyKeysTheme.colors.isLight,
+                                modifier = Modifier.fillMaxSize(),
+                            )
                         }
                     }
                 }
@@ -1311,7 +1301,7 @@ private fun CutoutControls(
                     }
                 }
                 Text(
-                    "Done in ${cutoutState.inferenceMs} ms",
+                    formatCutoutDuration(cutoutState.inferenceMs),
                     style = MaterialTheme.typography.bodySmall,
                     fontFamily = FluxMono,
                     color = StickyKeysTheme.colors.onSurfaceVariant,
@@ -1436,21 +1426,7 @@ private fun CropControls(
                 )
             }
         }
-        // Row 2: Shape masks (Rect, Rounded, Circle)
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CropShapeMask.entries.forEach { m ->
-                FilterChip(
-                    selected = mask == m,
-                    onClick = { onMaskChange(m) },
-                    label = { Text(m.label, maxLines = 1) },
-                )
-            }
-        }
-        // Row 3: Transform controls (with Reset inside scrollable row) + pinned Apply
+        // Row 2: Shape masks (Rect, Rounded, Circle) + angle badge + pinned Reset
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1461,23 +1437,12 @@ private fun CropControls(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OutlinedButton(
-                    onClick = onRotateLeft,
-                    enabled = !isSaving,
-                    contentPadding = compactBtnPadding,
-                    colors = if (normalizedRotation != 0) activeBtnColors else defaultBtnColors,
-                    border = if (normalizedRotation != 0) activeBorder else defaultBorder,
-                ) {
-                    Text("-90", maxLines = 1)
-                }
-                OutlinedButton(
-                    onClick = onRotateRight,
-                    enabled = !isSaving,
-                    contentPadding = compactBtnPadding,
-                    colors = if (normalizedRotation != 0) activeBtnColors else defaultBtnColors,
-                    border = if (normalizedRotation != 0) activeBorder else defaultBorder,
-                ) {
-                    Text("+90", maxLines = 1)
+                CropShapeMask.entries.forEach { m ->
+                    FilterChip(
+                        selected = mask == m,
+                        onClick = { onMaskChange(m) },
+                        label = { Text(m.label, maxLines = 1) },
+                    )
                 }
                 if (normalizedRotation != 0) {
                     Surface(
@@ -1495,10 +1460,49 @@ private fun CropControls(
                         )
                     }
                 }
+            }
+            TextButton(
+                onClick = onReset,
+                enabled = isCropModified && !isSaving,
+                contentPadding = compactBtnPadding,
+            ) {
+                Text("Reset", maxLines = 1)
+            }
+        }
+        // Row 3: Transform controls + pinned Apply (zero clipping at 360-411dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val transformBtnPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                OutlinedButton(
+                    onClick = onRotateLeft,
+                    enabled = !isSaving,
+                    contentPadding = transformBtnPadding,
+                    colors = if (normalizedRotation != 0) activeBtnColors else defaultBtnColors,
+                    border = if (normalizedRotation != 0) activeBorder else defaultBorder,
+                ) {
+                    Text("-90", maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = onRotateRight,
+                    enabled = !isSaving,
+                    contentPadding = transformBtnPadding,
+                    colors = if (normalizedRotation != 0) activeBtnColors else defaultBtnColors,
+                    border = if (normalizedRotation != 0) activeBorder else defaultBorder,
+                ) {
+                    Text("+90", maxLines = 1)
+                }
                 OutlinedButton(
                     onClick = onFlipH,
                     enabled = !isSaving,
-                    contentPadding = compactBtnPadding,
+                    contentPadding = transformBtnPadding,
                     colors = if (flipHorizontal) activeBtnColors else defaultBtnColors,
                     border = if (flipHorizontal) activeBorder else defaultBorder,
                     modifier = Modifier.semantics { selected = flipHorizontal },
@@ -1508,19 +1512,12 @@ private fun CropControls(
                 OutlinedButton(
                     onClick = onFlipV,
                     enabled = !isSaving,
-                    contentPadding = compactBtnPadding,
+                    contentPadding = transformBtnPadding,
                     colors = if (flipVertical) activeBtnColors else defaultBtnColors,
                     border = if (flipVertical) activeBorder else defaultBorder,
                     modifier = Modifier.semantics { selected = flipVertical },
                 ) {
                     Text("Flip V", maxLines = 1)
-                }
-                TextButton(
-                    onClick = onReset,
-                    enabled = isCropModified && !isSaving,
-                    contentPadding = compactBtnPadding,
-                ) {
-                    Text("Reset", maxLines = 1)
                 }
             }
             Button(

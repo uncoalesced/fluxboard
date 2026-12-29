@@ -260,6 +260,13 @@ class ThemeManager
             }
         }
 
+        /** Fire-and-forget save on ThemeManager's own scope (survives ViewModel teardown). */
+        fun saveCustomThemeAsync(theme: KeyboardTheme) {
+            coroutineScope.launch {
+                saveCustomTheme(theme)
+            }
+        }
+
         suspend fun deleteCustomTheme(themeId: String) {
             withContext(Dispatchers.IO) {
                 if (themeId.startsWith("preset_")) return@withContext // Prevent deleting presets

@@ -150,7 +150,7 @@
       "tier": "CLASS_C",
       "architecture": "TRANSDUCER",
       "languageTag": "en",
-      "diskBytes": 670576850,
+      "diskBytes": 670601803,
       "estimatedRuntimeRamMb": 550,
       "supportsDialects": [
         "en-US",
@@ -170,8 +170,14 @@
         {
           "localName": "encoder.int8.onnx",
           "releaseAssetName": "parakeet-tdt-0.6b-redux-int8-encoder.int8.onnx",
-          "sizeBytes": 652282360,
-          "sha256": "0e5c5c4f3de20f2a21b90eff9dc41140a222ae1ee6478f620b7481aaab49d67b"
+          "sizeBytes": 42486897,
+          "sha256": "30217e6dd12b1c77133e311f156695576576b8acc1b59f3845beb7c0a9eae8a0"
+        },
+        {
+          "localName": "encoder.int8.weights",
+          "releaseAssetName": "parakeet-tdt-0.6b-redux-int8-encoder.int8.weights",
+          "sizeBytes": 609820416,
+          "sha256": "4e47237aef46d5a50fa09417b004f3bd1daffc5ead2687d4b7664ac9b9edb332"
         },
         {
           "localName": "decoder.int8.onnx",

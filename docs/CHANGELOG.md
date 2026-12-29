@@ -23,87 +23,114 @@ so read that section as everything after the `v0.1.1-ALPHA` tag. `v0.1.3` and
 `v1.0.0-beta-03` (`versionCode = 18`, `arm64-v8a` only, `minSdk = 26`, `compileSdk = 36`,
 `targetSdk = 37`) uses the same release signing certificate as `v1.0.0-beta-02` and
 `v1.0.0-testing`, so it upgrades in place without losing learned data, themes, layouts, or
-stickers. 32-bit `armeabi-v7a` APK splits are omitted for `v1.0.0-beta-03`.
+stickers. We omitted 32-bit `armeabi-v7a` splits for this release.
 
 ### Added
 
-- **Shared Rust native core (`:native-core` / `libfluxboard_core.so`):** New 7th Gradle module built
-  with `panic = "unwind"` JNI guards and 16 KB ELF page alignment (`arm64-v8a`: `649.5 KB` /
-  `665,080` bytes). Houses three subsystems with transparent Kotlin fallbacks:
-  - `decoder`: Zero-copy `mmap` decoder over uncompressed `"FLC2"`/`"FLB2"` assets, routed via
-    `DecodeCoordinator` and `RustDecoderEngine`. Measured on `ReplayHarness`: `94.1%` Top-1,
-    `96.2%` held-out Top-1, `98.0%` Top-3, `100%` across `long_glide`, `short_glide`,
+- **Shared Rust native core (`:native-core` / `libfluxboard_core.so`):** We added a 7th Gradle
+  module built with `panic = "unwind"` JNI guards and 16 KB ELF page alignment (`arm64-v8a`:
+  `649.5 KB`, `665,080` bytes). It houses three subsystems with Kotlin fallbacks:
+  - `decoder`: Zero-copy `mmap` decoder over uncompressed `"FLC2"` and `"FLB2"` assets, routed
+    through `DecodeCoordinator` and `RustDecoderEngine`. On `ReplayHarness` we measured `94.1%`
+    Top-1, `96.2%` held-out Top-1, `98.0%` Top-3, `100%` across `long_glide`, `short_glide`,
     `contractions`, and `regional`, `10/10` Bloom cases, `0.54 ms` tap P95, and `0.28 ms` glide P95.
-  - `sticker_fx`: Fast Euclidean distance transform and matte/outline post-processing for sticker
+  - `sticker_fx`: Euclidean distance transform and matte/outline post-processing for sticker
     cutouts.
   - `gif_encoder`: Pure-Rust `std` GIF89a encoder (Median-Cut quantization, Floyd-Steinberg
-    dithering, 12-bit LZW) with zero new Cargo crates or `.so` libraries, replacing `gifkt-jvm`.
-- **Two-tier permissive dictionary & LM (`"FLC2"` / `"FLB2"`, 209k+ entries):** Replaced legacy
-  `count_1w.txt`/`count_2w.txt` and gazetteer scripts with strictly Apache-2.0, MIT, and Public
+    dithering, 12-bit LZW) with zero new Cargo crates or extra `.so` libraries. It replaces
+    `gifkt-jvm`.
+- **Two-tier permissive dictionary and LM (`"FLC2"` / `"FLB2"`, 209k+ entries):** We replaced the
+  legacy `count_1w.txt`/`count_2w.txt` and gazetteer scripts with Apache-2.0, MIT, and Public
   Domain sources (AOSP LatinIME `en_US`/`en_GB`, SCOWL 2020.12.07 + VarCon capped at level 70,
-  12Dicts 6.0.2, CSpell English/software-terms, US Census 1990 names, GammaCorpus v2 50k, and
-  FluxBoard's formal Indian English delta), packaged as one shared core (`dict_en_core.flc2`),
-  five compact regional deltas (`dict_delta_en_*.flc2`), and `bigram_lm.flb2`. Full notices added
-  in `THIRD_PARTY_NOTICES.txt` and the in-app **Third-party notices & credits** dialog.
-- **`InputConnectionController` & 4 editor strategies:** Centralized composing state,
+  12Dicts 6.0.2, CSpell English/software-terms, US Census 1990 names, GammaCorpus v2 50k, and our
+  formal Indian English delta). Assets ship as `dict_en_core.flc2`, five regional deltas
+  (`dict_delta_en_*.flc2`), and `bigram_lm.flb2`. Notices live in `THIRD_PARTY_NOTICES.txt` and the
+  in-app notices dialog.
+- **`InputConnectionController` and 4 editor strategies:** We centralized composing state,
   `PhantomSpaceController`, predicted-caret tracking, API 33/34 dispatch, password/PIN isolation,
   and a runtime `useComposingMode` kill-switch across `StandardComposingStrategy`,
   `ChatEditorStrategy`, `ChromiumWebViewStrategy`, and `TerminalLiteralStrategy`.
-- **`BloomRejectionCache` & `BloomMemoryVault` v3:** Bounded, persistent `(typedLower, wrongLower)`
-  rejection cache so reverting an autocorrection suppresses only that pair instead of penalizing
-  the candidate globally; cleared by **Clear learned data** (now also calling
-  `RustDecoderEngine.clearBloom()`) and isolated in password/PIN/incognito fields.
-- **Unified 7-tab `StickerStudioScreen` & unified GIF Maker:** Replaced the separate legacy
-  `crop`/`cutout`/`erase`/`save`/`edit`/`convert_video` screens with a full-screen 7-tab editor
-  (`Cutout`, `Erase`, `Crop`, `Outline`, `Text`, `Filters`, `Export`) featuring live outline/shadow
-  preview, unclipped Crop aspect/shape rows with scrim and L-shaped corner handles, live
-  rotate+flip preview matching `applyCropAndTransform` on `Apply`, exact Text font-floor and
-  unscaled stroke preview parity, and high-contrast dark color swatch rings. Replaced the broken
-  video converter with a unified full-screen GIF Maker (`GifMakerViewModel`) respecting
-  `AppPreferences.defaultExportFormat` (`image/gif` / `image/webp`), enforcing `minFrames >= 2`
-  with `MediaMetadataRetriever` fallback, and memory-safe animated playback in both the IME picker
-  and Stickers Library (`AnimatedGifPreviewDialog`).
-- **Pure-Kotlin `AnimatedWebPMuxer` (RFC 9649):** Zero-dependency animated WebP muxer over
-  Android's built-in WebP encoder, removing the third-party `webp-android` native `.so` dependency.
-- **32 theme presets, emoji suggestions & Test Keyboard overlay:** Expanded theme gallery to 32
-  presets, added inline emoji suggestions decoupled from autocorrect commit, and added a Test
-  Keyboard overlay (`KeyboardTestOverlay`, hidden on `voice_settings` to prevent overlap).
+- **`BloomRejectionCache` and `BloomMemoryVault` v3:** A bounded `(typedLower, wrongLower)`
+  rejection cache keeps a reverted autocorrection from penalizing the word globally. It stays
+  isolated in password, PIN, and incognito fields. Wiping learned data now calls
+  `RustDecoderEngine.clearBloom()` to clear native memory immediately.
+- **Hold-first 2D spacebar trackpad:** Holding the spacebar still for `220 ms` enters 4-way
+  trackpad mode (Left, Right, Up, Down) with a haptic tick and a subtle `graphicsLayer` dim on the
+  key rows above the spacebar (zero recompositions). Quick taps still type a space, and immediate
+  `18 dp` sideways drags still trigger 1D Left/Right scrubbing without dimming.
+- **Unified 7-tab `StickerStudioScreen` and GIF Maker:** We replaced the old multi-screen
+  `crop`/`cutout`/`erase`/`save`/`edit`/`convert_video` flow with one full-screen editor
+  (`Cutout`, `Erase`, `Crop`, `Outline`, `Text`, `Filters`, `Export`) that hides the bottom dock.
+  It adds debounced live outline/shadow previews, unclipped Crop aspect/shape rows with scrim and
+  L-shaped corner handles, live rotate+flip preview that matches `applyCropAndTransform` on
+  `Apply`, exact Text font-floor and unscaled stroke preview parity, and high-contrast rings on
+  dark color swatches. The unified GIF Maker (`GifMakerViewModel`) reads
+  `AppPreferences.defaultExportFormat` (`image/gif` or `image/webp`), enforces `minFrames >= 2`
+  with `MediaMetadataRetriever` fallback, and plays animated GIFs safely in both the IME picker
+  and `AnimatedGifPreviewDialog`.
+- **Cutout aurora overlay and seconds readout:** During background removal, `CutoutAuroraOverlay`
+  renders an animated aurora over the image with separate Light and Dark palettes (API 33+ AGSL
+  with `layout(color)` uniforms, plus a Compose `Canvas` fallback on API 26-32). When cutout
+  finishes, elapsed time prints in tenths of a second (for example, `28.1s to remove background`)
+  instead of milliseconds.
+- **Pure-Kotlin `AnimatedWebPMuxer` (RFC 9649):** We removed the third-party `webp-android`
+  native `.so` dependency in favor of Android's built-in WebP encoder with a pure-Kotlin muxer.
+- **32 theme presets, inline emoji suggestions, and Test Keyboard overlay:** We expanded the theme
+  gallery to 32 presets, added emoji suggestions decoupled from autocorrect commit, and added an
+  in-app Test Keyboard overlay (hidden on `voice_settings` to avoid overlap).
 
 ### Changed and Fixed
 
-- **Voice typing stability & UI streamlining:** Fixed the API 33+ `VoiceAuroraOverlay` crash by
-  adding `layout(color)` to `uColor0..uColor3` in `AURORA_AGSL` with safe fallback to
-  `FallbackAuroraCanvas`; streamlined `VoiceSettingsScreen` into a collapsible capability profile
-  strip, unified offline model list with `Auto` switch, compact dictation controls, collapsible
-  notices footer, and `88.dp` bottom scroll padding; released idle cached voice sessions before
-  deleting or replacing models in `VoiceModelStore`.
-- **Keyboard toolbar, navigation arrows, one-handed mode & iconography:** Reordered the top
-  toolbar to 6 non-redundant icons (`Sticker`, `Resize`, `Clipboard`, `<I>`, `Incognito`,
-  `Settings`); rendered the bottom arrow row as full theme-matched `KeyboardKey` keycaps; fixed
-  volume controls to stay open across repeated taps, continuously step on hold-repeat, suppress the
-  OS volume HUD, and close cleanly via `X`; framed left/right one-handed mode cleanly inside
-  docked rounded containers with aligned side rails; replaced the remaining suggestion-strip
-  padlock with the hat-and-glasses incognito icon; converted all favourite stars across library,
-  preview dialog, and IME picker to crisp vector heart icons with `48.dp` touch targets.
-- **Performance optimizations (P1-P8):** Decoupled emoji suggestion publication, lazy legacy
-  dictionary load when Rust decoder is active, shared 12 MB `StickerThumbnailCache`,
-  `drawWithCache` previews + `@Immutable` markers + `compose_compiler_config.conf`, async
-  `ThemeManager`/`LayoutManager` IO, hoisted key composition locals, `LazyColumn` + remembered
-  `NumberFormat` in `KeyboardSettingsScreen`, and allocation-free wire candidate scanning in
+- **Visual-line `Up`/`Down` navigation and arrow word-buffer sync:** `InputConnectionController`
+  used to jump strictly by hard `\n` characters, so `Up`/`Down` refused to move on soft-wrapped
+  single paragraphs and skipped wrapped lines across paragraphs. Multiline fields now send
+  boundary-guarded `KEYCODE_DPAD_UP`/`KEYCODE_DPAD_DOWN` events when the caret is not at the start
+  or end of the field, so focus stays locked inside the editor. `rememberNavArrowHandler` now
+  clears phantom space, abandons the active word, and resyncs editor context on every arrow tap.
+- **Voice typing crash fix and settings cleanup:** We added `layout(color)` to `uColor0..uColor3`
+  in `VoiceAuroraOverlay.kt` to fix the API 33+ `RuntimeShader.setColorUniform()` crash, with safe
+  fallback to `FallbackAuroraCanvas`. We streamlined `VoiceSettingsScreen` into a collapsible
+  device profile strip, unified model list with `Auto` switch, compact dictation controls,
+  collapsible notices footer, `88.dp` bottom scroll padding, and a single `"Active"` pill.
+  `VoiceModelStore` now releases idle cached voice sessions before deleting or replacing a model.
+- **Split external weights for `parakeet-tdt-0.6b-redux-int8`:** Updated `model_manifest.json`
+  to match upstream `k2-fsa/sherpa-onnx` (`encoder.int8.onnx` at `42,486,897` bytes plus
+  `encoder.int8.weights` at `609,820,416` bytes; `diskBytes = 670,601,803`). All 19 voice assets
+  on `models-v1` and `birefnet-lite-512-fp16.onnx` on `sticker-models-v1` return HTTP 200.
+- **Toolbar, arrows, one-handed mode, and icons:** We trimmed the top toolbar to 6 icons
+  (`Sticker`, `Resize`, `Clipboard`, `<I>`, `Incognito`, `Settings`), styled the bottom arrow row
+  with theme-matched `KeyboardKey` keycaps, fixed volume controls to stay open across repeated taps
+  with `pointerInput` hold-repeat and an `X` close button, framed left/right one-handed mode with
+  rounded inner corners and aligned side rails, swapped the suggestion-strip padlock for the
+  hat-and-glasses incognito icon, and switched all favourite stars to vector hearts with `48.dp`
+  touch targets.
+- **Sticker Studio Crop row layout:** Moved the rotation angle badge and `Reset` button onto the
+  Shape/Mask row so `-90`, `+90`, `Flip H`, `Flip V`, `Reset`, and `Apply` fit without clipping
+  at `1080x2400` (`360-411 dp`).
+- **Performance (P1-P8):** Decoupled emoji suggestions from `_suggestions`, lazy-loaded the
+  legacy dictionary when Rust decoder is active, shared a 12 MB `StickerThumbnailCache`, switched
+  `MiniKeyboardPreviewCard` to `drawWithCache` with `@Immutable` markers and
+  `compose_compiler_config.conf`, moved `ThemeManager`/`LayoutManager` IO off the main thread,
+  hoisted key composition locals, switched `KeyboardSettingsScreen` to `LazyColumn` with a
+  remembered `NumberFormat`, and made wire candidate scanning allocation-free in
   `RustDecoderEngine`.
-- **Audit reliability, security & cleanup fixes:** Extracted shared `ValidatedModelDownloader`
-  with strict HTTPS redirect host pinning (`instanceFollowRedirects = false`) for both voice and
-  cutout downloads; suppressed stale WorkManager `FAILED` state replay across sessions; removed
-  unsafe bitmap `.recycle()` calls in `GifMakerViewModel`; added `bitmapMutex` snapshot locking
-  and disabled edits/undo/redo while saving in `StickerStudioViewModel`; prevented raw multi-MB
-  GIF bytes from being stored as `.thumb` fallback; added 32-bit overflow guard in
-  `KotlinGifFrameCoder`; deduplicated `isAnimatedImage`; deleted unreachable legacy editor/video/
-  screenshot files and unused gallery-read manifest permissions; added `StickerFileProviderQueryTest`
-  and `StickerStudioViewModelTest`.
-- Upgraded `onnxruntime-android` from `v1.20.0` to `v1.23.0` so all 5 shipped `.so` libraries in
-  `arm64-v8a` satisfy 16 KB ELF page alignment (`PT_LOAD p_align = 0x4000`).
-- Aligned `.github/workflows/ci.yml`, `README.md`, `docs/ARCHITECTURE.md`, and `docs/CHANGELOG.md`
-  with `compileSdk = 36`, `targetSdk = 37`, `arm64-v8a`-only shipping, and pure-Rust GIF89a export.
+- **Audit reliability and cleanup fixes:** Shared `ValidatedModelDownloader` pins HTTPS redirect
+  hosts (`instanceFollowRedirects = false`) for voice and cutout downloads and suppresses stale
+  WorkManager `FAILED` state replay. `ThemeEditorViewModel.onCleared()` now flushes pending
+  debounced theme saves through `ThemeManager.saveCustomThemeAsync()`. `MigrationServer` marks
+  `serverSocket` `@Volatile`, rethrows `CancellationException`, and closes/nulls the socket in
+  `finally`. We removed unsafe bitmap `.recycle()` calls in `GifMakerViewModel`, added
+  `bitmapMutex` snapshot locking in `StickerStudioViewModel`, stopped raw GIF bytes from saving
+  as `.thumb`, added a 32-bit overflow guard in `KotlinGifFrameCoder`, deduplicated
+  `isAnimatedImage`, deleted unused `ScrubGestureHandler.kt` plus dead legacy
+  editor/video/screenshot code and gallery-read permissions, and added
+  `StickerFileProviderQueryTest`, `StickerStudioViewModelTest`, `ModelDownloadWorkerTest`, and
+  `CutoutAuroraOverlayTest`.
+- Upgraded `onnxruntime-android` from `v1.20.0` to `v1.23.0` so all 5 shipped `arm64-v8a` `.so`
+  libraries meet 16 KB ELF page alignment (`PT_LOAD p_align = 0x4000`).
+- Aligned `.github/workflows/ci.yml`, `README.md`, `docs/ARCHITECTURE.md`, and
+  `docs/CHANGELOG.md` with `compileSdk = 36`, `targetSdk = 37`, `arm64-v8a`-only builds, and
+  pure-Rust GIF89a export.
 
 ## [v1.0.0-beta-02] - 2026-12-17
 

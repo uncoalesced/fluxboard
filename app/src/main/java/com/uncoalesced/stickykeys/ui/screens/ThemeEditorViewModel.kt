@@ -58,6 +58,7 @@ class ThemeEditorViewModel
         private var sessionForkSourceId: String? = null
         private var baselineTheme: KeyboardTheme? = null
         private var persistJob: Job? = null
+        private var pendingPersistTheme: KeyboardTheme? = null
 
         fun setActiveTheme(themeId: String) {
             sessionForkId = null
@@ -277,11 +278,22 @@ class ThemeEditorViewModel
         }
 
         private fun schedulePersist(theme: KeyboardTheme) {
+            pendingPersistTheme = theme
             persistJob?.cancel()
             persistJob =
                 viewModelScope.launch {
                     delay(150L)
+                    pendingPersistTheme = null
                     themeManager.saveCustomTheme(theme)
                 }
+        }
+
+        override fun onCleared() {
+            persistJob?.cancel()
+            pendingPersistTheme?.let { theme ->
+                pendingPersistTheme = null
+                themeManager.saveCustomThemeAsync(theme)
+            }
+            super.onCleared()
         }
     }

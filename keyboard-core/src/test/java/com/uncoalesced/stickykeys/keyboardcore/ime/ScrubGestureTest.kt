@@ -2,6 +2,7 @@
 package com.uncoalesced.stickykeys.keyboardcore.ime
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -76,5 +77,88 @@ class ScrubGestureTest {
             "first step ${scrubStepDp(0)} should not exceed activation $SCRUB_ACTIVATION_DP",
             scrubStepDp(0) <= SCRUB_ACTIVATION_DP,
         )
+    }
+
+    @Test
+    fun `immediate sideways drag activates 1D horizontal scrub without 2D dim cue`() {
+        val moves = mutableListOf<CursorMove?>()
+        val activeStates = mutableListOf<Boolean>()
+        val tracker =
+            SpacebarScrubTracker(
+                activationPx = 18f,
+                verticalStepPx = 24f,
+                holdSlopPx = 10f,
+                stepPxFor = { 10f },
+                onScrub = { move, _ -> moves.add(move) },
+                onTrackpadActiveChange = { activeStates.add(it) },
+            )
+
+        assertTrue(tracker.onMove(dx = 20f, dy = 0f, uptimeMs = 50L))
+        assertTrue(tracker.scrubbing)
+        assertFalse(tracker.is2DTrackpad)
+        assertEquals(listOf<CursorMove?>(CursorMove.RIGHT), moves)
+        assertTrue(activeStates.isEmpty())
+
+        tracker.onMove(dx = 0f, dy = -48f, uptimeMs = 100L)
+        assertEquals(listOf<CursorMove?>(CursorMove.RIGHT), moves)
+    }
+
+    @Test
+    fun `hold timeout enters 2D trackpad and emits vertical and horizontal moves`() {
+        val moves = mutableListOf<CursorMove?>()
+        val activeStates = mutableListOf<Boolean>()
+        var enteredCount = 0
+        val tracker =
+            SpacebarScrubTracker(
+                activationPx = 18f,
+                verticalStepPx = 24f,
+                holdSlopPx = 10f,
+                stepPxFor = { 10f },
+                onScrub = { move, _ -> moves.add(move) },
+                onTrackpadActiveChange = { activeStates.add(it) },
+                onTrackpadEntered = { enteredCount++ },
+            )
+
+        assertTrue(tracker.onHoldTimeout(uptimeMs = 220L))
+        assertTrue(tracker.scrubbing)
+        assertTrue(tracker.is2DTrackpad)
+        assertEquals(1, enteredCount)
+        assertEquals(listOf(true), activeStates)
+
+        tracker.onMove(dx = 12f, dy = -26f, uptimeMs = 260L)
+        tracker.onMove(dx = -12f, dy = 50f, uptimeMs = 300L)
+        assertEquals(
+            listOf<CursorMove?>(
+                CursorMove.RIGHT,
+                CursorMove.UP,
+                CursorMove.LEFT,
+                CursorMove.DOWN,
+                CursorMove.DOWN,
+            ),
+            moves,
+        )
+
+        tracker.releaseVisualState()
+        assertEquals(listOf(true, false), activeStates)
+    }
+
+    @Test
+    fun `downward flick before hold window cancels 2D trackpad activation`() {
+        val activeStates = mutableListOf<Boolean>()
+        val tracker =
+            SpacebarScrubTracker(
+                activationPx = 18f,
+                verticalStepPx = 24f,
+                holdSlopPx = 10f,
+                stepPxFor = { 10f },
+                onScrub = { _, _ -> },
+                onTrackpadActiveChange = { activeStates.add(it) },
+            )
+
+        assertFalse(tracker.onMove(dx = 0f, dy = 16f, uptimeMs = 40L))
+        assertTrue(tracker.holdCancelled)
+        assertFalse(tracker.onHoldTimeout(uptimeMs = 220L))
+        assertFalse(tracker.is2DTrackpad)
+        assertTrue(activeStates.isEmpty())
     }
 }

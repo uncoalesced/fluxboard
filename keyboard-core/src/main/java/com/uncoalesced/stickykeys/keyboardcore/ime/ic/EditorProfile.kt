@@ -1,6 +1,7 @@
 // Engineered by uncoalesced
 package com.uncoalesced.stickykeys.keyboardcore.ime.ic
 
+import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import com.uncoalesced.stickykeys.keyboardcore.ime.FieldKind
 import com.uncoalesced.stickykeys.keyboardcore.ime.fieldKindFor
@@ -52,6 +53,12 @@ data class EditorProfile(
     /** Whether learning, suggestions, autocorrect, glide, and clipboard capture must be off. */
     fun isPrivacyIsolated(manualPrivateMode: Boolean = false): Boolean =
         isSensitive || noPersonalizedLearning || manualPrivateMode
+
+    /** True when the host editor explicitly permits multiple lines of text. */
+    val isMultiline: Boolean
+        get() =
+            (inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0 ||
+                (inputType and InputType.TYPE_TEXT_FLAG_IME_MULTI_LINE) != 0
 
     companion object {
         private val CHROMIUM_PACKAGES =

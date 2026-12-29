@@ -1,7 +1,9 @@
 // Engineered by uncoalesced
 package com.uncoalesced.stickykeys.ui.screens
 
+import androidx.lifecycle.ViewModel
 import com.uncoalesced.stickykeys.keyboardcore.data.local.KeyboardPreferences
+import com.uncoalesced.stickykeys.keyboardcore.theme.KeyboardTheme
 import com.uncoalesced.stickykeys.keyboardcore.theme.ThemeManager
 import io.mockk.coVerify
 import io.mockk.every
@@ -64,5 +66,24 @@ class ThemeEditorViewModelTest {
             advanceUntilIdle()
 
             verify { preferences.setActiveThemeId("custom_solarized") }
+        }
+
+    @Test
+    fun `onCleared flushes pending debounced theme edit immediately`() =
+        runTest(dispatcher) {
+            val vm = viewModel()
+            val theme = KeyboardTheme.fallback().copy(id = "custom_edit", name = "Draft")
+            vm.beginEditing(theme)
+            vm.updateDraftName("Renamed")
+
+            val onCleared = ViewModel::class.java.getDeclaredMethod("onCleared")
+            onCleared.isAccessible = true
+            onCleared.invoke(vm)
+
+            verify(exactly = 1) {
+                themeManager.saveCustomThemeAsync(
+                    match { it.id == "custom_edit" && it.name == "Renamed" },
+                )
+            }
         }
 }

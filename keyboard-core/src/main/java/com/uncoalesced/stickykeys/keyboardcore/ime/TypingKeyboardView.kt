@@ -349,13 +349,20 @@ fun TypingKeyboardView(
 
     val onScrub =
         if (isEmojiSearchKeyboard) {
-            remember { { _: Int, _: Boolean -> } }
+            remember { { _: CursorMove?, _: Boolean -> } }
         } else {
             rememberScrubHandler(
                 keyboardController,
                 typingViewModel,
                 keyboardController.phantomSpace,
             )
+        }
+    val trackpadActiveState = remember { mutableStateOf(false) }
+    val onTrackpadActiveChange =
+        remember {
+            { active: Boolean ->
+                trackpadActiveState.value = active
+            }
         }
 
     // One tracker for the whole grid, remembered: every key registers its rectangle into it,
@@ -646,6 +653,8 @@ fun TypingKeyboardView(
                                 onKeyRevoke = onKeyRevoke,
                                 modifier = Modifier.fillMaxSize(),
                                 onScrub = onScrub,
+                                onTrackpadActiveChange = onTrackpadActiveChange,
+                                trackpadActiveState = trackpadActiveState,
                                 onDeleteWord = onDeleteWord,
                                 glide = if (glideEnabled) glideTracker else null,
                                 onGlide = onGlide,
@@ -662,15 +671,17 @@ fun TypingKeyboardView(
 
                     if (!isEmojiSearchKeyboard && showArrowRow) {
                         val hasDownHapticsNow = LocalHapticsManager.current != null
+                        val onNavArrow =
+                            rememberNavArrowHandler(
+                                keyboardController = keyboardController,
+                                typingViewModel = typingViewModel,
+                                phantomSpace = keyboardController.phantomSpace,
+                                hasDownHaptics = hasDownHapticsNow,
+                            )
                         NavigationArrowRow(
                             palette = StickyKeysTheme.colors,
                             hasBackgroundImage = bgBitmap != null,
-                            onMoveCursor = { move ->
-                                if (!hasDownHapticsNow) {
-                                    typingViewModel.performKeyPressHaptic()
-                                }
-                                keyboardController.moveCursor(move, extend = false)
-                            },
+                            onMoveCursor = onNavArrow,
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
