@@ -1,6 +1,7 @@
 // Engineered by uncoalesced
 package com.uncoalesced.stickykeys.keyboardcore.layout
 
+import androidx.compose.runtime.Immutable
 import com.uncoalesced.stickykeys.keyboardcore.ime.KeyboardLayouts
 import org.json.JSONArray
 import org.json.JSONObject
@@ -15,6 +16,7 @@ import org.json.JSONObject
  * comma key) needs no special case. Keeping it on the key rather than in a lookup beside the
  * layout is what lets a custom layout move a letter without its hint going stale.
  */
+@Immutable
 data class KeyDefinition(
     val id: String,
     val output: String,
@@ -126,6 +128,7 @@ val REMAPPABLE_ACTIONS = listOf("EMOJI", "STICKERS", "CLIPBOARD")
  * A full keyboard layout configuration: an ordered list of rows,
  * each containing an ordered list of key definitions.
  */
+@Immutable
 data class KeyboardLayoutConfig(
     val id: String,
     val name: String,

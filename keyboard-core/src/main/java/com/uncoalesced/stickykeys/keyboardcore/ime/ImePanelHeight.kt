@@ -113,7 +113,7 @@ internal val LocalImePanelMetrics = compositionLocalOf { ImePanelMetrics() }
  * The base value comes from `R.dimen.ime_panel_height`, which `values-land` overrides, so
  * landscape gets a shorter keyboard from the resource system rather than from a branch.
  */
-internal val ARROW_ROW_HEIGHT = 36.dp
+internal val ARROW_ROW_HEIGHT = 40.dp
 
 @Composable
 internal fun rememberImePanelHeight(): Dp {
@@ -176,7 +176,10 @@ internal fun rememberResizeHeadroom(currentPanel: Dp): Dp {
     val metrics = LocalImePanelMetrics.current
     return remember(screenHeight, preferred, numberRow, metrics, currentPanel) {
         val maxScale = KeyboardPreferences.MAX_KEYBOARD_HEIGHT_PERCENT / 100f
-        val base = preferred + if (metrics.showNumberRow) numberRow else 0.dp
+        val base =
+            preferred +
+                (if (metrics.showNumberRow) numberRow else 0.dp) +
+                (if (metrics.showArrowRow) ARROW_ROW_HEIGHT else 0.dp)
         val tallest = panelHeightFor(base * maxScale, screenHeight, maxScale)
         (tallest - currentPanel).coerceAtLeast(0.dp)
     }

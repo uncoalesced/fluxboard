@@ -20,8 +20,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -62,7 +60,10 @@ import com.uncoalesced.stickykeys.keyboardcore.R
 import com.uncoalesced.stickykeys.keyboardcore.clipboard.visibleClip
 import com.uncoalesced.stickykeys.keyboardcore.data.local.OneHandedMode
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.TouchPoint
+import com.uncoalesced.stickykeys.keyboardcore.haptics.LocalHapticsManager
+import com.uncoalesced.stickykeys.keyboardcore.layout.keyGlyph
 import com.uncoalesced.stickykeys.keyboardcore.theme.KeyStyle
+import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysColors
 import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysTheme
 import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceSessionState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -111,15 +112,43 @@ fun TypingKeyboardView(
             fullNumpadColumn(englishVariant.decimalSeparator)
         }
 
+    // Precompute lower/upper letter grids once per layout/locale so flipping shift on every
+    // sentence start avoids copying ~40 KeyDefinitions on the composition thread.
+    val lowerLetterRows =
+        remember(activeLayoutConfig, englishVariant) {
+            activeLayoutConfig.rows.map { row ->
+                row.map { key ->
+                    if (key.output.length == 1 && key.output.first().isLetter()) {
+                        key.copy(output = key.output.lowercase(englishVariant.locale))
+                    } else {
+                        key
+                    }
+                }
+            }
+        }
+    val upperLetterRows =
+        remember(activeLayoutConfig, englishVariant) {
+            activeLayoutConfig.rows.map { row ->
+                row.map { key ->
+                    if (key.output.length == 1 && key.output.first().isLetter()) {
+                        key.copy(output = key.output.uppercase(englishVariant.locale))
+                    } else {
+                        key
+                    }
+                }
+            }
+        }
+
     val keyRows =
         remember(
             activeLayoutConfig,
+            lowerLetterRows,
+            upperLetterRows,
             mode,
             showNumberRow,
             fieldKind,
             shouldAutoCapitalize,
             currencySymbol,
-            englishVariant,
         ) {
             if (fieldKind == FieldKind.PIN) {
                 return@remember KeyboardRows(KeyboardLayouts.pinRows)
@@ -134,23 +163,7 @@ fun TypingKeyboardView(
             if (isLetterMode) {
                 val isUpper =
                     mode == KeyboardMode.LETTERS_UPPER || mode == KeyboardMode.LETTERS_CAPS_LOCK
-                val letters =
-                    activeLayoutConfig.rows.map { row ->
-                        row.map { key ->
-                            if (key.output.length == 1 && key.output.first().isLetter()) {
-                                key.copy(
-                                    output =
-                                        if (isUpper) {
-                                            key.output.uppercase(englishVariant.locale)
-                                        } else {
-                                            key.output.lowercase(englishVariant.locale)
-                                        },
-                                )
-                            } else {
-                                key
-                            }
-                        }
-                    }
+                val letters = if (isUpper) upperLetterRows else lowerLetterRows
                 // Prepended at render time rather than baked into the layout, so toggling the
                 // setting does not rewrite the user's saved layout -- and so the symbol pages,
                 // whose own first row is already digits, never get a duplicate.
@@ -193,13 +206,12 @@ fun TypingKeyboardView(
             { action: QuickAction ->
                 typingViewModel.performKeyPressHaptic()
                 when (action.id) {
-                    "grid" -> keyboardController.switchMode(AppMode.EMOJI_PICKER)
+                    "grid" -> keyboardController.switchMode(AppMode.STICKER_PICKER)
                     "clipboard" -> keyboardController.switchMode(AppMode.CLIPBOARD)
                     "textedit" -> keyboardController.switchMode(AppMode.TEXT_EDIT)
                     "private" ->
                         typingViewModel.setPrivateMode(!typingViewModel.privateMode.value)
                     "settings" -> openAppAt(context, ROUTE_KEYBOARD_SETTINGS)
-                    "switchime" -> keyboardController.showInputMethodPicker()
                     "resize" -> typingViewModel.setResizeMode(true)
                 }
                 if (action.id != "private") quickExpanded = false
@@ -638,16 +650,20 @@ fun TypingKeyboardView(
                     }
 
                     if (!isEmojiSearchKeyboard && showArrowRow) {
+                        val hasDownHapticsNow = LocalHapticsManager.current != null
                         NavigationArrowRow(
+                            palette = StickyKeysTheme.colors,
+                            hasBackgroundImage = bgBitmap != null,
                             onMoveCursor = { move ->
-                                typingViewModel.performKeyPressHaptic()
+                                if (!hasDownHapticsNow) {
+                                    typingViewModel.performKeyPressHaptic()
+                                }
                                 keyboardController.moveCursor(move, extend = false)
                             },
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .height(ARROW_ROW_HEIGHT)
-                                    .padding(horizontal = contentPadding),
+                                    .height(ARROW_ROW_HEIGHT),
                         )
                     }
                 }
@@ -727,70 +743,80 @@ fun TypingKeyboardView(
     }
 }
 
+private val NAV_ARROW_KEYS =
+    listOf(
+        "NAV_UP" to CursorMove.UP,
+        "NAV_DOWN" to CursorMove.DOWN,
+        "NAV_LEFT" to CursorMove.LEFT,
+        "NAV_RIGHT" to CursorMove.RIGHT,
+    )
+
 @Composable
 private fun NavigationArrowRow(
+    palette: StickyKeysColors,
+    hasBackgroundImage: Boolean,
     onMoveCursor: (CursorMove) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val iconTint = StickyKeysTheme.colors.onSurfaceVariant
+    val keyStyle = StickyKeysTheme.keyStyle
+    val roleColors = StickyKeysTheme.roleColors
+    val alternates = remember { KeyAlternatesState() }
+    val density = LocalDensity.current
+    val availableWidthPx =
+        with(density) {
+            LocalConfiguration.current.screenWidthDp.dp
+                .toPx()
+        }
+    val contentPadding = dimensionResource(R.dimen.ime_content_padding)
+    val onNavKeyPress =
+        remember(onMoveCursor) {
+            { keyOutput: String ->
+                val move = NAV_ARROW_KEYS.firstOrNull { it.first == keyOutput }?.second
+                if (move != null) onMoveCursor(move)
+            }
+        }
+
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ArrowNavKey(
-            icon = Icons.Default.KeyboardArrowUp,
-            description = "Cursor up",
-            tint = iconTint,
-            onClick = { onMoveCursor(CursorMove.UP) },
-            modifier = Modifier.weight(1f).fillMaxHeight(),
-        )
-        ArrowNavKey(
-            icon = Icons.Default.KeyboardArrowDown,
-            description = "Cursor down",
-            tint = iconTint,
-            onClick = { onMoveCursor(CursorMove.DOWN) },
-            modifier = Modifier.weight(1f).fillMaxHeight(),
-        )
-        ArrowNavKey(
-            icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-            description = "Cursor left",
-            tint = iconTint,
-            onClick = { onMoveCursor(CursorMove.LEFT) },
-            modifier = Modifier.weight(1f).fillMaxHeight(),
-        )
-        ArrowNavKey(
-            icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            description = "Cursor right",
-            tint = iconTint,
-            onClick = { onMoveCursor(CursorMove.RIGHT) },
-            modifier = Modifier.weight(1f).fillMaxHeight(),
-        )
-    }
-}
-
-@Composable
-private fun ArrowNavKey(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    description: String,
-    tint: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier =
-            modifier
-                .clip(CircleShape)
-                .clickable(role = Role.Button, onClick = onClick)
-                .semantics { contentDescription = description },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(22.dp),
-        )
+        NAV_ARROW_KEYS.forEachIndexed { index, (keyOutput, _) ->
+            val colors =
+                resolveKeyColors(
+                    keyOutput = keyOutput,
+                    weight = 1f,
+                    mode = KeyboardMode.LETTERS_LOWER,
+                    palette = palette,
+                    hasBackgroundImage = hasBackgroundImage,
+                    keyStyle = keyStyle,
+                    roleColors = roleColors,
+                )
+            val drawInset =
+                KeyDrawInset(
+                    startDp = if (index == 0) contentPadding else 0.dp,
+                    endDp = if (index == NAV_ARROW_KEYS.lastIndex) contentPadding else 0.dp,
+                )
+            KeyboardKey(
+                keyOutput = keyOutput,
+                glyph = keyGlyph(keyOutput),
+                hint = null,
+                mode = KeyboardMode.LETTERS_LOWER,
+                background = colors.background,
+                foreground = colors.foreground,
+                border = colors.border,
+                haze = colors.haze,
+                alternates = alternates,
+                preferredCellWidthPx = 40f,
+                availableWidthPx = availableWidthPx,
+                onKeyPress = onNavKeyPress,
+                drawInset = drawInset,
+                rowIndex = 4,
+                rowCount = 5,
+                colIndex = -1,
+                colCount = 0,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+            )
+        }
     }
 }
 

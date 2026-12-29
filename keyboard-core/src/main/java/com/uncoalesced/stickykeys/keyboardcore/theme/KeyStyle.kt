@@ -73,7 +73,11 @@ data class KeyStyle(
 ) {
     /** The fill actually drawn, given the palette value this key would otherwise have used. */
     fun resolveFill(fallback: Color): Color =
-        (fillColor ?: fallback).copy(alpha = clamp(fillOpacity))
+        if (fillColor != null) {
+            fillColor.copy(alpha = clamp(fillOpacity))
+        } else {
+            fallback.copy(alpha = (fallback.alpha * clamp(fillOpacity)).coerceIn(0f, 1f))
+        }
 
     /** The glyph colour actually drawn. */
     fun resolveText(fallback: Color): Color =

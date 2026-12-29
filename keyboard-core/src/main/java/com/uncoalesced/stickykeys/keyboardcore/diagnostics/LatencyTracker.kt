@@ -2,6 +2,7 @@
 package com.uncoalesced.stickykeys.keyboardcore.diagnostics
 
 import android.os.SystemClock
+import androidx.compose.runtime.Immutable
 
 /**
  * How long a key press takes to become an edit, measured on this device.
@@ -184,6 +185,7 @@ internal class LatencySamples {
 }
 
 /** Everything the diagnostics export and the stats screen read, in one value. */
+@Immutable
 data class LatencySnapshot(
     val deliveryAverageMs: Long?,
     val deliveryP95Ms: Long?,

@@ -39,10 +39,6 @@ class LayoutManager
         val activeLayout: StateFlow<KeyboardLayoutConfig> = _activeLayout.asStateFlow()
 
         init {
-            if (!customLayoutsDir.exists()) {
-                customLayoutsDir.mkdirs()
-            }
-
             coroutineScope.launch { loadLayouts() }
 
             keyboardPreferences.activeLayoutId
@@ -82,6 +78,9 @@ class LayoutManager
             layouts.add(buildDefaultLayout())
 
             withContext(Dispatchers.IO) {
+                if (!customLayoutsDir.exists()) {
+                    customLayoutsDir.mkdirs()
+                }
                 // Custom layouts from filesDir
                 val files = customLayoutsDir.listFiles() ?: emptyArray()
                 for (file in files) {
@@ -140,12 +139,22 @@ class LayoutManager
             val result = LayoutValidator.validate(config)
             if (result is LayoutValidationResult.Valid) {
                 withContext(Dispatchers.IO) {
+                    if (!customLayoutsDir.exists()) {
+                        customLayoutsDir.mkdirs()
+                    }
                     val file = File(customLayoutsDir, "${config.id}.json")
                     // Atomic for the same reason as ThemeManager.saveCustomTheme.
                     synchronized(saveLock) {
                         writeFileAtomically(file, config.toJson().toString(2).toByteArray())
                     }
-                    loadLayouts()
+                    val current = _availableLayouts.value
+                    val existing = current.indexOfFirst { it.id == config.id }
+                    _availableLayouts.value =
+                        if (existing >= 0) {
+                            current.toMutableList().also { it[existing] = config }
+                        } else {
+                            current + config
+                        }
                     keyboardPreferences.setActiveLayoutId(config.id)
                 }
             }
@@ -161,7 +170,8 @@ class LayoutManager
                     if (keyboardPreferences.activeLayoutId.value == layoutId) {
                         keyboardPreferences.setActiveLayoutId(DEFAULT_LAYOUT_ID)
                     }
-                    loadLayouts()
+                    _availableLayouts.value =
+                        _availableLayouts.value.filterNot { it.id == layoutId }
                 }
             }
         }

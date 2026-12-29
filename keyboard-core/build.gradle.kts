@@ -52,6 +52,9 @@ ksp {
 // Writes which composables are skippable and which parameters are unstable to
 // build/compose-reports. Off by default so ordinary builds stay fast.
 composeCompiler {
+    stabilityConfigurationFiles.add(
+        rootProject.layout.projectDirectory.file("compose_compiler_config.conf"),
+    )
     if (project.hasProperty("composeMetrics")) {
         metricsDestination.set(layout.buildDirectory.dir("compose-reports"))
         reportsDestination.set(layout.buildDirectory.dir("compose-reports"))

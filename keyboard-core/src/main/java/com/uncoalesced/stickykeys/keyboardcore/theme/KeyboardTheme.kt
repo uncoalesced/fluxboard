@@ -64,6 +64,7 @@ data class KeyRoleColors(
     }
 }
 
+@Immutable
 data class KeyboardTheme(
     val id: String,
     val name: String,

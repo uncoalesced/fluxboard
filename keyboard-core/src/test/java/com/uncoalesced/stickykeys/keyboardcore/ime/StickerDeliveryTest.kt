@@ -1,9 +1,14 @@
 // Engineered by uncoalesced
 package com.uncoalesced.stickykeys.keyboardcore.ime
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.os.Build
 import com.uncoalesced.stickykeys.keyboardcore.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -12,9 +17,12 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.io.FileOutputStream
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34])
 class StickerDeliveryTest {
     @get:Rule
@@ -146,6 +154,35 @@ class StickerDeliveryTest {
         pruneTranscodeCache(dir, maxFiles = 25, maxBytes = Long.MAX_VALUE, keep = null)
 
         assertFalse(tmp.exists())
+    }
+
+    @Test
+    fun `transcodeToPng preserves transparent corner pixels from webp source`() {
+        val cacheRoot = tempFolder.newFolder("cache")
+        val source = File(cacheRoot, "transparent_source.sticker")
+        val srcBitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        srcBitmap.eraseColor(Color.TRANSPARENT)
+        srcBitmap.setPixel(32, 32, Color.argb(255, 239, 45, 86))
+
+        FileOutputStream(source).use { out ->
+            val format =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    Bitmap.CompressFormat.WEBP_LOSSLESS
+                } else {
+                    @Suppress("DEPRECATION")
+                    Bitmap.CompressFormat.WEBP
+                }
+            assertTrue(srcBitmap.compress(format, 100, out))
+        }
+        srcBitmap.recycle()
+
+        val png = transcodeToPng(cacheRoot, source, "alpha-check")
+        assertNotNull(png)
+        val decoded = BitmapFactory.decodeFile(png!!.absolutePath)
+        assertNotNull(decoded)
+        assertEquals(0, Color.alpha(decoded.getPixel(0, 0)))
+        assertEquals(255, Color.alpha(decoded.getPixel(32, 32)))
+        decoded.recycle()
     }
 
     private fun webpHeader(

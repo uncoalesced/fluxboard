@@ -133,6 +133,7 @@ class TypingViewModel
                         "FluxBoardDecoder",
                         "RustDecoderEngine unavailable; falling back to KotlinBloomDecoderEngine",
                     )
+                    predictionEngine.initialize()
                 }
             }
         }
@@ -453,6 +454,7 @@ class TypingViewModel
         }
 
         private var suggestionJob: Job? = null
+        private var emojiSuggestionJob: Job? = null
         private var currentWord = ""
         private val currentWordTouches = mutableListOf<TouchPoint>()
         private val continuationScoreScratch = FloatArray(2)
@@ -491,7 +493,12 @@ class TypingViewModel
 
         init {
             viewModelScope.launch {
-                predictionEngine.initialize()
+                predictionEngine.initializePersonalOnly()
+            }
+            if (isEmojiSuggestionsEnabled()) {
+                viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+                    ensureEmojiSuggestionEngine()
+                }
             }
         }
 
@@ -2129,6 +2136,8 @@ class TypingViewModel
             if (_fieldKind.value.isSensitive || literalField) {
                 suggestionJob?.cancel()
                 suggestionJob = null
+                emojiSuggestionJob?.cancel()
+                emojiSuggestionJob = null
                 _suggestions.value = emptyList()
                 _emojiSuggestions.value = emptyList()
                 return
@@ -2139,6 +2148,7 @@ class TypingViewModel
             val token = generation
             val prefix = currentWord
             suggestionJob?.cancel()
+            emojiSuggestionJob?.cancel()
             suggestionJob =
                 viewModelScope.launch {
                     val results =
@@ -2220,31 +2230,37 @@ class TypingViewModel
                         } else {
                             predictionEngine.getSuggestions(prefix, previousWord)
                         }
-                    val emojiResults =
-                        if (prefix.isNotBlank() &&
-                            isEmojiSuggestionsEnabled() &&
-                            !_fieldKind.value.isSensitive &&
-                            !literalField
-                        ) {
-                            ensureEmojiSuggestionEngine()
-                                ?.suggestFor(prefix, EmojiSuggestionEngine.DEFAULT_LIMIT)
-                                .orEmpty()
-                        } else {
-                            emptyList()
-                        }
                     if (token == generation && !_fieldKind.value.isSensitive && !literalField) {
+                        // Publish word suggestions immediately without waiting for emoji engine init.
                         _suggestions.value = results
-                        _emojiSuggestions.value =
-                            if (isEmojiSuggestionsEnabled()) {
-                                emojiResults
-                            } else {
-                                emptyList()
-                            }
                     } else if (_fieldKind.value.isSensitive || literalField) {
                         _suggestions.value = emptyList()
                         _emojiSuggestions.value = emptyList()
                     }
                 }
+            if (prefix.isNotBlank() && isEmojiSuggestionsEnabled()) {
+                emojiSuggestionJob =
+                    viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+                        val emojiResults =
+                            ensureEmojiSuggestionEngine()
+                                ?.suggestFor(prefix, EmojiSuggestionEngine.DEFAULT_LIMIT)
+                                .orEmpty()
+                        if (token == generation &&
+                            !_fieldKind.value.isSensitive &&
+                            !literalField &&
+                            isEmojiSuggestionsEnabled()
+                        ) {
+                            _emojiSuggestions.value = emojiResults
+                        } else if (_fieldKind.value.isSensitive ||
+                            literalField ||
+                            !isEmojiSuggestionsEnabled()
+                        ) {
+                            _emojiSuggestions.value = emptyList()
+                        }
+                    }
+            } else {
+                _emojiSuggestions.value = emptyList()
+            }
         }
     }
 

@@ -112,8 +112,9 @@ internal fun KeyboardKey(
     val spokenState = accessibleKeyState(keyOutput, mode)
     val liveKeyOutput = remember { mutableStateOf(keyOutput) }
     liveKeyOutput.value = keyOutput
+    val keyOutputLower = remember(keyOutput) { keyOutput.lowercase() }
     val longPress =
-        remember(keyOutput.lowercase(), hint, keyAlternates, keyAlternatesDefaultIndex) {
+        remember(keyOutputLower, hint, keyAlternates, keyAlternatesDefaultIndex) {
             longPressFor(keyOutput, hint, keyAlternates?.items, keyAlternatesDefaultIndex)
         }
     // Sized per key rather than once for the grid: the strip's cell width depends on how many
@@ -204,18 +205,23 @@ internal fun KeyboardKey(
     // shadow a preset asked for instead of imposing one. Gated on `haze` as well as `pressed`
     // so a flat preset -- the AMOLED one, deliberately -- has a target that never changes and
     // therefore animates nothing at all.
+    // Skip allocating an idle elevation Animatable on flat/default/AMOLED presets with no haze.
     val restingElevation = keyStyle.hazeRadius.value
     val pressElevationState =
-        animateFloatAsState(
-            targetValue =
-                if (haze != null && pressed.value) {
-                    restingElevation * PRESS_ELEVATION_SINK
-                } else {
-                    restingElevation
-                },
-            animationSpec = tween(if (pressed.value) 0 else motionMs(PRESS_COLOR_ANIM_MS)),
-            label = "key-elevation",
-        )
+        if (haze != null) {
+            animateFloatAsState(
+                targetValue =
+                    if (pressed.value) {
+                        restingElevation * PRESS_ELEVATION_SINK
+                    } else {
+                        restingElevation
+                    },
+                animationSpec = tween(if (pressed.value) 0 else motionMs(PRESS_COLOR_ANIM_MS)),
+                label = "key-elevation",
+            )
+        } else {
+            null
+        }
 
     // Read at hold time rather than captured, so a relayout between the down event and the
     // long-press threshold cannot anchor the alternates strip to a stale rectangle.
@@ -324,6 +330,7 @@ internal fun KeyboardKey(
                     onTouchCommit = onTouchPress,
                     liveKeyOutput = liveKeyOutput,
                     haptics = haptics,
+                    keyOutputLower = keyOutputLower,
                 )
                 // Everything below this line is drawing, and the padding belongs to drawing
                 // alone: it is what makes a key look separate from its neighbour without
@@ -339,15 +346,17 @@ internal fun KeyboardKey(
                 // wash over it. Deferred into graphicsLayer so press elevation animates in
                 // the draw phase without recomposing the key per frame.
                 .then(
-                    haze?.let {
+                    if (haze != null && pressElevationState != null) {
                         Modifier.graphicsLayer {
                             shadowElevation = pressElevationState.value.dp.toPx()
                             this.shape = shape
                             clip = false
-                            ambientShadowColor = it
-                            spotShadowColor = it
+                            ambientShadowColor = haze
+                            spotShadowColor = haze
                         }
-                    } ?: Modifier,
+                    } else {
+                        Modifier
+                    },
                 ).drawWithCache {
                     val cornerPx =
                         effectiveCornerDp

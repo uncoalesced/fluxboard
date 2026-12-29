@@ -1,4 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
 <!-- Engineered by uncoalesced -->
+<!-- Classic incognito silhouette: brimmed hat and eyeglasses. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
@@ -10,5 +12,33 @@
         android:strokeWidth="1.9"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:pathData="M12,3.5 L19,6.5 V11.5 C19,15.8 16.05,19.45 12,20.5 C7.95,19.45 5,15.8 5,11.5 V6.5 Z M9.75,12.2 L11.3,13.75 L14.5,10.55" />
+        android:pathData="M3.5,11.5 H20.5" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.9"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M6.5,11.5 L8.1,5.8 C8.35,5.0 9.0,4.5 9.8,4.5 H14.2 C15.0,4.5 15.65,5.0 15.9,5.8 L17.5,11.5" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.9"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M5.3,16.5 A2.7,2.7 0 1,0 10.7,16.5 A2.7,2.7 0 1,0 5.3,16.5 Z" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.9"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M13.3,16.5 A2.7,2.7 0 1,0 18.7,16.5 A2.7,2.7 0 1,0 13.3,16.5 Z" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.9"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M10.7,16.2 C11.4,15.5 12.6,15.5 13.3,16.2" />
 </vector>

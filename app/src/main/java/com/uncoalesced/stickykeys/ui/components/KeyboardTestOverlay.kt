@@ -74,7 +74,6 @@ private val TEST_KEYBOARD_FAB_ROUTES =
     setOf(
         TopLevelDestinations.KEYBOARD,
         "theme_editor",
-        "voice_settings",
         TopLevelDestinations.SETTINGS,
         "manage_categories",
     )
@@ -96,8 +95,8 @@ private const val TEST_OVERLAY_SCRIM_LABEL = "Dismiss test keyboard"
  *
  * Uses an explicit allowlist so full-screen image/video editors, the Stickers screen's
  * full-width bottom import bar, the dedicated live keyboard preview, the layout editor's
- * fixed bottom-left Save Layout button, and any future canvas routes never risk an
- * overlapping floating button.
+ * fixed bottom-left Save Layout button, `voice_settings` (where the FAB overlaps Download
+ * and Run 5s test), and any future canvas routes never risk an overlapping floating button.
  */
 internal fun shouldShowTestKeyboardFab(route: String?): Boolean =
     route != null && route in TEST_KEYBOARD_FAB_ROUTES

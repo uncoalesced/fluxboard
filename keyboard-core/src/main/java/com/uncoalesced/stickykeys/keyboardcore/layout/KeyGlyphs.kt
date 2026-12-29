@@ -90,6 +90,10 @@ fun keyGlyph(
         "STICKERS" -> KeyGlyph.Icon(R.drawable.ic_quick_grid, "Stickers")
         "CLIPBOARD" -> KeyGlyph.Icon(R.drawable.ic_key_clipboard, "Clipboard history")
         "MIC" -> KeyGlyph.Icon(R.drawable.ic_key_mic, "Voice input")
+        "NAV_UP" -> KeyGlyph.Icon(R.drawable.ic_key_nav_up, "Cursor up")
+        "NAV_DOWN" -> KeyGlyph.Icon(R.drawable.ic_key_nav_down, "Cursor down")
+        "NAV_LEFT" -> KeyGlyph.Icon(R.drawable.ic_key_nav_left, "Cursor left")
+        "NAV_RIGHT" -> KeyGlyph.Icon(R.drawable.ic_key_nav_right, "Cursor right")
         "SYMBOLS" -> KeyGlyph.Label("123")
         // Per the supplied symbols-page reference, which labels this key "{&=".
         "SYMBOLS_SHIFT" -> KeyGlyph.Label("{&=")

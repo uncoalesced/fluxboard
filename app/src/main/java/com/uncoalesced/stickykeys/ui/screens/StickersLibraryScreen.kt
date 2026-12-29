@@ -2,7 +2,6 @@
 package com.uncoalesced.stickykeys.ui.screens
 
 import android.graphics.BitmapFactory
-import android.util.LruCache
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -66,6 +65,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.uncoalesced.stickykeys.R
 import com.uncoalesced.stickykeys.capture.MediaImageAccess
 import com.uncoalesced.stickykeys.capture.ScreenshotHelper
+import com.uncoalesced.stickykeys.keyboardcore.ime.StickerThumbnailCache
 import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysTheme
 import com.uncoalesced.stickykeys.stickercore.domain.model.Category
 import com.uncoalesced.stickykeys.stickercore.domain.model.Sticker
@@ -495,27 +495,6 @@ fun StickersLibraryScreen(
     }
 }
 
-private const val THUMBNAIL_CACHE_MAX_BYTES = 10 * 1024 * 1024 // 10 MB
-
-private object StickerThumbnailCache {
-    private val cache =
-        object : LruCache<String, ImageBitmap>(THUMBNAIL_CACHE_MAX_BYTES) {
-            override fun sizeOf(
-                key: String,
-                value: ImageBitmap,
-            ): Int = value.width * value.height * 4
-        }
-
-    fun get(key: String): ImageBitmap? = cache.get(key)
-
-    fun put(
-        key: String,
-        bitmap: ImageBitmap,
-    ) {
-        cache.put(key, bitmap)
-    }
-}
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun StickerGridItem(
@@ -525,24 +504,28 @@ internal fun StickerGridItem(
     onToggleFavourite: () -> Unit,
     onLongClick: () -> Unit,
 ) {
+    val cacheKey =
+        remember(sticker.id, sticker.createdAt, sticker.thumbnailFile.path) {
+            "${sticker.id}:${sticker.createdAt}:${sticker.thumbnailFile.path}"
+        }
+    val cached = remember(cacheKey) { StickerThumbnailCache.get(cacheKey) }
     val imageBitmap =
-        produceState<ImageBitmap?>(
-            initialValue = null,
-            sticker.id,
-            sticker.thumbnailFile.path,
-            sticker.createdAt,
-        ) {
-            value =
-                withContext(Dispatchers.IO) {
-                    val file = sticker.thumbnailFile
-                    if (!file.exists()) return@withContext null
-                    val cacheKey = "${file.absolutePath}:${file.lastModified()}"
-                    StickerThumbnailCache.get(cacheKey)?.let { return@withContext it }
-                    val decoded =
-                        BitmapFactory.decodeFile(file.absolutePath) ?: return@withContext null
-                    decoded.asImageBitmap().also { StickerThumbnailCache.put(cacheKey, it) }
-                }
-        }.value
+        if (cached != null) {
+            cached
+        } else {
+            val loaded by produceState<ImageBitmap?>(initialValue = null, key1 = cacheKey) {
+                value =
+                    withContext(Dispatchers.IO) {
+                        val file = sticker.thumbnailFile
+                        if (!file.exists()) return@withContext null
+                        BitmapFactory
+                            .decodeFile(file.absolutePath)
+                            ?.asImageBitmap()
+                            ?.also { StickerThumbnailCache.put(cacheKey, it) }
+                    }
+            }
+            loaded
+        }
 
     Card(
         modifier =

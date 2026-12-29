@@ -1,6 +1,7 @@
 // Engineered by uncoalesced
 package com.uncoalesced.stickykeys.keyboardcore.theme
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
 // --- Brand palette: Watermelon on Graphite and Porcelain ----------------------
@@ -84,6 +85,7 @@ val ErrorRedDark = Color(0xFFDC2626)
  * surfaces. All three default to the older single-accent behaviour, so a saved keyboard theme
  * written before they existed loads exactly as it did.
  */
+@Immutable
 data class StickyKeysColors(
     val primary: Color,
     val primaryVariant: Color,

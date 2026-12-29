@@ -26,6 +26,10 @@ internal fun accessibleKeyLabel(keyOutput: String): String =
         "EMOJI" -> "Emoji"
         "STICKERS" -> "Stickers"
         "CLIPBOARD" -> "Clipboard"
+        "NAV_UP" -> "Cursor up"
+        "NAV_DOWN" -> "Cursor down"
+        "NAV_LEFT" -> "Cursor left"
+        "NAV_RIGHT" -> "Cursor right"
         "\t" -> "Tab"
         else -> keyOutput
     }

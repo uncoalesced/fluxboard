@@ -592,119 +592,128 @@ class StickyKeysIME :
         voiceInitJob?.cancel()
         voiceInitJob =
             lifecycleScope.launch {
-                val controller = ensureVoiceController()
-                if (incognitoState.active.value ||
-                    typingViewModel().fieldKind.value == FieldKind.PIN
-                ) {
-                    return@launch
-                }
-                if (ContextCompat.checkSelfPermission(
-                        this@StickyKeysIME,
-                        Manifest.permission.RECORD_AUDIO,
-                    ) != PackageManager.PERMISSION_GRANTED
-                ) {
-                    pendingVoiceAfterPermission = true
-                    controller.reportPermissionRequired()
-                    runCatching {
-                        startActivity(
-                            Intent(ACTION_REQUEST_RECORD_AUDIO)
-                                .setPackage(packageName)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                try {
+                    val controller = ensureVoiceController()
+                    if (incognitoState.active.value ||
+                        typingViewModel().fieldKind.value == FieldKind.PIN
+                    ) {
+                        return@launch
+                    }
+                    if (ContextCompat.checkSelfPermission(
+                            this@StickyKeysIME,
+                            Manifest.permission.RECORD_AUDIO,
+                        ) != PackageManager.PERMISSION_GRANTED
+                    ) {
+                        pendingVoiceAfterPermission = true
+                        controller.reportPermissionRequired()
+                        runCatching {
+                            startActivity(
+                                Intent(ACTION_REQUEST_RECORD_AUDIO)
+                                    .setPackage(packageName)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }
+                        return@launch
+                    }
+                    pendingVoiceAfterPermission = false
+                    val (assessment, installed) =
+                        withContext(Dispatchers.IO) {
+                            DeviceVoiceProfile.probe(applicationContext) to
+                                voiceModelStore.installedModelIds(voiceManifest)
+                        }
+                    val pref =
+                        VoiceQualityPreference.fromPref(
+                            keyboardPreferences.voiceQualityPreference.value,
                         )
-                    }
-                    return@launch
-                }
-                pendingVoiceAfterPermission = false
-                val (assessment, installed) =
-                    withContext(Dispatchers.IO) {
-                        DeviceVoiceProfile.probe(applicationContext) to
-                            voiceModelStore.installedModelIds(voiceManifest)
-                    }
-                val pref =
-                    VoiceQualityPreference.fromPref(
-                        keyboardPreferences.voiceQualityPreference.value,
-                    )
-                val chosenId =
-                    DeviceVoiceProfile.chooseActiveModelId(
-                        assessment = assessment,
-                        preference = pref,
-                        manualOverrideModelId = keyboardPreferences.voiceModelOverride.value,
-                        demotedTierModelId = keyboardPreferences.voiceDemotedTier.value,
-                        benchmarkLatency5sMs = keyboardPreferences.voiceBenchmarkLatencyMs.value,
-                        thermalStatus = DeviceVoiceProfile.currentThermalStatus(applicationContext),
-                        installedModelIds = installed,
-                        benchmarkModelId = keyboardPreferences.voiceBenchmarkModelId.value,
-                    )
-                val spec = voiceManifest.findModel(chosenId)
-                if (spec == null || chosenId !in installed) {
-                    val bridge = voiceDownloadBridge.orElse(null)
-                    if (bridge != null) {
-                        val targetId = spec?.id ?: assessment.recommendedModelId
-                        val wifiOnly = keyboardPreferences.voiceWifiOnlyDownloads.value
-                        bridge.enqueueDownload(targetId, allowMetered = !wifiOnly)
-                        voiceDownloadJob?.cancel()
-                        voiceDownloadJob =
-                            lifecycleScope.launch {
-                                var sawRunning = false
-                                bridge.observeDownload(targetId).collect { progress ->
-                                    val err = progress.errorMessage
-                                    if (progress.isRunning) {
-                                        sawRunning = true
-                                        controller.updateDownloadProgress(
-                                            progress.modelId,
-                                            progress.progressPercent,
-                                        )
-                                    } else if (err != null) {
-                                        if (sawRunning ||
-                                            err.contains("Wi-Fi", ignoreCase = true)
-                                        ) {
-                                            controller.reportError(err)
-                                            voiceDownloadJob?.cancel()
-                                        }
-                                    } else {
-                                        val nowInstalled =
-                                            withContext(Dispatchers.IO) {
-                                                voiceModelStore.isModelInstalled(
-                                                    voiceManifest,
-                                                    targetId,
-                                                )
+                    val chosenId =
+                        DeviceVoiceProfile.chooseActiveModelId(
+                            assessment = assessment,
+                            preference = pref,
+                            manualOverrideModelId = keyboardPreferences.voiceModelOverride.value,
+                            demotedTierModelId = keyboardPreferences.voiceDemotedTier.value,
+                            benchmarkLatency5sMs =
+                                keyboardPreferences.voiceBenchmarkLatencyMs.value,
+                            thermalStatus =
+                                DeviceVoiceProfile.currentThermalStatus(applicationContext),
+                            installedModelIds = installed,
+                            benchmarkModelId = keyboardPreferences.voiceBenchmarkModelId.value,
+                        )
+                    val spec = voiceManifest.findModel(chosenId)
+                    if (spec == null || chosenId !in installed) {
+                        val bridge = voiceDownloadBridge.orElse(null)
+                        if (bridge != null) {
+                            val targetId = spec?.id ?: assessment.recommendedModelId
+                            val wifiOnly = keyboardPreferences.voiceWifiOnlyDownloads.value
+                            bridge.enqueueDownload(targetId, allowMetered = !wifiOnly)
+                            voiceDownloadJob?.cancel()
+                            voiceDownloadJob =
+                                lifecycleScope.launch {
+                                    var sawRunning = false
+                                    bridge.observeDownload(targetId).collect { progress ->
+                                        val err = progress.errorMessage
+                                        if (progress.isRunning) {
+                                            sawRunning = true
+                                            controller.updateDownloadProgress(
+                                                progress.modelId,
+                                                progress.progressPercent,
+                                            )
+                                        } else if (err != null) {
+                                            if (sawRunning ||
+                                                err.contains("Wi-Fi", ignoreCase = true)
+                                            ) {
+                                                controller.reportError(err)
+                                                voiceDownloadJob?.cancel()
                                             }
-                                        if (nowInstalled) {
-                                            controller.resetStateToIdle()
-                                            voiceDownloadJob?.cancel()
-                                            onMicClick()
+                                        } else {
+                                            val nowInstalled =
+                                                withContext(Dispatchers.IO) {
+                                                    voiceModelStore.isModelInstalled(
+                                                        voiceManifest,
+                                                        targetId,
+                                                    )
+                                                }
+                                            if (nowInstalled) {
+                                                controller.resetStateToIdle()
+                                                voiceDownloadJob?.cancel()
+                                                onMicClick()
+                                            }
                                         }
                                     }
                                 }
-                            }
-                    } else {
-                        controller.reportModelMissing(assessment.recommendedModelId)
+                        } else {
+                            controller.reportModelMissing(assessment.recommendedModelId)
+                        }
+                        return@launch
                     }
-                    return@launch
+                    val vm = typingViewModel()
+                    hapticsManager.performVoiceStartHaptic()
+                    val hotwordsFileTarget =
+                        java.io.File(applicationContext.cacheDir, "bloom_hotwords.txt")
+                    controller.startSession(
+                        manifest = voiceManifest,
+                        spec = spec,
+                        englishVariant = activeVariant,
+                        isIncognitoOrSensitive = incognitoState.active.value,
+                        commitTarget = VoiceCommitTarget(::setComposingText, ::finishComposingText),
+                        silenceTimeoutMs = keyboardPreferences.voiceAutoStopDelayMs.value,
+                        hotwordsProvider = {
+                            voicePersonalizerInstance?.writeHotwordsFile(hotwordsFileTarget)
+                        },
+                        onAutoStopHaptic = { hapticsManager.performVoiceStopHaptic() },
+                        onSegmentCommitted = { committed ->
+                            vm.onVoiceTextCommitted(
+                                text = committed,
+                                isSensitiveOrPrivate =
+                                    incognitoState.active.value || vm.fieldKind.value.isSensitive,
+                            )
+                        },
+                    )
+                } catch (c: kotlinx.coroutines.CancellationException) {
+                    throw c
+                } catch (t: Throwable) {
+                    android.util.Log.e("FluxBoardVoice", "Voice startup failed", t)
+                    voiceUiState.value = VoiceSessionState.Error("Voice input unavailable")
                 }
-                val vm = typingViewModel()
-                hapticsManager.performVoiceStartHaptic()
-                val hotwordsFileTarget =
-                    java.io.File(applicationContext.cacheDir, "bloom_hotwords.txt")
-                controller.startSession(
-                    manifest = voiceManifest,
-                    spec = spec,
-                    englishVariant = activeVariant,
-                    isIncognitoOrSensitive = incognitoState.active.value,
-                    commitTarget = VoiceCommitTarget(::setComposingText, ::finishComposingText),
-                    silenceTimeoutMs = keyboardPreferences.voiceAutoStopDelayMs.value,
-                    hotwordsProvider = {
-                        voicePersonalizerInstance?.writeHotwordsFile(hotwordsFileTarget)
-                    },
-                    onAutoStopHaptic = { hapticsManager.performVoiceStopHaptic() },
-                    onSegmentCommitted = { committed ->
-                        vm.onVoiceTextCommitted(
-                            text = committed,
-                            isSensitiveOrPrivate =
-                                incognitoState.active.value || vm.fieldKind.value.isSensitive,
-                        )
-                    },
-                )
             }
     }
 

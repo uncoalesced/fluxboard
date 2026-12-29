@@ -40,14 +40,7 @@ class ThemeManager
         private val backgroundsDir = File(context.filesDir, "theme_backgrounds")
 
         init {
-            if (!customThemesDir.exists()) {
-                customThemesDir.mkdirs()
-            }
-            if (!backgroundsDir.exists()) {
-                backgroundsDir.mkdirs()
-            }
-
-            // Load all themes on init
+            // Load all themes (and ensure directories exist) off the main thread.
             coroutineScope.launch {
                 loadThemes()
             }
@@ -108,6 +101,12 @@ class ThemeManager
             val themes = mutableListOf<KeyboardTheme>()
 
             withContext(Dispatchers.IO) {
+                if (!customThemesDir.exists()) {
+                    customThemesDir.mkdirs()
+                }
+                if (!backgroundsDir.exists()) {
+                    backgroundsDir.mkdirs()
+                }
                 val activeId = keyboardPreferences.activeThemeId.value
                 var loadedActiveTheme: KeyboardTheme? = null
                 var loadedActiveAssetName: String? = null
@@ -235,6 +234,9 @@ class ThemeManager
 
         suspend fun saveCustomTheme(theme: KeyboardTheme) {
             withContext(Dispatchers.IO) {
+                if (!customThemesDir.exists()) {
+                    customThemesDir.mkdirs()
+                }
                 val file = File(customThemesDir, "${theme.id}.json")
                 // Temp file then rename: a kill mid-write used to leave truncated JSON, which
                 // the next load quarantined as .corrupt, silently losing the user's theme. The
@@ -243,8 +245,15 @@ class ThemeManager
                     writeFileAtomically(file, theme.toJson().toString(2).toByteArray())
                 }
 
-                // Reload
-                loadThemes()
+                // Update in-memory list directly instead of re-parsing every preset JSON asset.
+                val current = _availableThemes.value
+                val idx = current.indexOfFirst { it.id == theme.id }
+                _availableThemes.value =
+                    if (idx >= 0) {
+                        current.toMutableList().also { it[idx] = theme }
+                    } else {
+                        current + theme
+                    }
 
                 // Set as active
                 keyboardPreferences.setActiveThemeId(theme.id)
@@ -268,7 +277,7 @@ class ThemeManager
                     if (keyboardPreferences.activeThemeId.value == themeId) {
                         keyboardPreferences.setActiveThemeId("preset_default_dark")
                     }
-                    loadThemes()
+                    _availableThemes.value = _availableThemes.value.filterNot { it.id == themeId }
                 }
             }
         }
@@ -302,6 +311,9 @@ class ThemeManager
             themeId: String,
         ): String =
             withContext(Dispatchers.IO) {
+                if (!backgroundsDir.exists()) {
+                    backgroundsDir.mkdirs()
+                }
                 val bgFile = File(backgroundsDir, "$themeId.png")
                 bgFile.outputStream().use { output ->
                     inputStream.copyTo(output)

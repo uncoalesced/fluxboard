@@ -16,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -49,15 +50,15 @@ data class VoiceAuroraPalette(
     }
 }
 
-private const val AURORA_AGSL = """
+internal const val AURORA_AGSL = """
 uniform float2 uResolution;
 uniform float uTime;
 uniform float uRms;
 uniform float uAlpha;
-uniform half4 uColor0;
-uniform half4 uColor1;
-uniform half4 uColor2;
-uniform half4 uColor3;
+layout(color) uniform half4 uColor0;
+layout(color) uniform half4 uColor1;
+layout(color) uniform half4 uColor2;
+layout(color) uniform half4 uColor3;
 
 half4 main(float2 fragCoord) {
     float2 uv = fragCoord / max(uResolution, float2(1.0, 1.0));
@@ -175,22 +176,63 @@ private fun AgslAuroraCanvas(
     palette: VoiceAuroraPalette,
     modifier: Modifier = Modifier,
 ) {
-    val shader = remember { RuntimeShader(AURORA_AGSL) }
+    var shaderFailed by remember { mutableStateOf(false) }
+    val shader =
+        remember {
+            runCatching { RuntimeShader(AURORA_AGSL) }
+                .onFailure {
+                    android.util.Log.w(
+                        "FluxBoardVoice",
+                        "AGSL aurora compile failed; falling back",
+                        it,
+                    )
+                    shaderFailed = true
+                }.getOrNull()
+        }
+    if (shaderFailed || shader == null) {
+        FallbackAuroraCanvas(
+            phase = phase,
+            rms = rms,
+            visibility = visibility,
+            palette = palette,
+            modifier = modifier,
+        )
+        return
+    }
     val brush = remember(shader) { ShaderBrush(shader) }
 
     Canvas(modifier = modifier.fillMaxSize()) {
         if (size.width <= 1f || size.height <= 1f) return@Canvas
-        shader.setFloatUniform("uResolution", size.width, size.height)
-        shader.setFloatUniform("uTime", phase)
-        shader.setFloatUniform("uRms", rms)
-        shader.setFloatUniform("uAlpha", visibility)
-        shader.setColorUniform("uColor0", palette.primary.toArgbInt())
-        shader.setColorUniform("uColor1", palette.coral.toArgbInt())
-        shader.setColorUniform("uColor2", palette.plum.toArgbInt())
-        shader.setColorUniform("uColor3", palette.deepViolet.toArgbInt())
-        drawRect(brush = brush)
+        runShaderSafely(
+            onFailure = { error ->
+                android.util.Log.w("FluxBoardVoice", "AGSL aurora draw failed; falling back", error)
+                shaderFailed = true
+            },
+        ) {
+            shader.setFloatUniform("uResolution", size.width, size.height)
+            shader.setFloatUniform("uTime", phase)
+            shader.setFloatUniform("uRms", rms)
+            shader.setFloatUniform("uAlpha", visibility)
+            shader.setColorUniform("uColor0", palette.primary.toArgbInt())
+            shader.setColorUniform("uColor1", palette.coral.toArgbInt())
+            shader.setColorUniform("uColor2", palette.plum.toArgbInt())
+            shader.setColorUniform("uColor3", palette.deepViolet.toArgbInt())
+            drawRect(brush = brush)
+        }
     }
 }
+
+internal inline fun runShaderSafely(
+    onFailure: (Throwable) -> Unit,
+    block: () -> Unit,
+): Boolean =
+    try {
+        block()
+        true
+    } catch (t: Throwable) {
+        onFailure(t)
+        false
+    }
 
 @Composable
 private fun FallbackAuroraCanvas(
@@ -261,7 +303,7 @@ private fun FallbackAuroraCanvas(
     }
 }
 
-private fun Color.toArgbInt(): Int {
+internal fun Color.toArgbInt(): Int {
     val a = (alpha * 255f + 0.5f).toInt().coerceIn(0, 255)
     val r = (red * 255f + 0.5f).toInt().coerceIn(0, 255)
     val g = (green * 255f + 0.5f).toInt().coerceIn(0, 255)

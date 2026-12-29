@@ -132,6 +132,9 @@ kotlin {
 // Opt-in Compose compiler stability report (mirrors :keyboard-core):
 //   .\gradlew.bat :app:assembleDebug -PcomposeMetrics
 composeCompiler {
+    stabilityConfigurationFiles.add(
+        rootProject.layout.projectDirectory.file("compose_compiler_config.conf"),
+    )
     if (project.hasProperty("composeMetrics")) {
         metricsDestination.set(layout.buildDirectory.dir("compose-reports"))
         reportsDestination.set(layout.buildDirectory.dir("compose-reports"))

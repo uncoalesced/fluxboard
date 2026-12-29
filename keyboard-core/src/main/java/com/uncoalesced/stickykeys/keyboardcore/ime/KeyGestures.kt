@@ -53,8 +53,9 @@ internal fun Modifier.keyGestures(
     onTouchCommit: ((String, TouchPoint) -> Unit)? = null,
     liveKeyOutput: State<String>? = null,
     haptics: HapticsManager? = null,
+    keyOutputLower: String = keyOutput.lowercase(),
 ): Modifier =
-    this.pointerInput(keyOutput.lowercase(), longPress, alternates, cellWidthPx, glide) {
+    this.pointerInput(keyOutputLower, longPress, alternates, cellWidthPx, glide) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             val activeKeyOutput = liveKeyOutput?.value ?: keyOutput

@@ -67,12 +67,11 @@ class KeyboardTestOverlayTest {
     }
 
     @Test
-    fun `shows fab on keyboard theme voice and settings routes`() {
+    fun `shows fab on keyboard theme and settings routes`() {
         val visibleRoutes =
             listOf(
                 TopLevelDestinations.KEYBOARD,
                 "theme_editor",
-                "voice_settings",
                 TopLevelDestinations.SETTINGS,
                 "manage_categories",
             )
@@ -86,8 +85,9 @@ class KeyboardTestOverlayTest {
     }
 
     @Test
-    fun `hides fab on stickers layout editor and full keyboard preview`() {
+    fun `hides fab on stickers voice settings layout editor and full keyboard preview`() {
         assertFalse(shouldShowTestKeyboardFab(TopLevelDestinations.STICKERS))
+        assertFalse(shouldShowTestKeyboardFab("voice_settings"))
         assertFalse(shouldShowTestKeyboardFab("layout_editor"))
         assertFalse(shouldShowTestKeyboardFab("keyboard_preview"))
     }

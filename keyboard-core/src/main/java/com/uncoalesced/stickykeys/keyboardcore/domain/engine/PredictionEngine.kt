@@ -189,8 +189,15 @@ class PredictionEngine
 
         fun isReverted(word: String): Boolean = revertHistory.isReverted(word)
 
-        /** Guards [initialize] so concurrent callers synchronize safely and initialize once. */
-        private val initMutex = Mutex()
+        /** Guards personal/profile initialization separately from legacy Kotlin dicts. */
+        private val personalInitMutex = Mutex()
+        private val legacyDictInitMutex = Mutex()
+
+        @Volatile
+        private var isPersonalInitialized = false
+
+        @Volatile
+        private var isLegacyDictInitialized = false
 
         @Volatile
         private var isInitialized = false
@@ -256,20 +263,41 @@ class PredictionEngine
         /** A private cursor over the names and cultural dictionary mapping. */
         private fun namesReader(): ByteBuffer? = namesBuffer?.duplicate()
 
-        suspend fun initialize() =
+        /**
+         * Initializes only personal learning, spatial, and tap profiles — skipping legacy Kotlin
+         * dictionary extraction/mmap and heap bigram parsing when the native Rust decoder handles
+         * decoding.
+         */
+        suspend fun initializePersonalOnly() =
             withContext(Dispatchers.IO) {
-                if (isInitialized) return@withContext
-                initMutex.withLock {
-                    if (isInitialized) return@withLock
+                if (isPersonalInitialized) return@withContext
+                personalInitMutex.withLock {
+                    if (isPersonalInitialized) return@withLock
                     if (languageModel is BigramLanguageModel) {
                         languageModel.personalBigramCache = personalLearningEngine.bigramCache
                     }
-                    languageModel.initialize()
                     loadBloomSpatialProfile()
                     loadBloomTapProfile()
                     personalLearningEngine.prewarmSync()
                     isLexiconPrewarmed = true
                     reconcileCrossVersionMemory()
+                    isPersonalInitialized = true
+                }
+            }
+
+        /**
+         * Lazily loads legacy Kotlin dictionary mappings and [LanguageModel] when the fallback
+         * Kotlin path is actually invoked (or when [initialize] is called directly).
+         */
+        suspend fun ensureLegacyDictionariesLoaded() =
+            withContext(Dispatchers.IO) {
+                if (isLegacyDictInitialized && buffer != null) return@withContext
+                legacyDictInitMutex.withLock {
+                    if (isLegacyDictInitialized && buffer != null) return@withLock
+                    if (languageModel is BigramLanguageModel) {
+                        languageModel.personalBigramCache = personalLearningEngine.bigramCache
+                    }
+                    languageModel.initialize()
                     dictSwapMutex.withLock {
                         if (buffer == null) {
                             buffer = mapAssetFile(activeDictAsset)
@@ -280,8 +308,16 @@ class PredictionEngine
                             namesPrefixCache.clear()
                         }
                     }
+                    isLegacyDictInitialized = true
                     isInitialized = true
                 }
+            }
+
+        suspend fun initialize() =
+            withContext(Dispatchers.IO) {
+                if (isInitialized) return@withContext
+                initializePersonalOnly()
+                ensureLegacyDictionariesLoaded()
             }
 
         /**
@@ -293,6 +329,10 @@ class PredictionEngine
                 val targetAsset = variant.dictAsset
                 dictSwapMutex.withLock {
                     if (activeDictAsset == targetAsset && buffer != null) return@withLock
+                    if (!isLegacyDictInitialized && buffer == null) {
+                        activeDictAsset = targetAsset
+                        return@withLock
+                    }
                     val mapped = mapAssetFile(targetAsset)
                     if (mapped != null) {
                         activeDictAsset = targetAsset
@@ -610,6 +650,7 @@ class PredictionEngine
             withContext(Dispatchers.IO) {
                 val normalized = prefix.lowercase().trim()
                 if (normalized.isEmpty()) return@withContext emptyList()
+                ensureLegacyDictionariesLoaded()
                 val effectiveLimit = limit.coerceAtLeast(1)
 
                 // 1. Get from Personal Dictionary. Two-strike rule: a word only counts as
@@ -752,6 +793,7 @@ class PredictionEngine
         ): List<String> =
             withContext(Dispatchers.IO) {
                 if (previousWord.isNullOrBlank()) return@withContext emptyList()
+                ensureLegacyDictionariesLoaded()
                 val prevLower = previousWord.lowercase().trim()
                 val trigramFollowers =
                     if (!twoWordsBack.isNullOrBlank()) {
@@ -824,6 +866,7 @@ class PredictionEngine
             twoWordsBack: String? = null,
         ): List<String> =
             withContext(Dispatchers.IO) {
+                ensureLegacyDictionariesLoaded()
                 val rawCapture = PendingGlideStore.takeRaw(stroke)
                 val trajectory =
                     if (rawCapture != null) {
@@ -1282,6 +1325,8 @@ class PredictionEngine
 
                 if (normalized.length < 3) return@withContext CorrectionDecision.None
 
+                ensureLegacyDictionariesLoaded()
+
                 if (isShieldedInLexiconOrDb(normalized)) {
                     return@withContext CorrectionDecision.None
                 }
@@ -1459,6 +1504,7 @@ class PredictionEngine
                 val trimmed = typedWord.trim()
                 val normalized = trimmed.lowercase()
                 if (normalized.length < 3) return@withContext emptyList()
+                ensureLegacyDictionariesLoaded()
                 consumeCachedCorrectionOffers(normalized)?.let { cached ->
                     return@withContext cached
                 }

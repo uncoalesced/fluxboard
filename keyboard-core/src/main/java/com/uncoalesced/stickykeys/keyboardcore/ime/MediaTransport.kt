@@ -5,6 +5,7 @@ import android.content.Context
 import android.media.AudioManager
 import android.os.SystemClock
 import android.view.KeyEvent
+import kotlin.math.roundToInt
 
 /**
  * Play, pause and skip for whatever is playing, without asking for anything.
@@ -72,18 +73,35 @@ internal object MediaTransport {
         manager.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0))
     }
 
-    /** Adjusts media stream volume up or down with the platform volume HUD. */
+    /** Current media stream volume as a percentage (0..100), or null if unavailable. */
+    fun getVolumePercent(context: Context): Int? {
+        val manager = audioManager(context) ?: return null
+        val max = manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        if (max <= 0) return null
+        val current = manager.getStreamVolume(AudioManager.STREAM_MUSIC)
+        return ((current * 100f) / max).roundToInt().coerceIn(0, 100)
+    }
+
+    /**
+     * Adjusts media stream volume up or down and returns the updated percentage (0..100).
+     *
+     * Defaults [showSystemUi] to false so the OS vertical volume panel does not pop directly
+     * over the keyboard's volume controls and intercept repeated taps or holds.
+     */
     fun adjustVolume(
         context: Context,
         raise: Boolean,
-    ) {
-        val manager = audioManager(context) ?: return
+        showSystemUi: Boolean = false,
+    ): Int? {
+        val manager = audioManager(context) ?: return null
         val direction = if (raise) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
+        val flags = if (showSystemUi) AudioManager.FLAG_SHOW_UI else 0
         manager.adjustStreamVolume(
             AudioManager.STREAM_MUSIC,
             direction,
-            AudioManager.FLAG_SHOW_UI,
+            flags,
         )
+        return getVolumePercent(context)
     }
 
     private fun audioManager(context: Context): AudioManager? =

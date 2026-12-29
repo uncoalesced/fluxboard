@@ -59,20 +59,26 @@ class EmojiRepository
             }
         }
 
-        private suspend fun load(): List<EmojiGroup> =
-            withContext(Dispatchers.IO) {
-                val paint = Paint()
-                context.assets.open(ASSET).bufferedReader().useLines { lines ->
-                    // Ask the font, do not guess from the API level.
-                    //
-                    // Emoji support tracks the system font, which OEMs update on their own
-                    // schedule -- an SDK-to-Unicode-version table is an approximation that is
-                    // wrong on exactly the devices that matter. hasGlyph answers for a whole
-                    // sequence, so a ZWJ emoji the font lacks is rejected rather than rendering
-                    // as its separate parts. The alternative is a grid of tofu.
-                    parseEmojiData(lines) { paint.hasGlyph(it) }
+        private suspend fun load(): List<EmojiGroup> {
+            val raw =
+                withContext(Dispatchers.IO) {
+                    context.assets
+                        .open(ASSET)
+                        .bufferedReader()
+                        .use { it.readText() }
                 }
+            return withContext(Dispatchers.Default) {
+                val paint = Paint()
+                // Ask the font, do not guess from the API level.
+                //
+                // Emoji support tracks the system font, which OEMs update on their own
+                // schedule -- an SDK-to-Unicode-version table is an approximation that is
+                // wrong on exactly the devices that matter. hasGlyph answers for a whole
+                // sequence, so a ZWJ emoji the font lacks is rejected rather than rendering
+                // as its separate parts. The alternative is a grid of tofu.
+                parseEmojiData(raw.lineSequence()) { paint.hasGlyph(it) }
             }
+        }
 
         private companion object {
             const val ASSET = "emoji_data.txt"

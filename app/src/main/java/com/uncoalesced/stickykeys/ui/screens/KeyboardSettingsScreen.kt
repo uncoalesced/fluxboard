@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -16,11 +17,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
@@ -117,80 +117,101 @@ fun KeyboardSettingsScreen(
             var searchQuery by rememberSaveable { mutableStateOf("") }
             val context = LocalContext.current
 
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(16.dp)
-                        .verticalScroll(rememberScrollState()),
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
             ) {
-                ScreenHeading(
-                    text = "Keyboard",
-                    modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
-                )
-
-                KeyboardSetupSection(
-                    viewModel = viewModel,
-                    onNavigateToVoiceSettings = onNavigateToVoiceSettings,
-                )
-
-                YourTypingSection(
-                    stats = stats,
-                    onClearStats = {
-                        viewModel.clearStats()
-                        stats = viewModel.statsSnapshot()
-                    },
-                )
-
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search settings") },
-                    leadingIcon = {
-                        Icon(imageVector = Icons.Outlined.Search, contentDescription = null)
-                    },
-                    singleLine = true,
-                    shape = StickyKeysTheme.shapes.medium,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp),
-                )
-
-                DefaultKeyboardPrompt(viewModel.appPreferences)
-
-                TypingSection(
-                    viewModel = viewModel,
-                    searchQuery = searchQuery,
-                    onNavigateToVoiceSettings = onNavigateToVoiceSettings,
-                )
-
-                SizeAndFeelSection(
-                    viewModel = viewModel,
-                    searchQuery = searchQuery,
-                )
-
-                AppearanceSection(
-                    viewModel = viewModel,
-                    searchQuery = searchQuery,
-                    onNavigateToThemeEditor = onNavigateToThemeEditor,
-                    onNavigateToLayoutEditor = onNavigateToLayoutEditor,
-                )
-
-                PrivacySection(
-                    viewModel = viewModel,
-                    searchQuery = searchQuery,
-                    onShowClearClipboard = { showClearClipboardDialog = true },
-                    onShowClearLearnedData = { showClearLearnedDataDialog = true },
-                )
-
-                TroubleshootingSection(
-                    searchQuery = searchQuery,
-                    onShowResetAppearance = { showResetAppearanceDialog = true },
-                )
-
-                if (viewModel.usageLoggingEnabled) {
-                    DiagnosticsSection(viewModel = viewModel)
+                item(key = "heading") {
+                    ScreenHeading(
+                        text = "Keyboard",
+                        modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
+                    )
                 }
 
-                Spacer(modifier = Modifier.height(88.dp))
+                item(key = "setup") {
+                    KeyboardSetupSection(
+                        viewModel = viewModel,
+                        onNavigateToVoiceSettings = onNavigateToVoiceSettings,
+                    )
+                }
+
+                item(key = "typing_stats") {
+                    YourTypingSection(
+                        stats = stats,
+                        onClearStats = {
+                            viewModel.clearStats()
+                            stats = viewModel.statsSnapshot()
+                        },
+                    )
+                }
+
+                item(key = "search") {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text("Search settings") },
+                        leadingIcon = {
+                            Icon(imageVector = Icons.Outlined.Search, contentDescription = null)
+                        },
+                        singleLine = true,
+                        shape = StickyKeysTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp),
+                    )
+                }
+
+                item(key = "default_prompt") {
+                    DefaultKeyboardPrompt(viewModel.appPreferences)
+                }
+
+                item(key = "typing") {
+                    TypingSection(
+                        viewModel = viewModel,
+                        searchQuery = searchQuery,
+                        onNavigateToVoiceSettings = onNavigateToVoiceSettings,
+                    )
+                }
+
+                item(key = "size_feel") {
+                    SizeAndFeelSection(
+                        viewModel = viewModel,
+                        searchQuery = searchQuery,
+                    )
+                }
+
+                item(key = "appearance") {
+                    AppearanceSection(
+                        viewModel = viewModel,
+                        searchQuery = searchQuery,
+                        onNavigateToThemeEditor = onNavigateToThemeEditor,
+                        onNavigateToLayoutEditor = onNavigateToLayoutEditor,
+                    )
+                }
+
+                item(key = "privacy") {
+                    PrivacySection(
+                        viewModel = viewModel,
+                        searchQuery = searchQuery,
+                        onShowClearClipboard = { showClearClipboardDialog = true },
+                        onShowClearLearnedData = { showClearLearnedDataDialog = true },
+                    )
+                }
+
+                item(key = "troubleshooting") {
+                    TroubleshootingSection(
+                        searchQuery = searchQuery,
+                        onShowResetAppearance = { showResetAppearanceDialog = true },
+                    )
+                }
+
+                if (viewModel.usageLoggingEnabled) {
+                    item(key = "diagnostics") {
+                        DiagnosticsSection(viewModel = viewModel)
+                    }
+                }
+
+                item(key = "bottom_spacer") {
+                    Spacer(modifier = Modifier.height(88.dp))
+                }
             }
 
             if (showClearLearnedDataDialog) {
@@ -1076,9 +1097,10 @@ private fun StatFigure(
     value: Long,
     modifier: Modifier = Modifier,
 ) {
+    val formatter = remember { NumberFormat.getIntegerInstance() }
     Column(modifier = modifier) {
         Text(
-            text = NumberFormat.getIntegerInstance().format(value),
+            text = formatter.format(value),
             style = MaterialTheme.typography.displaySmall,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,

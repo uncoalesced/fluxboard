@@ -287,30 +287,76 @@ class RustDecoderEngine(
 
         internal fun parseWireCandidates(wire: String): List<DecodeCandidate> {
             if (wire.isEmpty()) return emptyList()
-            val out = mutableListOf<DecodeCandidate>()
-            for (line in wire.lineSequence()) {
-                if (line.isEmpty()) continue
-                val parts = line.split('\t')
-                if (parts.size < 6) continue
-                val text = parts[0]
-                val score = parts[1].toFloatOrNull() ?: continue
-                val margin = parts[2].toFloatOrNull() ?: 0f
-                val sourceCode = parts[3].toIntOrNull() ?: 0
-                val flagBits = parts[4].toIntOrNull() ?: 0
-                val editCost = parts[5].toFloatOrNull() ?: 0f
-                if (!score.isFinite() || !margin.isFinite()) continue
-                out.add(
-                    DecodeCandidate(
-                        text = text,
-                        score = score,
-                        confidenceMargin = margin,
-                        source = mapSource(sourceCode),
-                        flags = mapFlags(flagBits),
-                        editCost = editCost,
-                    ),
-                )
+            val out = ArrayList<DecodeCandidate>(4)
+            val len = wire.length
+            var lineStart = 0
+            while (lineStart < len) {
+                var lineEnd = wire.indexOf('\n', lineStart)
+                if (lineEnd < 0) lineEnd = len
+                var end = lineEnd
+                if (end > lineStart && wire[end - 1] == '\r') end--
+                if (end > lineStart) {
+                    val t1 = wire.indexOf('\t', lineStart)
+                    if (t1 in lineStart until end) {
+                        val t2 = wire.indexOf('\t', t1 + 1)
+                        val t3 = if (t2 in (t1 + 1) until end) wire.indexOf('\t', t2 + 1) else -1
+                        val t4 = if (t3 in (t2 + 1) until end) wire.indexOf('\t', t3 + 1) else -1
+                        val t5 = if (t4 in (t3 + 1) until end) wire.indexOf('\t', t4 + 1) else -1
+                        if (t5 in (t4 + 1) until end) {
+                            val t6 = wire.indexOf('\t', t5 + 1)
+                            val editEnd = if (t6 in (t5 + 1) until end) t6 else end
+                            val score = wire.substring(t1 + 1, t2).toFloatOrNull()
+                            if (score != null && score.isFinite()) {
+                                val margin = wire.substring(t2 + 1, t3).toFloatOrNull() ?: 0f
+                                if (margin.isFinite()) {
+                                    val sourceCode = parseAsciiInt(wire, t3 + 1, t4) ?: 0
+                                    val flagBits = parseAsciiInt(wire, t4 + 1, t5) ?: 0
+                                    val editCost =
+                                        wire.substring(t5 + 1, editEnd).toFloatOrNull() ?: 0f
+                                    out.add(
+                                        DecodeCandidate(
+                                            text = wire.substring(lineStart, t1),
+                                            score = score,
+                                            confidenceMargin = margin,
+                                            source = mapSource(sourceCode),
+                                            flags = mapFlags(flagBits),
+                                            editCost = editCost,
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                lineStart = lineEnd + 1
             }
             return out
+        }
+
+        private fun parseAsciiInt(
+            src: String,
+            start: Int,
+            end: Int,
+        ): Int? {
+            if (start >= end) return null
+            var i = start
+            var negative = false
+            val first = src[i]
+            if (first == '-') {
+                negative = true
+                i++
+            } else if (first == '+') {
+                i++
+            }
+            if (i >= end) return null
+            var value = 0
+            while (i < end) {
+                val digit = src[i] - '0'
+                if (digit !in 0..9) return null
+                value = value * 10 + digit
+                i++
+            }
+            return if (negative) -value else value
         }
 
         private fun mapSource(code: Int): CandidateSource =

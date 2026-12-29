@@ -3,6 +3,7 @@ package com.uncoalesced.stickykeys.keyboardcore.diagnostics
 
 import android.content.Context
 import android.os.SystemClock
+import androidx.compose.runtime.Immutable
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.LocalDate
 import javax.inject.Inject
@@ -277,6 +278,7 @@ class TypingStatsStore
  * See `.notes/plans/language-infra-plan.md` -- when a second language exists, the day keys
  * gain a language suffix and older data simply has no breakdown.
  */
+@Immutable
 data class TypingStatsSnapshot(
     val keystrokes: Long,
     /** Finished words, counted at the word boundary rather than by dividing keystrokes. */
