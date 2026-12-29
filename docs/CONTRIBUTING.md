@@ -22,7 +22,10 @@ welcome; redact anything you would not post publicly, since a keyboard screensho
 tends to contain whatever you were typing.
 
 Anything that could expose typed input goes through
-[SECURITY.md](SECURITY.md) privately instead.
+[SECURITY.md](SECURITY.md) privately instead. Participation in issues and pull
+requests follows [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). Accessibility bugs,
+screen-reader feedback, and assistive-technology contributions are tracked under
+[ACCESSIBILITY.md](ACCESSIBILITY.md).
 
 ## Building
 
@@ -120,9 +123,9 @@ regressed silently before and unit tests did not catch any of them.
 
 So that a rejection is not a surprise:
 
-- Automatic subject segmentation, unless it comes with a genuinely open on-device
-  model in the repository. A stand-in that keeps the name of the real feature has been
-  written here once already and will not be again.
+- Proprietary or Play Services subject segmentation SDKs (such as ML Kit).
+  Optional on-device cutout models are allowed only when they are open-licensed
+  (MIT / Apache-2.0), run locally via ONNX Runtime, and stay free of telemetry.
 - Anything requiring `READ_SMS`, `BIND_NOTIFICATION_LISTENER_SERVICE`, or a
   package-name heuristic to decide how to behave. The first two grant far more than
   the feature needs; the third was explicitly rejected when the privacy model was

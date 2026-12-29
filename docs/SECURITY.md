@@ -24,8 +24,7 @@ spare time, so that is a realistic number rather than an ambitious one.
 
 ## Supported versions
 
-Pre-1.0, only the newest release gets fixes. That is `v0.1.5-BETA`. Older alpha
-builds are not patched; update instead.
+Pre-1.0, only the newest release gets fixes. Currently that is `v1.0.0-beta-03`. Older beta and alpha builds are not patched; update instead.
 
 ## In scope
 
@@ -34,7 +33,10 @@ see it. Each of these has a real mechanism behind it in this codebase, so a repo
 against one of them is actionable:
 
 - Typed input reaching the network. The app makes no network call while typing at
-  all.
+  all. Network access is limited to explicit, user-initiated downloads of optional
+  on-device voice models (`models-v1`) and sticker cutout models
+  (`sticker-models-v1`) from GitHub Releases, plus optional LAN-only library
+  transfer over local Wi-Fi.
 - Anything written to the personal dictionary or the clipboard history from a
   password field, a PIN field, or a field the host marked as no-personalized-learning.
 - Suggestions, autocorrect, or glide decoding running on a credential field. These

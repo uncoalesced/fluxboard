@@ -165,7 +165,7 @@ The 7 Gradle modules are `app` (settings, Theme Studio, Test Keyboard overlay, a
 
 ## Contributing
 
-Contributions are welcome. [CONTRIBUTING.md](docs/CONTRIBUTING.md) covers the build, the house style and the few non-negotiables. The main one: nothing may add telemetry or a Play Services dependency.
+Contributions are welcome. [CONTRIBUTING.md](docs/CONTRIBUTING.md) covers the build, the house style and the few non-negotiables. The main one: nothing may add telemetry or a Play Services dependency. See also [CODE_OF_CONDUCT.md](docs/CODE_OF_CONDUCT.md) and [ACCESSIBILITY.md](docs/ACCESSIBILITY.md) (we are actively looking for contributors and testers to help make FluxBoard easier to use with TalkBack, Switch Access, and on-device TTS).
 
 Bug reports from real devices are the most useful thing you can send. There are issue templates for general bugs, keyboard problems and feature ideas.
 
