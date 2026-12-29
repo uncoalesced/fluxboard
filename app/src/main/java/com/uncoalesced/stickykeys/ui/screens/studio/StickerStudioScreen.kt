@@ -3,6 +3,7 @@ package com.uncoalesced.stickykeys.ui.screens.studio
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -18,6 +19,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,9 +32,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -42,6 +46,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -49,10 +54,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -63,14 +71,19 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -90,10 +103,16 @@ import com.uncoalesced.stickykeys.stickercore.editor.StickerExportConfig
 import com.uncoalesced.stickykeys.stickercore.editor.StickerFilterPreset
 import com.uncoalesced.stickykeys.stickercore.editor.StickerFontStyle
 import com.uncoalesced.stickykeys.stickercore.editor.StickerTextOverlay
+import com.uncoalesced.stickykeys.stickercore.editor.applyOutlineAndShadow
 import com.uncoalesced.stickykeys.stickercore.editor.buildColorMatrixValues
+import com.uncoalesced.stickykeys.stickercore.editor.normalizeQuarterRotation
+import com.uncoalesced.stickykeys.stickercore.editor.transformedDimensions
 import com.uncoalesced.stickykeys.stickercore.segmentation.formatModelSizeMb
 import com.uncoalesced.stickykeys.ui.components.brandSliderColors
 import com.uncoalesced.stickykeys.ui.components.brandSwitchColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -161,8 +180,83 @@ fun StickerStudioScreen(
     var cropFlipV by remember { mutableStateOf(false) }
 
     var outlineConfig by remember { mutableStateOf(OutlineShadowConfig(outlineRadiusPx = 10)) }
+    var outlinePreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var textOverlay by remember { mutableStateOf(StickerTextOverlay()) }
     var filterAdj by remember { mutableStateOf(FilterAdjustments()) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            val prev = outlinePreviewBitmap
+            outlinePreviewBitmap = null
+            if (prev != null && !prev.isRecycled) {
+                prev.recycle()
+            }
+        }
+    }
+
+    LaunchedEffect(activeTab, workingBitmap, outlineConfig) {
+        val source = workingBitmap
+        if (activeTab != StudioToolTab.OUTLINE ||
+            outlineConfig.isIdentity ||
+            source == null ||
+            source.isRecycled
+        ) {
+            val prev = outlinePreviewBitmap
+            outlinePreviewBitmap = null
+            if (prev != null && !prev.isRecycled) {
+                withFrameNanos { }
+                if (!prev.isRecycled) prev.recycle()
+            }
+            return@LaunchedEffect
+        }
+        delay(120L)
+        val rendered =
+            withContext(Dispatchers.Default) {
+                if (source.isRecycled) return@withContext null
+                val maxSourceSide = max(source.width, source.height)
+                val previewMax = 384
+                val previewBmp =
+                    if (maxSourceSide > previewMax) {
+                        val scale = previewMax.toFloat() / maxSourceSide.toFloat()
+                        val targetW = max(1, (source.width * scale).roundToInt())
+                        val targetH = max(1, (source.height * scale).roundToInt())
+                        Bitmap.createScaledBitmap(source, targetW, targetH, true)
+                    } else {
+                        source
+                    }
+                val scaleFactor = previewBmp.width.toFloat() / max(1, source.width).toFloat()
+                val scaledOutlineRadius =
+                    if (outlineConfig.outlineRadiusPx > 0) {
+                        max(1, (outlineConfig.outlineRadiusPx * scaleFactor).roundToInt())
+                    } else {
+                        0
+                    }
+                val scaledShadowBlur =
+                    if (outlineConfig.shadowEnabled && outlineConfig.shadowBlurPx > 0) {
+                        max(1, (outlineConfig.shadowBlurPx * scaleFactor).roundToInt())
+                    } else {
+                        0
+                    }
+                val scaledConfig =
+                    outlineConfig.copy(
+                        outlineRadiusPx = scaledOutlineRadius,
+                        shadowOffsetX = (outlineConfig.shadowOffsetX * scaleFactor).roundToInt(),
+                        shadowOffsetY = (outlineConfig.shadowOffsetY * scaleFactor).roundToInt(),
+                        shadowBlurPx = scaledShadowBlur,
+                    )
+                val result = applyOutlineAndShadow(previewBmp, scaledConfig, maxSidePx = 448)
+                if (previewBmp !== source && !previewBmp.isRecycled) {
+                    previewBmp.recycle()
+                }
+                result
+            }
+        val prev = outlinePreviewBitmap
+        outlinePreviewBitmap = rendered
+        if (prev != null && prev !== rendered && !prev.isRecycled) {
+            withFrameNanos { }
+            if (!prev.isRecycled) prev.recycle()
+        }
+    }
 
     val galleryPermissionLauncher =
         rememberLauncherForActivityResult(
@@ -258,10 +352,10 @@ fun StickerStudioScreen(
                 Text("Close", color = StickyKeysTheme.colors.onSurfaceVariant)
             }
             Spacer(modifier = Modifier.weight(1f))
-            TextButton(enabled = canUndo, onClick = { viewModel.undo() }) {
+            TextButton(enabled = canUndo && !isSaving, onClick = { viewModel.undo() }) {
                 Text("Undo")
             }
-            TextButton(enabled = canRedo, onClick = { viewModel.redo() }) {
+            TextButton(enabled = canRedo && !isSaving, onClick = { viewModel.redo() }) {
                 Text("Redo")
             }
             Spacer(modifier = Modifier.width(4.dp))
@@ -317,6 +411,12 @@ fun StickerStudioScreen(
                     var containerSize by remember { mutableStateOf(IntSize.Zero) }
                     val checkerLight = StickyKeysTheme.colors.surface
                     val checkerDark = StickyKeysTheme.colors.surfaceVariant
+                    val latestBmp by rememberUpdatedState(bmp)
+                    val latestIsSaving by rememberUpdatedState(isSaving)
+                    val latestCropRotation by rememberUpdatedState(cropRotation)
+                    val latestCropRect by rememberUpdatedState(cropRect)
+                    val latestCropAspect by rememberUpdatedState(cropAspect)
+                    val latestTextOverlay by rememberUpdatedState(textOverlay)
 
                     Box(
                         modifier =
@@ -334,7 +434,9 @@ fun StickerStudioScreen(
                                             ) {
                                                 detectDragGestures(
                                                     onDragStart = { start ->
-                                                        if (!isCommittingBrush) {
+                                                        if (!isCommittingBrush &&
+                                                            !latestIsSaving
+                                                        ) {
                                                             activeBrushPath.clear()
                                                             mapToBitmap(
                                                                 start,
@@ -346,7 +448,9 @@ fun StickerStudioScreen(
                                                     },
                                                     onDrag = { change, _ ->
                                                         change.consume()
-                                                        if (!isCommittingBrush) {
+                                                        if (!isCommittingBrush &&
+                                                            !latestIsSaving
+                                                        ) {
                                                             mapToBitmap(
                                                                 change.position,
                                                                 containerSize,
@@ -357,7 +461,8 @@ fun StickerStudioScreen(
                                                     },
                                                     onDragEnd = {
                                                         if (activeBrushPath.isNotEmpty() &&
-                                                            !isCommittingBrush
+                                                            !isCommittingBrush &&
+                                                            !latestIsSaving
                                                         ) {
                                                             val stroke =
                                                                 StudioBrushStroke(
@@ -384,96 +489,124 @@ fun StickerStudioScreen(
                                                 )
                                             }
                                         StudioToolTab.CROP ->
-                                            Modifier.pointerInput(bmp, containerSize, cropRect) {
+                                            Modifier.pointerInput(bmp, containerSize) {
                                                 detectDragGestures { change, dragAmount ->
                                                     change.consume()
+                                                    val curBmp = latestBmp
+                                                    val (dw, dh) =
+                                                        transformedDimensions(
+                                                            curBmp.width,
+                                                            curBmp.height,
+                                                            latestCropRotation,
+                                                        )
                                                     val fit =
                                                         computeFitRect(
                                                             containerSize.width.toFloat(),
                                                             containerSize.height.toFloat(),
-                                                            bmp.width,
-                                                            bmp.height,
+                                                            dw,
+                                                            dh,
                                                         )
                                                     if (fit.width <= 0f ||
                                                         fit.height <= 0f
                                                     ) {
                                                         return@detectDragGestures
                                                     }
+                                                    val curRect = latestCropRect
+                                                    val curAspect = latestCropAspect
+                                                    val eff =
+                                                        if (curAspect !=
+                                                            CropAspectPreset.FREEFORM
+                                                        ) {
+                                                            curRect.fittedToAspect(
+                                                                curAspect,
+                                                                dw,
+                                                                dh,
+                                                            )
+                                                        } else {
+                                                            curRect
+                                                        }
                                                     val nx =
                                                         (change.position.x - fit.left) / fit.width
                                                     val ny =
                                                         (change.position.y - fit.top) / fit.height
                                                     val dx = dragAmount.x / fit.width
                                                     val dy = dragAmount.y / fit.height
-                                                    val midX =
-                                                        (cropRect.left + cropRect.right) * 0.5f
-                                                    val midY =
-                                                        (cropRect.top + cropRect.bottom) * 0.5f
+                                                    val midX = (eff.left + eff.right) * 0.5f
+                                                    val midY = (eff.top + eff.bottom) * 0.5f
                                                     cropRect =
-                                                        cropRect
+                                                        curRect
                                                             .copy(
                                                                 left =
                                                                     if (nx <
                                                                         midX
                                                                     ) {
-                                                                        cropRect.left + dx
+                                                                        curRect.left + dx
                                                                     } else {
-                                                                        cropRect.left
+                                                                        curRect.left
                                                                     },
                                                                 right =
                                                                     if (nx >=
                                                                         midX
                                                                     ) {
-                                                                        cropRect.right + dx
+                                                                        curRect.right + dx
                                                                     } else {
-                                                                        cropRect.right
+                                                                        curRect.right
                                                                     },
                                                                 top =
                                                                     if (ny <
                                                                         midY
                                                                     ) {
-                                                                        cropRect.top + dy
+                                                                        curRect.top + dy
                                                                     } else {
-                                                                        cropRect.top
+                                                                        curRect.top
                                                                     },
                                                                 bottom =
                                                                     if (ny >=
                                                                         midY
                                                                     ) {
-                                                                        cropRect.bottom + dy
+                                                                        curRect.bottom + dy
                                                                     } else {
-                                                                        cropRect.bottom
+                                                                        curRect.bottom
                                                                     },
                                                             ).clamped()
                                                 }
                                             }
                                         StudioToolTab.TEXT ->
-                                            Modifier.pointerInput(Unit) {
+                                            Modifier.pointerInput(bmp, containerSize) {
                                                 detectTransformGestures { _, pan, zoom, rotation ->
-                                                    val w = max(1, containerSize.width).toFloat()
-                                                    val h = max(1, containerSize.height).toFloat()
+                                                    val curBmp = latestBmp
+                                                    val fitForText =
+                                                        computeFitRect(
+                                                            containerSize.width.toFloat(),
+                                                            containerSize.height.toFloat(),
+                                                            curBmp.width,
+                                                            curBmp.height,
+                                                        )
+                                                    val w = max(1f, fitForText.width)
+                                                    val h = max(1f, fitForText.height)
+                                                    val curOverlay = latestTextOverlay
                                                     textOverlay =
-                                                        textOverlay.copy(
+                                                        curOverlay.copy(
                                                             normX =
-                                                                (textOverlay.normX + pan.x / w)
+                                                                (curOverlay.normX + pan.x / w)
                                                                     .coerceIn(
                                                                         0.05f,
                                                                         0.95f,
                                                                     ),
                                                             normY =
-                                                                (textOverlay.normY + pan.y / h)
+                                                                (curOverlay.normY + pan.y / h)
                                                                     .coerceIn(
                                                                         0.05f,
                                                                         0.95f,
                                                                     ),
                                                             scale =
-                                                                (textOverlay.scale * zoom)
+                                                                (curOverlay.scale * zoom)
                                                                     .coerceIn(
                                                                         0.4f,
                                                                         4f,
                                                                     ),
                                                             rotationDeg =
-                                                                textOverlay.rotationDeg + rotation,
+                                                                curOverlay.rotationDeg + rotation,
                                                         )
                                                 }
                                             }
@@ -506,7 +639,13 @@ fun StickerStudioScreen(
                                     },
                                 ),
                     ) {
-                        val imageBitmap = remember(bmp) { bmp.asImageBitmap() }
+                        val displayBmp =
+                            if (activeTab == StudioToolTab.OUTLINE) {
+                                outlinePreviewBitmap?.takeUnless { it.isRecycled } ?: bmp
+                            } else {
+                                bmp
+                            }
+                        val imageBitmap = remember(displayBmp) { displayBmp.asImageBitmap() }
                         val primaryColor = StickyKeysTheme.colors.primary
 
                         Canvas(
@@ -535,18 +674,88 @@ fun StickerStudioScreen(
                             }
 
                             val fit = computeFitRect(size.width, size.height, bmp.width, bmp.height)
-                            drawImage(
-                                image = imageBitmap,
-                                srcOffset = IntOffset.Zero,
-                                srcSize = IntSize(bmp.width, bmp.height),
-                                dstOffset = IntOffset(fit.left.roundToInt(), fit.top.roundToInt()),
-                                dstSize =
-                                    IntSize(
-                                        max(1, fit.width.roundToInt()),
-                                        max(1, fit.height.roundToInt()),
-                                    ),
-                                colorFilter = liveColorFilter,
-                            )
+                            val drawFit =
+                                if (displayBmp !== bmp) {
+                                    computeFitRect(
+                                        size.width,
+                                        size.height,
+                                        displayBmp.width,
+                                        displayBmp.height,
+                                    )
+                                } else {
+                                    fit
+                                }
+                            if (activeTab == StudioToolTab.CROP && !displayBmp.isRecycled) {
+                                val (displayW, displayH) =
+                                    transformedDimensions(
+                                        displayBmp.width,
+                                        displayBmp.height,
+                                        cropRotation,
+                                    )
+                                val displayFit =
+                                    computeFitRect(
+                                        size.width,
+                                        size.height,
+                                        displayW,
+                                        displayH,
+                                    )
+                                val s =
+                                    min(
+                                        size.width / max(1f, displayW.toFloat()),
+                                        size.height / max(1f, displayH.toFloat()),
+                                    )
+                                val pivot =
+                                    Offset(
+                                        displayFit.left + displayFit.width * 0.5f,
+                                        displayFit.top + displayFit.height * 0.5f,
+                                    )
+                                val drawW = displayBmp.width * s
+                                val drawH = displayBmp.height * s
+                                val dstLeft = pivot.x - drawW * 0.5f
+                                val dstTop = pivot.y - drawH * 0.5f
+                                withTransform({
+                                    scale(
+                                        scaleX = if (cropFlipH) -1f else 1f,
+                                        scaleY = if (cropFlipV) -1f else 1f,
+                                        pivot = pivot,
+                                    )
+                                    rotate(degrees = cropRotation.toFloat(), pivot = pivot)
+                                }) {
+                                    drawImage(
+                                        image = imageBitmap,
+                                        srcOffset = IntOffset.Zero,
+                                        srcSize = IntSize(displayBmp.width, displayBmp.height),
+                                        dstOffset =
+                                            IntOffset(
+                                                dstLeft.roundToInt(),
+                                                dstTop.roundToInt(),
+                                            ),
+                                        dstSize =
+                                            IntSize(
+                                                max(1, drawW.roundToInt()),
+                                                max(1, drawH.roundToInt()),
+                                            ),
+                                        colorFilter = liveColorFilter,
+                                    )
+                                }
+                            } else if (!displayBmp.isRecycled) {
+                                drawImage(
+                                    image = imageBitmap,
+                                    srcOffset = IntOffset.Zero,
+                                    srcSize = IntSize(displayBmp.width, displayBmp.height),
+                                    dstOffset =
+                                        IntOffset(
+                                            drawFit.left.roundToInt(),
+                                            drawFit.top.roundToInt(),
+                                        ),
+                                    dstSize =
+                                        IntSize(
+                                            max(1, drawFit.width.roundToInt()),
+                                            max(1, drawFit.height.roundToInt()),
+                                        ),
+                                    colorFilter = liveColorFilter,
+                                )
+                            }
 
                             // Live brush stroke preview in Erase tab
                             if (activeTab == StudioToolTab.ERASE && activeBrushPath.isNotEmpty()) {
@@ -576,21 +785,140 @@ fun StickerStudioScreen(
 
                             // Crop overlay frame in Crop tab
                             if (activeTab == StudioToolTab.CROP) {
+                                val (displayW, displayH) =
+                                    transformedDimensions(
+                                        bmp.width,
+                                        bmp.height,
+                                        cropRotation,
+                                    )
+                                val displayFit =
+                                    computeFitRect(
+                                        size.width,
+                                        size.height,
+                                        displayW,
+                                        displayH,
+                                    )
                                 val eff =
                                     if (cropAspect != CropAspectPreset.FREEFORM) {
-                                        cropRect.fittedToAspect(cropAspect, bmp.width, bmp.height)
+                                        cropRect.fittedToAspect(
+                                            cropAspect,
+                                            displayW,
+                                            displayH,
+                                        )
                                     } else {
                                         cropRect
                                     }
-                                val cl = fit.left + eff.left * fit.width
-                                val ct = fit.top + eff.top * fit.height
-                                val cw = eff.width * fit.width
-                                val ch = eff.height * fit.height
+                                val cl = displayFit.left + eff.left * displayFit.width
+                                val ct = displayFit.top + eff.top * displayFit.height
+                                val cw = eff.width * displayFit.width
+                                val ch = eff.height * displayFit.height
+
+                                // Translucent outside scrim
+                                val scrim = Color.Black.copy(alpha = 0.55f)
+                                if (ct > 0f) {
+                                    drawRect(
+                                        color = scrim,
+                                        topLeft = Offset.Zero,
+                                        size = Size(size.width, ct),
+                                    )
+                                }
+                                val bottomY = ct + ch
+                                if (bottomY < size.height) {
+                                    drawRect(
+                                        color = scrim,
+                                        topLeft = Offset(0f, bottomY),
+                                        size = Size(size.width, size.height - bottomY),
+                                    )
+                                }
+                                if (cl > 0f && ch > 0f) {
+                                    drawRect(
+                                        color = scrim,
+                                        topLeft = Offset(0f, ct),
+                                        size = Size(cl, ch),
+                                    )
+                                }
+                                val rightX = cl + cw
+                                if (rightX < size.width && ch > 0f) {
+                                    drawRect(
+                                        color = scrim,
+                                        topLeft = Offset(rightX, ct),
+                                        size = Size(size.width - rightX, ch),
+                                    )
+                                }
+
+                                // Crop bounds border
                                 drawRect(
                                     color = primaryColor,
                                     topLeft = Offset(cl, ct),
                                     size = Size(cw, ch),
-                                    style = Stroke(width = 3f),
+                                    style = Stroke(width = 2.dp.toPx()),
+                                )
+
+                                // Shape mask guide
+                                when (cropMask) {
+                                    CropShapeMask.ROUNDED_SQUARE -> {
+                                        val r = min(cw, ch) * 0.2f
+                                        drawRoundRect(
+                                            color = Color.White.copy(alpha = 0.85f),
+                                            topLeft = Offset(cl, ct),
+                                            size = Size(cw, ch),
+                                            cornerRadius = CornerRadius(r, r),
+                                            style = Stroke(width = 2.dp.toPx()),
+                                        )
+                                    }
+                                    CropShapeMask.CIRCLE -> {
+                                        drawOval(
+                                            color = Color.White.copy(alpha = 0.85f),
+                                            topLeft = Offset(cl, ct),
+                                            size = Size(cw, ch),
+                                            style = Stroke(width = 2.dp.toPx()),
+                                        )
+                                    }
+                                    CropShapeMask.RECT -> Unit
+                                }
+
+                                // Crisp L-shaped corner drag handles
+                                val arm = min(18.dp.toPx(), min(cw, ch) * 0.35f)
+                                val handleBg =
+                                    Stroke(
+                                        width = 5.dp.toPx(),
+                                        cap = StrokeCap.Round,
+                                        join = StrokeJoin.Round,
+                                    )
+                                val handleFg =
+                                    Stroke(
+                                        width = 3.5.dp.toPx(),
+                                        cap = StrokeCap.Round,
+                                        join = StrokeJoin.Round,
+                                    )
+                                val corners =
+                                    Path().apply {
+                                        // Top-left
+                                        moveTo(cl, ct + arm)
+                                        lineTo(cl, ct)
+                                        lineTo(cl + arm, ct)
+                                        // Top-right
+                                        moveTo(rightX - arm, ct)
+                                        lineTo(rightX, ct)
+                                        lineTo(rightX, ct + arm)
+                                        // Bottom-left
+                                        moveTo(cl, bottomY - arm)
+                                        lineTo(cl, bottomY)
+                                        lineTo(cl + arm, bottomY)
+                                        // Bottom-right
+                                        moveTo(rightX - arm, bottomY)
+                                        lineTo(rightX, bottomY)
+                                        lineTo(rightX, bottomY - arm)
+                                    }
+                                drawPath(
+                                    path = corners,
+                                    color = primaryColor.copy(alpha = 0.7f),
+                                    style = handleBg,
+                                )
+                                drawPath(
+                                    path = corners,
+                                    color = Color.White,
+                                    style = handleFg,
                                 )
                             }
                         }
@@ -605,10 +933,17 @@ fun StickerStudioScreen(
                                     bmp.width,
                                     bmp.height,
                                 )
+                            val fitRatio =
+                                min(fitForText.width, fitForText.height) /
+                                    max(1, min(bmp.width, bmp.height)).toFloat()
                             val previewFontSp =
                                 with(density) {
-                                    (min(fitForText.width, fitForText.height) * 0.14f).toSp()
+                                    (max(24f, min(bmp.width, bmp.height) * 0.14f) * fitRatio).toSp()
                                 }
+                            val clampedScale = textOverlay.scale.coerceIn(0.4f, 4f)
+                            val scaledStrokePx =
+                                (textOverlay.strokeWidthPx.coerceIn(0f, 36f) * fitRatio) /
+                                    clampedScale
                             val previewFontFamily =
                                 when (textOverlay.fontStyle) {
                                     StickerFontStyle.SERIF -> FontFamily.Serif
@@ -628,24 +963,52 @@ fun StickerStudioScreen(
                                         .fillMaxSize()
                                         .graphicsLayer {
                                             translationX =
-                                                (textOverlay.normX - 0.5f) * containerSize.width
+                                                fitForText.left +
+                                                textOverlay.normX * fitForText.width -
+                                                containerSize.width * 0.5f
                                             translationY =
-                                                (textOverlay.normY - 0.5f) * containerSize.height
+                                                fitForText.top +
+                                                textOverlay.normY * fitForText.height -
+                                                containerSize.height * 0.5f
                                             scaleX = textOverlay.scale
                                             scaleY = textOverlay.scale
                                             rotationZ = textOverlay.rotationDeg
                                         },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text(
-                                    text = textOverlay.text,
-                                    color = Color(textOverlay.fillColorArgb),
-                                    fontSize = previewFontSp,
-                                    fontFamily = previewFontFamily,
-                                    fontWeight = previewFontWeight,
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                Box(contentAlignment = Alignment.Center) {
+                                    if (textOverlay.strokeWidthPx > 0.5f && scaledStrokePx > 0f) {
+                                        Text(
+                                            text = textOverlay.text,
+                                            fontSize = previewFontSp,
+                                            fontFamily = previewFontFamily,
+                                            fontWeight = previewFontWeight,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 3,
+                                            overflow = TextOverflow.Ellipsis,
+                                            style =
+                                                LocalTextStyle.current.copy(
+                                                    color = Color(textOverlay.strokeColorArgb),
+                                                    drawStyle =
+                                                        Stroke(
+                                                            width = scaledStrokePx,
+                                                            join = StrokeJoin.Round,
+                                                            cap = StrokeCap.Round,
+                                                        ),
+                                                ),
+                                        )
+                                    }
+                                    Text(
+                                        text = textOverlay.text,
+                                        color = Color(textOverlay.fillColorArgb),
+                                        fontSize = previewFontSp,
+                                        fontFamily = previewFontFamily,
+                                        fontWeight = previewFontWeight,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
 
@@ -718,6 +1081,7 @@ fun StickerStudioScreen(
                             modelSizeLabel =
                                 studioSpec?.let { formatModelSizeMb(it.diskBytes) } ?: "~94 MB",
                             hasAppliedCutout = viewModel.hasCutoutApplied,
+                            isSaving = isSaving,
                             onRunOrDownload = {
                                 viewModel.ensureModelOrRunCutout(
                                     allowMetered = false,
@@ -742,16 +1106,40 @@ fun StickerStudioScreen(
                             onModeChange = { brushIsRestore = it },
                         )
 
-                    StudioToolTab.CROP ->
+                    StudioToolTab.CROP -> {
+                        val isCropModified =
+                            normalizeQuarterRotation(cropRotation) != 0 ||
+                                cropFlipH ||
+                                cropFlipV ||
+                                cropRect != NormalizedCropRect.FULL ||
+                                cropAspect != CropAspectPreset.FREEFORM ||
+                                cropMask != CropShapeMask.RECT
                         CropControls(
                             aspect = cropAspect,
                             onAspectChange = { cropAspect = it },
                             mask = cropMask,
                             onMaskChange = { cropMask = it },
-                            onRotateLeft = { cropRotation = (cropRotation - 90) % 360 },
-                            onRotateRight = { cropRotation = (cropRotation + 90) % 360 },
+                            rotationDegrees = cropRotation,
+                            flipHorizontal = cropFlipH,
+                            flipVertical = cropFlipV,
+                            isCropModified = isCropModified,
+                            isSaving = isSaving,
+                            onRotateLeft = {
+                                cropRotation = normalizeQuarterRotation(cropRotation - 90)
+                            },
+                            onRotateRight = {
+                                cropRotation = normalizeQuarterRotation(cropRotation + 90)
+                            },
                             onFlipH = { cropFlipH = !cropFlipH },
                             onFlipV = { cropFlipV = !cropFlipV },
+                            onReset = {
+                                cropRect = NormalizedCropRect.FULL
+                                cropAspect = CropAspectPreset.FREEFORM
+                                cropMask = CropShapeMask.RECT
+                                cropRotation = 0
+                                cropFlipH = false
+                                cropFlipV = false
+                            },
                             onApply = {
                                 viewModel.applyCrop(
                                     rect = cropRect,
@@ -767,10 +1155,12 @@ fun StickerStudioScreen(
                                 cropRect = NormalizedCropRect.FULL
                             },
                         )
+                    }
 
                     StudioToolTab.OUTLINE ->
                         OutlineControls(
                             config = outlineConfig,
+                            isSaving = isSaving,
                             onConfigChange = { outlineConfig = it },
                             onApply = { viewModel.applyOutlineShadow(outlineConfig) },
                         )
@@ -778,6 +1168,7 @@ fun StickerStudioScreen(
                     StudioToolTab.TEXT ->
                         TextControls(
                             overlay = textOverlay,
+                            isSaving = isSaving,
                             onOverlayChange = { textOverlay = it },
                             onApply = {
                                 viewModel.applyText(textOverlay)
@@ -788,6 +1179,7 @@ fun StickerStudioScreen(
                     StudioToolTab.FILTERS ->
                         FilterControls(
                             adjustments = filterAdj,
+                            isSaving = isSaving,
                             onAdjustmentsChange = { filterAdj = it },
                             onApply = {
                                 viewModel.applyFilter(filterAdj)
@@ -840,6 +1232,7 @@ fun StickerStudioScreen(
             StudioToolTab.entries.forEach { tab ->
                 FilterChip(
                     selected = activeTab == tab,
+                    enabled = !isSaving,
                     onClick = { viewModel.selectTab(tab) },
                     label = { Text(tab.label, maxLines = 1) },
                 )
@@ -853,6 +1246,7 @@ private fun CutoutControls(
     cutoutState: StudioCutoutState,
     modelSizeLabel: String,
     hasAppliedCutout: Boolean,
+    isSaving: Boolean,
     onRunOrDownload: () -> Unit,
     onDownloadMetered: () -> Unit,
     onCancelDownload: () -> Unit,
@@ -888,8 +1282,12 @@ private fun CutoutControls(
                     color = StickyKeysTheme.colors.onSurfaceVariant,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onRunOrDownload) { Text("Download & Cutout") }
-                    OutlinedButton(onClick = onDownloadMetered) { Text("Use Mobile Data") }
+                    Button(enabled = !isSaving, onClick = onRunOrDownload) {
+                        Text("Download & Cutout")
+                    }
+                    OutlinedButton(enabled = !isSaving, onClick = onDownloadMetered) {
+                        Text("Use Mobile Data")
+                    }
                 }
             }
             is StudioCutoutState.Failed -> {
@@ -898,15 +1296,19 @@ private fun CutoutControls(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
-                Button(onClick = onRunOrDownload) { Text("Retry Cutout") }
+                Button(enabled = !isSaving, onClick = onRunOrDownload) { Text("Retry Cutout") }
             }
             is StudioCutoutState.Running -> {
                 Text(cutoutState.phaseLabel, style = MaterialTheme.typography.bodySmall)
             }
             is StudioCutoutState.Done -> {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onRunOrDownload) { Text("Re-run Cutout") }
-                    OutlinedButton(onClick = onRevertOriginal) { Text("Revert Original") }
+                    Button(enabled = !isSaving, onClick = onRunOrDownload) {
+                        Text("Re-run Cutout")
+                    }
+                    OutlinedButton(enabled = !isSaving, onClick = onRevertOriginal) {
+                        Text("Revert Original")
+                    }
                 }
                 Text(
                     "Done in ${cutoutState.inferenceMs} ms",
@@ -917,9 +1319,13 @@ private fun CutoutControls(
             }
             StudioCutoutState.Idle -> {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onRunOrDownload) { Text("Remove Background") }
+                    Button(enabled = !isSaving, onClick = onRunOrDownload) {
+                        Text("Remove Background")
+                    }
                     if (hasAppliedCutout) {
-                        OutlinedButton(onClick = onRevertOriginal) { Text("Revert Original") }
+                        OutlinedButton(enabled = !isSaving, onClick = onRevertOriginal) {
+                            Text("Revert Original")
+                        }
                     }
                 }
             }
@@ -991,43 +1397,139 @@ private fun CropControls(
     onAspectChange: (CropAspectPreset) -> Unit,
     mask: CropShapeMask,
     onMaskChange: (CropShapeMask) -> Unit,
+    rotationDegrees: Int,
+    flipHorizontal: Boolean,
+    flipVertical: Boolean,
+    isCropModified: Boolean,
+    isSaving: Boolean,
     onRotateLeft: () -> Unit,
     onRotateRight: () -> Unit,
     onFlipH: () -> Unit,
     onFlipV: () -> Unit,
+    onReset: () -> Unit,
     onApply: () -> Unit,
 ) {
+    val compactBtnPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+    val normalizedRotation = normalizeQuarterRotation(rotationDegrees)
+    val primaryColor = StickyKeysTheme.colors.primary
+    val activeBtnColors =
+        ButtonDefaults.outlinedButtonColors(
+            containerColor = primaryColor.copy(alpha = 0.16f),
+            contentColor = primaryColor,
+        )
+    val defaultBtnColors = ButtonDefaults.outlinedButtonColors()
+    val activeBorder = BorderStroke(1.5.dp, primaryColor)
+    val defaultBorder = ButtonDefaults.outlinedButtonBorder(enabled = !isSaving)
+
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Row 1: Aspect ratios
         Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             CropAspectPreset.entries.forEach { preset ->
                 FilterChip(
                     selected = aspect == preset,
                     onClick = { onAspectChange(preset) },
-                    label = { Text(preset.label) },
+                    label = { Text(preset.label, maxLines = 1) },
                 )
             }
+        }
+        // Row 2: Shape masks (Rect, Rounded, Circle)
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             CropShapeMask.entries.forEach { m ->
                 FilterChip(
                     selected = mask == m,
                     onClick = { onMaskChange(m) },
-                    label = { Text(m.label) },
+                    label = { Text(m.label, maxLines = 1) },
                 )
             }
         }
+        // Row 3: Transform controls (with Reset inside scrollable row) + pinned Apply
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OutlinedButton(onClick = onRotateLeft) { Text("-90") }
-            OutlinedButton(onClick = onRotateRight) { Text("+90") }
-            OutlinedButton(onClick = onFlipH) { Text("Flip H") }
-            OutlinedButton(onClick = onFlipV) { Text("Flip V") }
-            Spacer(modifier = Modifier.weight(1f))
-            Button(onClick = onApply) { Text("Apply") }
+            Row(
+                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedButton(
+                    onClick = onRotateLeft,
+                    enabled = !isSaving,
+                    contentPadding = compactBtnPadding,
+                    colors = if (normalizedRotation != 0) activeBtnColors else defaultBtnColors,
+                    border = if (normalizedRotation != 0) activeBorder else defaultBorder,
+                ) {
+                    Text("-90", maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = onRotateRight,
+                    enabled = !isSaving,
+                    contentPadding = compactBtnPadding,
+                    colors = if (normalizedRotation != 0) activeBtnColors else defaultBtnColors,
+                    border = if (normalizedRotation != 0) activeBorder else defaultBorder,
+                ) {
+                    Text("+90", maxLines = 1)
+                }
+                if (normalizedRotation != 0) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = primaryColor.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.5f)),
+                    ) {
+                        Text(
+                            text = "$normalizedRotation\u00B0",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FluxMono,
+                            color = primaryColor,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+                OutlinedButton(
+                    onClick = onFlipH,
+                    enabled = !isSaving,
+                    contentPadding = compactBtnPadding,
+                    colors = if (flipHorizontal) activeBtnColors else defaultBtnColors,
+                    border = if (flipHorizontal) activeBorder else defaultBorder,
+                    modifier = Modifier.semantics { selected = flipHorizontal },
+                ) {
+                    Text("Flip H", maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = onFlipV,
+                    enabled = !isSaving,
+                    contentPadding = compactBtnPadding,
+                    colors = if (flipVertical) activeBtnColors else defaultBtnColors,
+                    border = if (flipVertical) activeBorder else defaultBorder,
+                    modifier = Modifier.semantics { selected = flipVertical },
+                ) {
+                    Text("Flip V", maxLines = 1)
+                }
+                TextButton(
+                    onClick = onReset,
+                    enabled = isCropModified && !isSaving,
+                    contentPadding = compactBtnPadding,
+                ) {
+                    Text("Reset", maxLines = 1)
+                }
+            }
+            Button(
+                onClick = onApply,
+                enabled = !isSaving,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+            ) {
+                Text("Apply", maxLines = 1)
+            }
         }
     }
 }
@@ -1035,6 +1537,7 @@ private fun CropControls(
 @Composable
 private fun OutlineControls(
     config: OutlineShadowConfig,
+    isSaving: Boolean,
     onConfigChange: (OutlineShadowConfig) -> Unit,
     onApply: () -> Unit,
 ) {
@@ -1076,7 +1579,7 @@ private fun OutlineControls(
                     colors = brandSwitchColors(),
                 )
             }
-            Button(onClick = onApply) { Text("Apply") }
+            Button(enabled = !isSaving, onClick = onApply) { Text("Apply") }
         }
     }
 }
@@ -1084,6 +1587,7 @@ private fun OutlineControls(
 @Composable
 private fun TextControls(
     overlay: StickerTextOverlay,
+    isSaving: Boolean,
     onOverlayChange: (StickerTextOverlay) -> Unit,
     onApply: () -> Unit,
 ) {
@@ -1117,7 +1621,9 @@ private fun TextControls(
                 selectedArgb = overlay.fillColorArgb,
                 onSelect = { onOverlayChange(overlay.copy(fillColorArgb = it)) },
             )
-            Button(enabled = overlay.text.isNotBlank(), onClick = onApply) { Text("Stamp") }
+            Button(enabled = overlay.text.isNotBlank() && !isSaving, onClick = onApply) {
+                Text("Stamp")
+            }
         }
     }
 }
@@ -1125,6 +1631,7 @@ private fun TextControls(
 @Composable
 private fun FilterControls(
     adjustments: FilterAdjustments,
+    isSaving: Boolean,
     onAdjustmentsChange: (FilterAdjustments) -> Unit,
     onApply: () -> Unit,
 ) {
@@ -1183,7 +1690,9 @@ private fun FilterControls(
                 modifier = Modifier.weight(1f),
             )
             Spacer(modifier = Modifier.width(6.dp))
-            Button(enabled = !adjustments.isIdentity, onClick = onApply) { Text("Apply") }
+            Button(enabled = !adjustments.isIdentity && !isSaving, onClick = onApply) {
+                Text("Apply")
+            }
         }
     }
 }
@@ -1270,19 +1779,23 @@ private fun ColorSwatchRow(
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         SWATCH_COLORS.forEach { argb ->
             val selected = argb == selectedArgb
+            val swatchColor = Color(argb)
+            val lum = swatchColor.luminance()
+            val borderStroke =
+                when {
+                    selected -> BorderStroke(2.5.dp, StickyKeysTheme.colors.primary)
+                    lum < 0.15f -> BorderStroke(1.5.dp, Color.White.copy(alpha = 0.5f))
+                    lum > 0.85f -> BorderStroke(1.5.dp, Color.Black.copy(alpha = 0.25f))
+                    else -> BorderStroke(1.dp, StickyKeysTheme.colors.outline)
+                }
             Box(
                 modifier =
                     Modifier
                         .size(26.dp)
                         .clip(CircleShape)
-                        .background(Color(argb))
+                        .background(swatchColor)
                         .border(
-                            border =
-                                if (selected) {
-                                    BorderStroke(2.5.dp, StickyKeysTheme.colors.primary)
-                                } else {
-                                    BorderStroke(1.dp, StickyKeysTheme.colors.outline)
-                                },
+                            border = borderStroke,
                             shape = CircleShape,
                         ).clickable(role = Role.RadioButton) { onSelect(argb) },
             )

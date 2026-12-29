@@ -12,4 +12,8 @@
     public *;
     native <methods>;
 }
+-keep class com.uncoalesced.stickykeys.nativecore.GifEncoderNative {
+    public *;
+    native <methods>;
+}
 -keep class com.uncoalesced.stickykeys.nativecore.NativeCoreException { *; }

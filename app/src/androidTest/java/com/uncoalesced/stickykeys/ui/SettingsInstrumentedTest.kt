@@ -40,7 +40,7 @@ class SettingsInstrumentedTest {
         // Switching to the Favourites tab shows the empty-state message
         // (no stickers are seeded in a fresh instrumented run).
         composeTestRule.onNodeWithText("Favourites", substring = true).performClick()
-        composeTestRule.onNodeWithText("No stickers in this view.").assertIsDisplayed()
+        composeTestRule.onNodeWithText("No favourites yet").assertIsDisplayed()
 
         // And back to All.
         composeTestRule.onNodeWithText("All").performClick()

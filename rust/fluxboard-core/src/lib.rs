@@ -1,6 +1,7 @@
 // Engineered by uncoalesced
 
 pub mod decoder;
+pub mod gif_encoder;
 pub mod jni_guard;
 pub mod sticker_fx;
 

@@ -137,8 +137,11 @@ class VoiceModelStore(
     fun promoteFromStaging(
         spec: VoiceModelSpec,
         sourceDir: File,
-    ): Result<InstalledModelRecord> =
-        synchronized(lock) {
+    ): Result<InstalledModelRecord> {
+        if (isSafeId(spec.id) && activeModelId == spec.id) {
+            releaseActiveSessions()
+        }
+        return synchronized(lock) {
             if (!verifyDirectoryIntegrity(spec, sourceDir)) {
                 return Result.failure(
                     IllegalStateException(
@@ -185,19 +188,25 @@ class VoiceModelStore(
 
             Result.success(updatedRecord)
         }
+    }
 
     /**
      * Deletes a downloaded model. Returns false if the model is currently active in memory.
      */
-    fun deleteModel(modelId: String): Boolean =
-        synchronized(lock) {
-            if (!isSafeId(modelId) || activeModelId == modelId) return false
+    fun deleteModel(modelId: String): Boolean {
+        if (!isSafeId(modelId)) return false
+        if (activeModelId == modelId) {
+            releaseActiveSessions()
+        }
+        return synchronized(lock) {
+            if (activeModelId == modelId) return false
             val dir = modelDir(modelId)
             val removed = !dir.exists() || dir.deleteRecursively()
             val next = readRegistry().filterNot { it.modelId == modelId }
             writeRegistry(next)
             removed
         }
+    }
 
     /**
      * Imports user-selected model files via Android SAF (`OpenMultipleDocuments`).

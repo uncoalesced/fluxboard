@@ -570,7 +570,8 @@ private fun ThirdPartyNoticesDialog(onDismiss: () -> Unit) {
                             "- onnxruntime-android v1.23.0 (MIT)\n" +
                             "- Rust :native-core: jni 0.21, libc 0.2 " +
                             "(MIT / Apache-2.0)\n" +
-                            "- gifkt-jvm 0.3.3 (MIT)\n" +
+                            "- AbsentMotion (Apache-2.0, GIF89a encoder & UX)\n" +
+                            "- gifq (MIT, GIF size estimation reference)\n" +
                             "- qrcode-kotlin 4.5.0, ZXing 4.3.0 (Apache-2.0)\n" +
                             "- ImageToolbox patterns (Apache-2.0, T8RIN)",
                     style = MaterialTheme.typography.bodySmall,

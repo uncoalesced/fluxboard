@@ -222,6 +222,66 @@ class VoiceModelStoreTest {
         assertEquals(0, stagingLeftovers.size)
     }
 
+    @Test
+    fun `deleteModel and promoteFromStaging invoke releaseActiveSessions when active`() {
+        val root = tempFolder.newFolder("voice_models_release_hook")
+        val store = VoiceModelStore(root)
+        val tinyEnc = "tiny-encoder-payload".toByteArray()
+        val baseEnc = "base-encoder-payload-larger".toByteArray()
+        val tokens = "tok\n".toByteArray()
+        val manifest = testManifest(tinyEnc, baseEnc, tokens)
+        val tinySpec = manifest.findModel(VoiceModelManifest.MODEL_ID_TINY)!!
+
+        val initialStage = tempFolder.newFolder("initial_stage")
+        File(initialStage, "encoder_model.ort").writeBytes(tinyEnc)
+        File(initialStage, "tokens.txt").writeBytes(tokens)
+        assertTrue(store.promoteFromStaging(tinySpec, initialStage).isSuccess)
+
+        var releaseCalls = 0
+        val releasingHook: () -> Unit = {
+            releaseCalls++
+            store.activeModelId = null
+        }
+        store.registerSessionReleaseHook(releasingHook)
+
+        // Unsafe ID must not trigger session release.
+        assertFalse(store.deleteModel("../evil"))
+        assertEquals(0, releaseCalls)
+
+        // Promote while active invokes releaseActiveSessions() and succeeds once released.
+        store.activeModelId = tinySpec.id
+        val repromoteStage = tempFolder.newFolder("repromote_stage")
+        File(repromoteStage, "encoder_model.ort").writeBytes(tinyEnc)
+        File(repromoteStage, "tokens.txt").writeBytes(tokens)
+        assertTrue(store.promoteFromStaging(tinySpec, repromoteStage).isSuccess)
+        assertEquals(1, releaseCalls)
+
+        // Delete while active invokes releaseActiveSessions() and succeeds once released.
+        store.activeModelId = tinySpec.id
+        assertTrue(store.deleteModel(tinySpec.id))
+        assertEquals(2, releaseCalls)
+        assertFalse(store.isModelInstalled(manifest, tinySpec.id))
+
+        // If a session remains active after the hook runs, both delete and promote still fail.
+        val restoreStage = tempFolder.newFolder("restore_stage")
+        File(restoreStage, "encoder_model.ort").writeBytes(tinyEnc)
+        File(restoreStage, "tokens.txt").writeBytes(tokens)
+        assertTrue(store.promoteFromStaging(tinySpec, restoreStage).isSuccess)
+
+        var stubbornCalls = 0
+        store.registerSessionReleaseHook { stubbornCalls++ }
+        store.activeModelId = tinySpec.id
+
+        val blockedStage = tempFolder.newFolder("blocked_stage")
+        File(blockedStage, "encoder_model.ort").writeBytes(tinyEnc)
+        File(blockedStage, "tokens.txt").writeBytes(tokens)
+        assertTrue(store.promoteFromStaging(tinySpec, blockedStage).isFailure)
+        assertEquals(1, stubbornCalls)
+        assertFalse(store.deleteModel(tinySpec.id))
+        assertEquals(2, stubbornCalls)
+        assertTrue(store.isModelInstalled(manifest, tinySpec.id))
+    }
+
     class FakeSafProvider : ContentProvider() {
         override fun onCreate(): Boolean = true
 

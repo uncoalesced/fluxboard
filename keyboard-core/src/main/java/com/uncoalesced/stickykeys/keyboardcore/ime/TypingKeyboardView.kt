@@ -1,8 +1,10 @@
 // Engineered by uncoalesced
 package com.uncoalesced.stickykeys.keyboardcore.ime
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,10 +19,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,6 +43,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -55,6 +58,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.uncoalesced.stickykeys.keyboardcore.R
 import com.uncoalesced.stickykeys.keyboardcore.clipboard.visibleClip
@@ -556,13 +560,20 @@ fun TypingKeyboardView(
                             .padding(vertical = contentPadding),
                 ) {
                     if (!isEmojiSearchKeyboard) {
+                        val stripShape = RoundedCornerShape(10.dp)
                         Row(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = contentPadding)
                                     .height(stripHeight)
-                                    .background(stripColor)
+                                    .then(
+                                        if (isOneHanded) {
+                                            Modifier.clip(stripShape)
+                                        } else {
+                                            Modifier
+                                        },
+                                    ).background(stripColor)
                                     .padding(horizontal = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -574,7 +585,7 @@ fun TypingKeyboardView(
                             )
                             if (incognito) {
                                 Icon(
-                                    imageVector = Icons.Default.Lock,
+                                    painter = painterResource(R.drawable.ic_quick_private),
                                     contentDescription =
                                         if (privateMode) {
                                             "Private mode on: nothing typed is being learned"
@@ -585,7 +596,7 @@ fun TypingKeyboardView(
                                     modifier =
                                         Modifier
                                             .padding(end = 8.dp)
-                                            .size(16.dp)
+                                            .size(18.dp)
                                             .semantics { liveRegion = LiveRegionMode.Polite },
                                 )
                             }
@@ -702,14 +713,22 @@ fun TypingKeyboardView(
         }
 
         if (isOneHanded) {
+            val dockedRight = oneHandedMode == OneHandedMode.RIGHT
+            val cardShape = oneHandedCardCornerRadii(dockedRight).toRoundedCornerShape()
+            val trayColor =
+                oneHandedTrayColor(
+                    StickyKeysTheme.colors.background,
+                    activeTheme?.isLight == true,
+                )
             Row(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .background(StickyKeysTheme.colors.background),
+                        .background(trayColor)
+                        .padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (oneHandedMode == OneHandedMode.RIGHT) {
+                if (dockedRight) {
                     OneHandedSideGutter(
                         dockedRight = true,
                         onExpand = { typingViewModel.setOneHandedMode(OneHandedMode.OFF) },
@@ -721,10 +740,25 @@ fun TypingKeyboardView(
                                 .height(panelHeight),
                     )
                 }
-                Box(modifier = Modifier.weight(oneHandedWidthFraction.coerceIn(0.65f, 0.95f))) {
+                Box(
+                    modifier =
+                        Modifier
+                            .weight(oneHandedWidthFraction.coerceIn(0.65f, 0.95f))
+                            .padding(
+                                start = if (dockedRight) 6.dp else 0.dp,
+                                end = if (dockedRight) 0.dp else 6.dp,
+                            ).clip(cardShape)
+                            .border(
+                                BorderStroke(
+                                    1.dp,
+                                    StickyKeysTheme.colors.outline.copy(alpha = 0.32f),
+                                ),
+                                cardShape,
+                            ).background(StickyKeysTheme.colors.background, cardShape),
+                ) {
                     keyboardPanelContent()
                 }
-                if (oneHandedMode == OneHandedMode.LEFT) {
+                if (!dockedRight) {
                     OneHandedSideGutter(
                         dockedRight = false,
                         onExpand = { typingViewModel.setOneHandedMode(OneHandedMode.OFF) },
@@ -820,6 +854,48 @@ private fun NavigationArrowRow(
     }
 }
 
+internal data class OneHandedCorners(
+    val topStart: Dp,
+    val topEnd: Dp,
+    val bottomEnd: Dp,
+    val bottomStart: Dp,
+) {
+    fun toRoundedCornerShape(): RoundedCornerShape =
+        RoundedCornerShape(
+            topStart = topStart,
+            topEnd = topEnd,
+            bottomEnd = bottomEnd,
+            bottomStart = bottomStart,
+        )
+}
+
+internal fun oneHandedCardCornerRadii(dockedRight: Boolean): OneHandedCorners =
+    if (dockedRight) {
+        OneHandedCorners(
+            topStart = 16.dp,
+            topEnd = 0.dp,
+            bottomEnd = 0.dp,
+            bottomStart = 16.dp,
+        )
+    } else {
+        OneHandedCorners(
+            topStart = 0.dp,
+            topEnd = 16.dp,
+            bottomEnd = 16.dp,
+            bottomStart = 0.dp,
+        )
+    }
+
+internal fun oneHandedTrayColor(
+    background: Color,
+    isLight: Boolean,
+): Color =
+    lerp(
+        background,
+        Color.Black,
+        if (isLight) 0.08f else 0.28f,
+    )
+
 @Composable
 private fun OneHandedSideGutter(
     dockedRight: Boolean,
@@ -828,17 +904,19 @@ private fun OneHandedSideGutter(
     onResize: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val bg = StickyKeysTheme.colors.surfaceVariant.copy(alpha = 0.72f)
+    val bg = StickyKeysTheme.colors.surfaceVariant.copy(alpha = 0.85f)
     val fg = StickyKeysTheme.colors.onSurfaceVariant
+    val border = BorderStroke(1.dp, StickyKeysTheme.colors.outline.copy(alpha = 0.28f))
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceEvenly,
+        verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
     ) {
         OneHandedGutterButton(
             description = "Expand to full keyboard",
             containerColor = bg,
             contentColor = fg,
+            border = border,
             onClick = onExpand,
         ) {
             androidx.compose.foundation.Canvas(modifier = Modifier.size(18.dp)) {
@@ -862,6 +940,7 @@ private fun OneHandedSideGutter(
             description = if (dockedRight) "Dock keyboard left" else "Dock keyboard right",
             containerColor = bg,
             contentColor = fg,
+            border = border,
             onClick = onSwitchSide,
         ) {
             Icon(
@@ -880,6 +959,7 @@ private fun OneHandedSideGutter(
             description = "Resize one-handed keyboard",
             containerColor = bg,
             contentColor = fg,
+            border = border,
             onClick = onResize,
         ) {
             androidx.compose.foundation.Canvas(modifier = Modifier.size(18.dp)) {
@@ -915,6 +995,7 @@ private fun OneHandedGutterButton(
     description: String,
     containerColor: Color,
     contentColor: Color,
+    border: BorderStroke,
     onClick: () -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -922,6 +1003,7 @@ private fun OneHandedGutterButton(
         shape = CircleShape,
         color = containerColor,
         contentColor = contentColor,
+        border = border,
         modifier =
             Modifier
                 .size(40.dp)

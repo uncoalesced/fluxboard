@@ -45,7 +45,7 @@ jobs:
     - name: Set up Rust toolchain for Android native core
       uses: dtolnay/rust-toolchain@stable
       with:
-        targets: aarch64-linux-android,armv7-linux-androideabi
+        targets: aarch64-linux-android
 
     - name: Cache Cargo registry, target, and cargo-ndk
       uses: actions/cache@v4

@@ -53,7 +53,7 @@ library inside its emoji picker.
 Kotlin, Rust (`:native-core` with `jni` 0.21 and `libc` 0.2), Jetpack Compose with
 Material 3, Hilt, Room, Coroutines and Flow. Local LAN transfer uses standard sockets
 and ECDH/AES encryption inside `transfer` (no OkHttp or Retrofit). AGP 9 with its
-built-in Kotlin support, JDK 17, min SDK 26, target SDK 36.
+built-in Kotlin support, JDK 17, min SDK 26, compile SDK 36, target SDK 37 (`arm64-v8a` release target).
 
 Preferences are `SharedPreferences`, not DataStore. Each setter publishes to its
 own `StateFlow` directly. There is deliberately no
@@ -61,15 +61,15 @@ own `StateFlow` directly. There is deliberately no
 that keeps one alive, and the result was a release build where no setting took
 effect until the process restarted. A CI check rejects reintroducing one.
 
-Image work uses `gifkt-jvm`, Android's built-in WebP encoder muxed by our pure-Kotlin
+Image work uses the pure-Rust `gif_encoder` inside `:native-core` (`libfluxboard_core.so`, GIF89a with zero extra dependencies), Android's built-in WebP encoder muxed by our pure-Kotlin
 zero-dependency `AnimatedWebPMuxer` (RFC 9649, no extra native `.so` libraries),
 `:native-core` (`sticker_fx` Euclidean distance transform for outlines and matte
 post-processing with Kotlin fallback), and optional Play-Services-free ONNX Runtime
 (`onnxruntime-android` v1.23.0) subject segmentation via `OnnxSubjectSegmenter` and
-`SegmentationModelStore`. Extraction flows from `CropScreen` into `CutoutScreen`
-(Scan-and-Lift animation over Fast/Balanced/Studio Apache-2.0/MIT ONNX models
-downloaded on demand or sideloaded locally), with a manual eraser fallback in
-`EraseScreen`.
+`SegmentationModelStore`. Editing flows live inside the unified `StickerStudioScreen`
+(with `Cutout`, `Erase`, `Crop`, `Outline`, `Text`, `Filters`, and `Export` tabs), using
+Fast/Balanced/Studio Apache-2.0/MIT ONNX models downloaded on demand or sideloaded locally
+with a manual eraser fallback.
 
 ## The keyboard hosts Compose itself
 

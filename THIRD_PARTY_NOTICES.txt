@@ -132,15 +132,11 @@ Manifest: sticker-core/src/main/assets/segmentation_manifest.json
     License: MIT OR Apache-2.0
     Source: https://github.com/rust-lang/libc
 
-3.5 gifkt-jvm 0.3.3 (com.shakster:gifkt-jvm)
-    License: MIT License
-    Source: https://github.com/shaksternano/gif.kt
-
-3.6 qrcode-kotlin-android 4.5.0 (io.github.g0dkar:qrcode-kotlin-android)
+3.5 qrcode-kotlin-android 4.5.0 (io.github.g0dkar:qrcode-kotlin-android)
     License: Apache License 2.0
     Source: https://github.com/g0dkar/qrcode-kotlin
 
-3.7 zxing-android-embedded 4.3.0 (com.journeyapps:zxing-android-embedded)
+3.6 zxing-android-embedded 4.3.0 (com.journeyapps:zxing-android-embedded)
     License: Apache License 2.0
     Source: https://github.com/journeyapps/zxing-android-embedded
 
@@ -157,3 +153,17 @@ Manifest: sticker-core/src/main/assets/segmentation_manifest.json
     AndroidWeightImageScaler, MediaStore gallery export modeled on
     SavingFolder, zoomable preview canvas, and erase/restore touch-up).
     Zero new native libraries or Maven dependencies were added.
+
+4.2 AbsentMotion
+    License: Apache License 2.0
+    Source: https://github.com/AbsentMotion/AbsentMotion
+    Usage: GIF89a encoding algorithm (5-bit RGB histogram, Median-Cut palette
+    quantization, Floyd-Steinberg error diffusion, and 12-bit LZW compression)
+    adapted in rust/fluxboard-core/src/gif_encoder/ and pure-Kotlin fallback
+    Gif89aEncoder.kt. Zero external crates or Maven dependencies were added.
+
+4.3 gifq
+    License: MIT License
+    Source: https://github.com/numq/gifq
+    Usage: Output size estimation pattern adapted in GifSizeEstimator inside
+    Gif89aEncoder.kt. Zero external crates or Maven dependencies were added.

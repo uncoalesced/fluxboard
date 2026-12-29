@@ -80,6 +80,9 @@ class PersonalLearningEngine(
     internal var onMemoryCleared: (() -> Unit)? = null
 
     @Volatile
+    internal var onNativeBloomCleared: (() -> Unit)? = null
+
+    @Volatile
     internal var isLikelyCoreTypo: ((String) -> Boolean)? = null
 
     private val quarantinedTypos = ConcurrentHashMap<String, Int>()
@@ -644,6 +647,7 @@ class PersonalLearningEngine(
         styleSaveDirty.set(false)
         quarantinedTypos.clear()
         onMemoryCleared?.invoke()
+        onNativeBloomCleared?.invoke()
         scope.launch {
             try {
                 synchronized(dbLock) {

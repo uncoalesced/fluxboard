@@ -28,7 +28,7 @@ class StickerImportActionsTest {
         composeRule.setContent {
             StickyKeysTheme {
                 Scaffold(
-                    floatingActionButton = { StickerImportActions({}, {}, {}) },
+                    floatingActionButton = { StickerImportActions({}, {}) },
                 ) { it.hashCode() }
             }
         }

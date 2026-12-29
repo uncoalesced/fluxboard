@@ -120,6 +120,7 @@ class TypingViewModel
         fun attachNativeDecoderEngine(engine: RustDecoderEngine) {
             rustDecoderEngine = engine
             decodeCoordinator.attachNativeEngine(engine)
+            predictionEngine.personalLearningEngine.onNativeBloomCleared = { engine.clearBloom() }
             val localeTag = _englishVariant.value.tag
             viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching { engine.warmup(localeTag) }
@@ -140,6 +141,7 @@ class TypingViewModel
 
         /** Detaches the native Rust decoder engine cleanly (e.g. on service teardown). */
         fun detachNativeDecoderEngine() {
+            predictionEngine.personalLearningEngine.onNativeBloomCleared = null
             decodeCoordinator.attachNativeEngine(null)
             rustDecoderEngine = null
         }

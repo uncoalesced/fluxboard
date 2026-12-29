@@ -42,8 +42,8 @@ dependencies {
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)
 
-    // For GIF encoding
-    implementation("com.shakster:gifkt-jvm:0.3.3")
+    // Animated GIF encoding uses the Rust gif_encoder via :native-core with a
+    // pure-Kotlin fallback in Gif89aEncoder.kt (zero extra Maven dependencies).
 
     // Animated WebP encoding uses Android's built-in Bitmap.compress(WEBP_LOSSY / WEBP)
     // muxed by our pure-Kotlin AnimatedWebPMuxer (zero extra native .so libraries).

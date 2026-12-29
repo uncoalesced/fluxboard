@@ -495,21 +495,41 @@ private fun StickerTabGrid(
         modifier = modifier,
     ) {
         itemsIndexed(items = stickers, key = { _, s -> s.id }) { index, sticker ->
-            // The existing thumbnail composable, not a second decoder. It already does the
-            // off-main-thread decode keyed on sticker id.
-            StickerThumbnail(
-                sticker = sticker,
-                fileManager = fileManager,
-                // A raw UUID is not a description. Favourites lead this grid, so whether an
-                // item is one is the only thing about its position worth announcing.
-                contentDescription =
-                    if (sticker.isFavourite) {
-                        "Favourite sticker ${index + 1} of ${stickers.size}"
-                    } else {
-                        "Sticker ${index + 1} of ${stickers.size}"
-                    },
-                onClick = { onStickerClick(sticker) },
-            )
+            Box(contentAlignment = Alignment.Center) {
+                // The existing thumbnail composable, not a second decoder. It already does the
+                // off-main-thread decode keyed on sticker id.
+                StickerThumbnail(
+                    sticker = sticker,
+                    fileManager = fileManager,
+                    // A raw UUID is not a description. Favourites lead this grid, so whether an
+                    // item is one is the only thing about its position worth announcing.
+                    contentDescription =
+                        if (sticker.isFavourite) {
+                            "Favourite sticker ${index + 1} of ${stickers.size}"
+                        } else {
+                            "Sticker ${index + 1} of ${stickers.size}"
+                        },
+                    onClick = { onStickerClick(sticker) },
+                )
+                if (sticker.isFavourite) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(4.dp)
+                                .clip(CircleShape)
+                                .background(StickyKeysTheme.colors.surface.copy(alpha = 0.85f))
+                                .padding(3.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_heart_filled),
+                            contentDescription = null,
+                            tint = StickyKeysTheme.colors.primary,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                }
+            }
         }
     }
 }

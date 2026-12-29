@@ -6,6 +6,8 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.os.Build
 import com.uncoalesced.stickykeys.keyboardcore.R
+import com.uncoalesced.stickykeys.stickercore.animation.Gif89aInspector
+import com.uncoalesced.stickykeys.stickercore.animation.Gif89aWriter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -18,6 +20,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 
@@ -183,6 +186,35 @@ class StickerDeliveryTest {
         assertEquals(0, Color.alpha(decoded.getPixel(0, 0)))
         assertEquals(255, Color.alpha(decoded.getPixel(32, 32)))
         decoded.recycle()
+    }
+
+    @Test
+    fun `real multi-frame GIF89a is recognised as animated and never transcoded to png`() {
+        val width = 8
+        val height = 8
+        val out = ByteArrayOutputStream()
+        val colors = listOf(Color.RED, Color.GREEN, Color.BLUE)
+        val writtenFrames: Int
+        Gif89aWriter(out, width, height, loopForever = true).use { writer ->
+            colors.forEach { argb ->
+                writer.writeFrame(IntArray(width * height) { argb }, delayMs = 80)
+            }
+            writer.finish()
+            writtenFrames = writer.frameCount
+        }
+        val gifBytes = out.toByteArray()
+        val gifFile =
+            File(tempFolder.newFolder("gif"), "animated.sticker").apply {
+                writeBytes(gifBytes)
+            }
+
+        assertEquals(3, writtenFrames)
+        assertTrue(Gif89aInspector.inspect(gifBytes).isValidAnimatedGif)
+        // StickerFileProvider.imageTypeFromHeader is internal to :sticker-core; assert the
+        // exact GIF89a header signature it sniffs to emit "image/gif".
+        assertEquals("GIF89a", gifBytes.copyOfRange(0, 6).decodeToString())
+        assertTrue(isAnimatedImage(gifFile))
+        assertFalse(shouldTranscodeToPng("image/gif", arrayOf("image/png"), isAnimated = true))
     }
 
     private fun webpHeader(

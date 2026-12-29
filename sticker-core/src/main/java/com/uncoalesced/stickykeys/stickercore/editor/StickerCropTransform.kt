@@ -102,6 +102,19 @@ fun normalizeQuarterRotation(degrees: Int): Int {
 }
 
 /**
+ * Returns the pixel dimensions `(width, height)` after applying a quarter-turn [rotationDegrees]
+ * (followed by any horizontal/vertical flip, which preserves dimensions).
+ */
+fun transformedDimensions(
+    width: Int,
+    height: Int,
+    rotationDegrees: Int,
+): Pair<Int, Int> {
+    val quarterTurn = normalizeQuarterRotation(rotationDegrees) % 180 != 0
+    return if (quarterTurn) height to width else width to height
+}
+
+/**
  * Pure pixel-space crop rectangle computed from a [NormalizedCropRect].
  * Always guarantees width >= 1 and height >= 1 within the image bounds.
  */
@@ -128,7 +141,8 @@ fun computePixelCropBounds(
 }
 
 /**
- * Applies crop, quarter-turn rotation, horizontal/vertical flip, and optional shape mask.
+ * Applies quarter-turn rotation, horizontal/vertical flip, crop, and optional shape mask.
+ * Rotation is applied first, followed by flips in the rotated screen space, then cropping.
  * Returns a fresh mutable ARGB_8888 bitmap with alpha preserved.
  */
 fun applyCropAndTransform(
@@ -139,8 +153,6 @@ fun applyCropAndTransform(
     flipHorizontal: Boolean = false,
     flipVertical: Boolean = false,
 ): Bitmap {
-    val bounds = computePixelCropBounds(source.width, source.height, rect)
-    val cropped = Bitmap.createBitmap(source, bounds.left, bounds.top, bounds.width, bounds.height)
     val rot = normalizeQuarterRotation(rotationDegrees)
     val needsMatrix = rot != 0 || flipHorizontal || flipVertical
     val transformed =
@@ -148,38 +160,49 @@ fun applyCropAndTransform(
             val matrix = Matrix()
             val sx = if (flipHorizontal) -1f else 1f
             val sy = if (flipVertical) -1f else 1f
-            matrix.postScale(sx, sy)
             matrix.postRotate(rot.toFloat())
-            val out =
-                Bitmap.createBitmap(
-                    cropped,
-                    0,
-                    0,
-                    cropped.width,
-                    cropped.height,
-                    matrix,
-                    true,
-                )
-            if (out !== cropped && !cropped.isRecycled) cropped.recycle()
-            out
+            matrix.postScale(sx, sy)
+            Bitmap.createBitmap(
+                source,
+                0,
+                0,
+                source.width,
+                source.height,
+                matrix,
+                true,
+            )
         } else {
-            cropped
+            source
         }
 
+    val bounds = computePixelCropBounds(transformed.width, transformed.height, rect)
+    val cropped =
+        Bitmap.createBitmap(
+            transformed,
+            bounds.left,
+            bounds.top,
+            bounds.width,
+            bounds.height,
+        )
+    if (transformed !== source && transformed !== cropped && !transformed.isRecycled) {
+        transformed.recycle()
+    }
+
     val argb =
-        if (transformed.config == Bitmap.Config.ARGB_8888 &&
-            transformed.isMutable &&
+        if (cropped !== source &&
+            cropped.config == Bitmap.Config.ARGB_8888 &&
+            cropped.isMutable &&
             shapeMask == CropShapeMask.RECT
         ) {
-            transformed.setHasAlpha(true)
-            return transformed
+            cropped.setHasAlpha(true)
+            return cropped
         } else {
             val copy =
-                checkNotNull(transformed.copy(Bitmap.Config.ARGB_8888, true)) {
+                checkNotNull(cropped.copy(Bitmap.Config.ARGB_8888, true)) {
                     "Failed to copy bitmap for crop transform"
                 }
             copy.setHasAlpha(true)
-            if (transformed !== source && !transformed.isRecycled) transformed.recycle()
+            if (cropped !== source && !cropped.isRecycled) cropped.recycle()
             copy
         }
 

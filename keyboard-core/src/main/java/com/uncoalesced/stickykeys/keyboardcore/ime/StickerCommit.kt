@@ -235,7 +235,7 @@ internal fun shouldTranscodeToPng(
         fieldAcceptsMimeType(PNG, declared)
 
 /** Whether [file] is a GIF or an animated WebP, read from its header. Unreadable counts as no. */
-internal fun isAnimatedImage(file: File): Boolean =
+fun isAnimatedImage(file: File): Boolean =
     try {
         file.inputStream().use { stream ->
             val header = ByteArray(WEBP_VP8X_FLAGS_OFFSET + 1)

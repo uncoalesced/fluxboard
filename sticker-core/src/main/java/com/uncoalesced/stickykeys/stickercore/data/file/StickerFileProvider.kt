@@ -4,6 +4,7 @@ package com.uncoalesced.stickykeys.stickercore.data.file
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
 import java.io.File
@@ -28,8 +29,23 @@ import java.io.File
  * instance being available -- a caller that has been granted a URI can query it after our
  * own UI is gone.
  */
-class StickerFileProvider : FileProvider() {
-    override fun getType(uri: Uri): String? = sniff(uri) ?: super.getType(uri)
+open class StickerFileProvider : FileProvider() {
+    override fun getType(uri: Uri): String? = sniff(uri) ?: fallbackGetType(uri)
+
+    protected open fun fallbackGetType(uri: Uri): String? = super.getType(uri)
+
+    protected open fun queryDelegate(
+        uri: Uri,
+        projection: Array<out String>?,
+        selection: String?,
+        selectionArgs: Array<out String>?,
+        sortOrder: String?,
+    ): Cursor = super.query(uri, projection, selection, selectionArgs, sortOrder)
+
+    protected open fun openFileDelegate(
+        uri: Uri,
+        mode: String,
+    ): ParcelFileDescriptor? = super.openFile(uri, mode)
 
     /**
      * Answered explicitly because `ContentProvider`'s default returns null, and a caller that
@@ -58,7 +74,7 @@ class StickerFileProvider : FileProvider() {
         selectionArgs: Array<out String>?,
         sortOrder: String?,
     ): Cursor {
-        val source = super.query(uri, projection, selection, selectionArgs, sortOrder)
+        val source = queryDelegate(uri, projection, selection, selectionArgs, sortOrder)
         val extension = extensionFor(getType(uri)) ?: return source
         val columns = source.columnNames
         val nameIndex = columns.indexOf(OpenableColumns.DISPLAY_NAME)
@@ -109,8 +125,7 @@ class StickerFileProvider : FileProvider() {
         val header = ByteArray(HEADER_BYTES)
         val read =
             try {
-                super
-                    .openFile(uri, "r")
+                openFileDelegate(uri, "r")
                     ?.use { descriptor ->
                         java.io.FileInputStream(descriptor.fileDescriptor).use { it.read(header) }
                     } ?: return null

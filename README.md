@@ -39,7 +39,7 @@ FluxBoard keeps it on your phone. It has no analytics, no crash reporter, no ad 
 
 ## Install
 
-v1.0.0-beta-03 needs Android 8.0 (API 26) or newer.
+v1.0.0-beta-03 needs Android 8.0 (API 26) or newer on 64-bit (`arm64-v8a`) devices.
 
 | Source | Status | How to get it |
 |---|---|---|
@@ -79,7 +79,7 @@ After installing:
 ### Stickers
 
 - Cut a sticker out of a screenshot or photo using crop plus optional Play-Services-free ONNX background removal (`Fast` 4.6 MB, `Balanced` 44 MB, or `Studio` 98 MB open-licensed models downloaded on demand or sideloaded locally, with a Scan-and-Lift preview) and a manual eraser. Edit it later, sort it into categories and send it from the keyboard over Android `commitContent`.
-- Trim a video clip and export it as a GIF (`gifkt-jvm`) or an animated WebP (pure-Kotlin zero-dependency `AnimatedWebPMuxer` over Android's built-in WebP encoder, 16 KB aligned).
+- Trim a video clip and export it as a GIF (pure-Rust GIF89a encoder inside `libfluxboard_core.so`, zero extra dependencies) or an animated WebP (pure-Kotlin zero-dependency `AnimatedWebPMuxer` over Android's built-in WebP encoder, 16 KB aligned).
 - Move your whole library to a new phone over local Wi-Fi (LAN only), paired with a QR code.
 
 ## Themes
@@ -139,7 +139,7 @@ Release signing reads a `keystore.properties` at the repo root that points at a 
 |---|---|
 | Application ID | `com.uncoalesced.stickykeys` |
 | Version | v1.0.0-beta-03 |
-| Min / target SDK | 26 (Android 8.0) / 36 |
+| Min / compile / target SDK | 26 (Android 8.0) / 36 / 37 (Android 17) |
 | License | [MIT](LICENSE) |
 | Source tag | Each release is tagged with its version name |
 | Store metadata | [`fastlane/metadata/android/en-US`](fastlane/metadata/android/en-US) |
@@ -153,15 +153,15 @@ Release signing reads a `keystore.properties` at the repo root that points at a 
 | Architecture | MVVM with unidirectional data flow |
 | DI | Hilt (the IME's own ViewModels are built by hand) |
 | Persistence | Room for anything queryable, files on disk for sticker bytes, voice models, and cutout models |
-| Native core | `:native-core` (shared Rust `libfluxboard_core.so`, 16 KB ELF aligned): zero-copy `mmap` `"FLC2"`/`"FLB2"` decoder + `sticker_fx` image post-processing |
+| Native core | `:native-core` (shared Rust `libfluxboard_core.so`, 16 KB ELF aligned): zero-copy `mmap` `"FLC2"`/`"FLB2"` decoder + `sticker_fx` image post-processing + `gif_encoder` (pure-Rust GIF89a encoder) |
 | Speech | `sherpa-onnx` v2.0.4 + bundled Silero VAD v5 (optional `en-*` models downloaded from `models-v1` or sideloaded on demand) |
 | Sticker cutout | `onnxruntime-android` v1.23.0 (optional Apache-2.0/MIT `Fast`/`Balanced`/`Studio` models downloaded from `sticker-models-v1` or sideloaded on demand) + manual eraser fallback |
-| Animation export | `gifkt-jvm` 0.3.3 (GIF) + pure-Kotlin `AnimatedWebPMuxer` (animated WebP, zero native `.so` deps) |
+| Animation export | Pure-Rust GIF89a encoder in `libfluxboard_core.so` (GIF) + pure-Kotlin `AnimatedWebPMuxer` (animated WebP, zero extra native `.so` deps) |
 | Concurrency | Coroutines and Flow |
 | Transfer | Encrypted local Wi-Fi (LAN) device-to-device migration using standard sockets |
-| Size | Per-ABI split APKs (`arm64-v8a`, `armeabi-v7a`) stay well under the CI-enforced 100 MB ceiling |
+| Size | `arm64-v8a` (64-bit) release APK (~58.4 MB) stays well under the CI-enforced 100 MB ceiling (32-bit `armeabi-v7a` is omitted for `v1.0.0-beta-03`) |
 
-The 7 Gradle modules are `app` (settings, Theme Studio, Test Keyboard overlay, and sticker management), `keyboard-core` (the IME, prediction, theming, clipboard, voice session), `sticker-core` (data layer and image pipeline), `native-core` (shared Rust `libfluxboard_core.so` decoder and `sticker_fx` wrapper), `transfer` (device-to-device migration), `sherpa-onnx` (static AAR wrapper), and `baselineprofile`. More in [ARCHITECTURE.md](docs/ARCHITECTURE.md).
+The 7 Gradle modules are `app` (settings, Theme Studio, Test Keyboard overlay, and sticker management), `keyboard-core` (the IME, prediction, theming, clipboard, voice session), `sticker-core` (data layer and image pipeline), `native-core` (shared Rust `libfluxboard_core.so` decoder, `sticker_fx`, and `gif_encoder` wrapper), `transfer` (device-to-device migration), `sherpa-onnx` (static AAR wrapper), and `baselineprofile`. More in [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Contributing
 

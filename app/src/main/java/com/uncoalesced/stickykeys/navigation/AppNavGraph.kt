@@ -74,6 +74,12 @@ import com.uncoalesced.stickykeys.ui.screens.KeyboardSettingsScreen
 import com.uncoalesced.stickykeys.ui.screens.StickersLibraryScreen
 import kotlin.math.abs
 
+internal fun isFullScreenEditorRoute(route: String?): Boolean {
+    if (route.isNullOrBlank()) return false
+    return route.startsWith("trim_video") ||
+        route.startsWith("studio")
+}
+
 /** One bottom-bar destination. */
 private data class NavEntry(
     val route: String,
@@ -194,16 +200,18 @@ fun AppNavGraph(
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             bottomBar = {
-                // Only the rendering changed. The navigate/popUpTo/restoreState block below is the
-                // same one NavigationBarItem was given, because the navigation was never the
-                // problem -- four Material items in a fixed bar were.
-                PillDock(
-                    entries = screens,
-                    isSelected = { route ->
-                        currentDestination?.hierarchy?.any { it.route == route } == true
-                    },
-                    onSelect = goToDockRoute,
-                )
+                if (!isFullScreenEditorRoute(currentRoute)) {
+                    // Only the rendering changed. The navigate/popUpTo/restoreState block below is
+                    // the same one NavigationBarItem was given, because the navigation was never
+                    // the problem -- four Material items in a fixed bar were.
+                    PillDock(
+                        entries = screens,
+                        isSelected = { route ->
+                            currentDestination?.hierarchy?.any { it.route == route } == true
+                        },
+                        onSelect = goToDockRoute,
+                    )
+                }
             },
         ) { innerPadding ->
             val screenFadeMs = motionMs(SCREEN_FADE_MS)
@@ -325,31 +333,12 @@ fun AppNavGraph(
                         )
                     }
 
-                    // Video Trim & Convert Flow
+                    // Video Trim & Export Flow
                     composable("trim_video/{uri}") { backStackEntry ->
                         val uri = backStackEntry.arguments?.getString("uri") ?: ""
                         com.uncoalesced.stickykeys.ui.screens.video.VideoTrimScreen(
                             videoUriString = uri,
-                            onTrimComplete = { videoUri, startMs, endMs ->
-                                val encodedUri = Uri.encode(videoUri)
-                                navController.navigate("convert_video/$encodedUri/$startMs/$endMs")
-                            },
-                            onCancel = backToStickers,
-                        )
-                    }
-
-                    composable("convert_video/{uri}/{startMs}/{endMs}") { backStackEntry ->
-                        val uri = backStackEntry.arguments?.getString("uri") ?: ""
-                        val startMs =
-                            backStackEntry.arguments?.getString("startMs")?.toLongOrNull() ?: 0L
-                        val endMs =
-                            backStackEntry.arguments?.getString("endMs")?.toLongOrNull() ?: 5000L
-
-                        com.uncoalesced.stickykeys.ui.screens.video.VideoConvertScreen(
-                            videoUriString = uri,
-                            startMs = startMs,
-                            endMs = endMs,
-                            onConversionComplete = backToStickers,
+                            onGifSaved = backToStickers,
                             onCancel = backToStickers,
                         )
                     }
@@ -369,70 +358,6 @@ fun AppNavGraph(
                         com.uncoalesced.stickykeys.ui.screens.studio.StickerStudioScreen(
                             stickerId = stickerId,
                             onComplete = backToStickers,
-                            onCancel = backToStickers,
-                        )
-                    }
-
-                    // Legacy Edit Flow (retained for direct deep-link safety)
-                    composable("edit/{stickerId}") { backStackEntry ->
-                        val stickerId = backStackEntry.arguments?.getString("stickerId") ?: ""
-                        com.uncoalesced.stickykeys.ui.screens.edit.EditStickerScreen(
-                            stickerId = stickerId,
-                            onComplete = backToStickers,
-                            onCancel = backToStickers,
-                        )
-                    }
-
-                    // Creation flow
-                    composable("crop/{uri}") { backStackEntry ->
-                        val uri = backStackEntry.arguments?.getString("uri") ?: ""
-                        com.uncoalesced.stickykeys.ui.screens.creation.CropScreen(
-                            uriString = uri,
-                            onCropComplete = { croppedUri ->
-                                val encodedUri = Uri.encode(croppedUri)
-                                navController.navigate("cutout/$encodedUri")
-                            },
-                            onCancel = backToStickers,
-                        )
-                    }
-
-                    composable("cutout/{uri}") { backStackEntry ->
-                        val uri = backStackEntry.arguments?.getString("uri") ?: ""
-                        com.uncoalesced.stickykeys.ui.screens.creation.CutoutScreen(
-                            uriString = uri,
-                            onUseSticker = { cutoutUri ->
-                                val encodedUri = Uri.encode(cutoutUri)
-                                navController.navigate("save/$encodedUri")
-                            },
-                            onRefineEdges = { cutoutUri ->
-                                val encodedUri = Uri.encode(cutoutUri)
-                                navController.navigate("erase/$encodedUri")
-                            },
-                            onSkipToEraser = { croppedUri ->
-                                val encodedUri = Uri.encode(croppedUri)
-                                navController.navigate("erase/$encodedUri")
-                            },
-                            onCancel = backToStickers,
-                        )
-                    }
-
-                    composable("erase/{uri}") { backStackEntry ->
-                        val uri = backStackEntry.arguments?.getString("uri") ?: ""
-                        com.uncoalesced.stickykeys.ui.screens.creation.EraseScreen(
-                            uriString = uri,
-                            onEraseComplete = { erasedUri ->
-                                val encodedUri = Uri.encode(erasedUri)
-                                navController.navigate("save/$encodedUri")
-                            },
-                            onCancel = backToStickers,
-                        )
-                    }
-
-                    composable("save/{uri}") { backStackEntry ->
-                        val uri = backStackEntry.arguments?.getString("uri") ?: ""
-                        com.uncoalesced.stickykeys.ui.screens.creation.SaveStickerScreen(
-                            uriString = uri,
-                            onSaveComplete = backToStickers,
                             onCancel = backToStickers,
                         )
                     }

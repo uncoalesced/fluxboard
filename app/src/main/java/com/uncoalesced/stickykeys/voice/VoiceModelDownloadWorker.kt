@@ -16,6 +16,8 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.uncoalesced.stickykeys.R
+import com.uncoalesced.stickykeys.download.CorruptDownloadException
+import com.uncoalesced.stickykeys.download.ValidatedModelDownloader
 import com.uncoalesced.stickykeys.keyboardcore.voice.ModelFileSpec
 import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceManifestLoader
 import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceModelSpec
@@ -24,17 +26,12 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.coroutines.coroutineContext
 
 @HiltWorker
 class VoiceModelDownloadWorker
@@ -196,108 +193,27 @@ class VoiceModelDownloadWorker
             baseCompletedBytes: Long,
             totalModelBytes: Long,
         ) {
-            val finalFile = File(stagingDir, fileSpec.localName)
-            if (finalFile.isFile &&
-                finalFile.length() == fileSpec.sizeBytes &&
-                VoiceModelStore.sha256Hex(finalFile).equals(fileSpec.sha256, ignoreCase = true)
-            ) {
-                return
-            }
-            if (finalFile.exists()) finalFile.delete()
-
-            val partFile = store.partialDownloadFile(spec.id, fileSpec.localName)
-            var existing = if (partFile.isFile) partFile.length() else 0L
-            if (existing > fileSpec.sizeBytes) {
-                partFile.delete()
-                existing = 0L
-            }
-
-            if (existing < fileSpec.sizeBytes) {
-                val conn =
-                    (URL(url).openConnection() as HttpURLConnection).apply {
-                        connectTimeout = CONNECT_TIMEOUT_MS
-                        readTimeout = READ_TIMEOUT_MS
-                        instanceFollowRedirects = true
-                        if (existing > 0L) {
-                            setRequestProperty("Range", "bytes=$existing-")
-                        }
+            ValidatedModelDownloader.downloadAndVerifyFile(
+                localName = fileSpec.localName,
+                releaseAssetName = fileSpec.releaseAssetName,
+                expectedSizeBytes = fileSpec.sizeBytes,
+                expectedSha256 = fileSpec.sha256,
+                initialUrl = url,
+                finalFile = File(stagingDir, fileSpec.localName),
+                partFile = store.partialDownloadFile(spec.id, fileSpec.localName),
+                isAllowedInitialUrl = VoiceDownloadPolicy::isAllowedUrl,
+                isAllowedRedirectUrl = VoiceDownloadPolicy::isAllowedRedirectUrl,
+                maxRedirectHops = VoiceDownloadPolicy.MAX_REDIRECT_HOPS,
+                baseCompletedBytes = baseCompletedBytes,
+                totalModelBytes = totalModelBytes,
+                isStopped = { isStopped },
+                onProgressPercent = { pct ->
+                    setProgress(workDataOf(KEY_MODEL_ID to spec.id, KEY_PROGRESS to pct))
+                    runCatching {
+                        setForegroundAsync(createForegroundInfo(spec.displayName, pct))
                     }
-                val cancelHook =
-                    coroutineContext[Job]?.invokeOnCompletion {
-                        conn.disconnect()
-                    }
-                try {
-                    val code = conn.responseCode
-                    val append =
-                        when (code) {
-                            HttpURLConnection.HTTP_PARTIAL -> true
-                            HttpURLConnection.HTTP_OK -> {
-                                existing = 0L
-                                false
-                            }
-                            416 -> {
-                                partFile.delete()
-                                throw IOException("Range mismatch for ${fileSpec.localName}")
-                            }
-                            else ->
-                                throw IOException(
-                                    "HTTP $code downloading ${fileSpec.releaseAssetName}",
-                                )
-                        }
-                    val buf = ByteArray(BUFFER_BYTES)
-                    var downloaded = existing
-                    var lastReportedPct = -1
-                    conn.inputStream.use { input ->
-                        FileOutputStream(partFile, append).use { output ->
-                            while (true) {
-                                if (isStopped) throw IOException("Download stopped")
-                                val n = input.read(buf)
-                                if (n <= 0) break
-                                downloaded += n
-                                if (downloaded > fileSpec.sizeBytes) {
-                                    partFile.delete()
-                                    throw CorruptDownloadException(
-                                        "File exceeded expected size: ${fileSpec.localName}",
-                                    )
-                                }
-                                output.write(buf, 0, n)
-                                val frac =
-                                    (baseCompletedBytes + downloaded).toDouble() / totalModelBytes
-                                val pct = (frac * 100.0).toInt().coerceIn(0, 99)
-                                if (pct != lastReportedPct && (pct % 5 == 0 || pct == 99)) {
-                                    lastReportedPct = pct
-                                    setProgress(
-                                        workDataOf(KEY_MODEL_ID to spec.id, KEY_PROGRESS to pct),
-                                    )
-                                    runCatching {
-                                        setForegroundAsync(
-                                            createForegroundInfo(spec.displayName, pct),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } finally {
-                    cancelHook?.dispose()
-                    conn.disconnect()
-                }
-            }
-
-            if (!partFile.isFile || partFile.length() != fileSpec.sizeBytes) {
-                throw IOException("Incomplete download for ${fileSpec.localName}")
-            }
-            val actualHash = VoiceModelStore.sha256Hex(partFile)
-            if (!actualHash.equals(fileSpec.sha256, ignoreCase = true)) {
-                partFile.delete()
-                throw CorruptDownloadException(
-                    "SHA-256 verification failed for ${fileSpec.localName}",
-                )
-            }
-            if (!partFile.renameTo(finalFile)) {
-                partFile.copyTo(finalFile, overwrite = true)
-                partFile.delete()
-            }
+                },
+            )
         }
 
         private fun createForegroundInfo(
@@ -349,10 +265,6 @@ class VoiceModelDownloadWorker
 
         private fun errorData(message: String): Data = workDataOf(KEY_ERROR to message)
 
-        private class CorruptDownloadException(
-            message: String,
-        ) : IllegalStateException(message)
-
         companion object {
             const val KEY_MODEL_ID = "model_id"
             const val KEY_ALLOW_METERED = "allow_metered"
@@ -361,9 +273,6 @@ class VoiceModelDownloadWorker
 
             private const val CHANNEL_ID = "voice_model_downloads"
             private const val NOTIFICATION_ID = 4021
-            private const val CONNECT_TIMEOUT_MS = 15_000
-            private const val READ_TIMEOUT_MS = 30_000
-            private const val BUFFER_BYTES = 32 * 1024
             private val modelLocks = ConcurrentHashMap<String, Mutex>()
         }
     }

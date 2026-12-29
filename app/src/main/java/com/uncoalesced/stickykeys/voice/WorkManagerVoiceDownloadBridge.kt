@@ -89,7 +89,7 @@ class WorkManagerVoiceDownloadBridge
                     )
             }
 
-        private fun mapWorkInfosToProgress(
+        internal fun mapWorkInfosToProgress(
             modelId: String,
             infos: List<WorkInfo>,
         ): VoiceDownloadProgress {
@@ -137,11 +137,17 @@ class WorkManagerVoiceDownloadBridge
                     VoiceDownloadProgress(modelId, false, 100)
                 }
                 WorkInfo.State.FAILED -> {
-                    activeWorkIds.remove(modelId, info.id)
-                    val err =
-                        info.outputData.getString(VoiceModelDownloadWorker.KEY_ERROR)
-                            ?: "Download failed"
-                    VoiceDownloadProgress(modelId, false, 0, err)
+                    // Never replay a stale terminal FAILED result from a prior install/session
+                    // before the user initiates a download in this process.
+                    if (expectedId == null) {
+                        VoiceDownloadProgress(modelId, false, 0)
+                    } else {
+                        activeWorkIds.remove(modelId, info.id)
+                        val err =
+                            info.outputData.getString(VoiceModelDownloadWorker.KEY_ERROR)
+                                ?: "Download failed"
+                        VoiceDownloadProgress(modelId, false, 0, err)
+                    }
                 }
                 WorkInfo.State.CANCELLED -> {
                     activeWorkIds.remove(modelId, info.id)

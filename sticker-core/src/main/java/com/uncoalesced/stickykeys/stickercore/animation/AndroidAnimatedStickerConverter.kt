@@ -13,23 +13,20 @@ import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
-import com.shakster.gifkt.GifEncoder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.io.asSink
-import kotlinx.io.buffered
+import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Implementation of [AnimatedStickerConverter] using a single sequential
  * MediaExtractor + MediaCodec pass (with MediaMetadataRetriever fallback),
- * gif.kt streaming to a temp file for GIF encoding, and Android's built-in
- * WebP frame encoder muxed by our pure-Kotlin [AnimatedWebPMuxer].
+ * [Gif89aWriter] streaming to a temp file for GIF encoding, and Android's
+ * built-in WebP frame encoder muxed by our pure-Kotlin [AnimatedWebPMuxer].
  */
 @Singleton
 class AndroidAnimatedStickerConverter
@@ -44,21 +41,43 @@ class AndroidAnimatedStickerConverter
             quality: ConversionQuality,
             onProgress: (Float) -> Unit,
         ): Result<ByteArray> =
+            convertVideoToAnimatedSticker(
+                context = context,
+                videoUri = videoUri,
+                startMs = startMs,
+                endMs = endMs,
+                targetFormat = targetFormat,
+                maxDimensionPx = quality.maxDimensionPx,
+                fps = quality.fps,
+                loopForever = true,
+                onProgress = onProgress,
+            )
+
+        override suspend fun convertVideoToAnimatedSticker(
+            context: Context,
+            videoUri: Uri,
+            startMs: Long,
+            endMs: Long,
+            targetFormat: String,
+            maxDimensionPx: Int,
+            fps: Int,
+            loopForever: Boolean,
+            onProgress: (Float) -> Unit,
+        ): Result<ByteArray> =
             withContext(Dispatchers.IO) {
+                val safeMaxDim = maxDimensionPx.coerceAtLeast(2)
+                val safeFps = fps.coerceIn(1, 30)
                 val durationMs = (endMs - startMs).coerceAtLeast(100L)
-                val baseIntervalMs = 1000L / quality.fps.coerceIn(1, 30)
-                val intervalMs =
-                    if (targetFormat == "image/webp") {
-                        minOf(baseIntervalMs, (durationMs / 2L).coerceAtLeast(1L))
-                    } else {
-                        baseIntervalMs
-                    }
-                val minFrames = if (targetFormat == "image/webp") 2 else 1
-                val frameCount = (durationMs / intervalMs).toInt().coerceAtLeast(minFrames)
+                val baseIntervalMs = 1000L / safeFps
+                val intervalMs = minOf(baseIntervalMs, (durationMs / 2L).coerceAtLeast(1L))
+                val frameCount = (durationMs / intervalMs).toInt().coerceAtLeast(MIN_FRAMES)
 
                 var reusablePixels: IntArray? = null
                 var tempGifFile: File? = null
-                var gifEncoder: GifEncoder? = null
+                var gifOutputStream: BufferedOutputStream? = null
+                var gifWriter: Gif89aWriter? = null
+                var gifCanvasWidth = 0
+                var gifCanvasHeight = 0
                 val webpFrames = mutableListOf<ByteArray>()
                 var webpCanvasWidth = 0
                 var webpCanvasHeight = 0
@@ -67,14 +86,16 @@ class AndroidAnimatedStickerConverter
                     webpFrames.clear()
                     webpCanvasWidth = 0
                     webpCanvasHeight = 0
-                    gifEncoder?.runCatching { close() }
-                    gifEncoder = null
+                    gifWriter?.runCatching { close() }
+                    gifWriter = null
+                    gifOutputStream?.runCatching { close() }
+                    gifOutputStream = null
+                    gifCanvasWidth = 0
+                    gifCanvasHeight = 0
                     tempGifFile?.delete()
                     tempGifFile = null
-                    if (targetFormat == "image/gif") {
-                        val file = File.createTempFile("anim_sticker", ".gif", context.cacheDir)
-                        tempGifFile = file
-                        gifEncoder = GifEncoder(file.outputStream().asSink().buffered())
+                    if (targetFormat == FORMAT_GIF) {
+                        tempGifFile = File.createTempFile("anim_sticker", ".gif", context.cacheDir)
                     }
                 }
 
@@ -85,19 +106,55 @@ class AndroidAnimatedStickerConverter
                     val width = scaledBmp.width
                     val height = scaledBmp.height
                     try {
-                        if (targetFormat == "image/gif") {
-                            val required = width * height
-                            val pixels =
-                                reusablePixels?.takeIf { it.size == required }
-                                    ?: IntArray(required).also { reusablePixels = it }
-                            scaledBmp.getPixels(pixels, 0, width, 0, 0, width, height)
-                            gifEncoder?.writeFrame(
-                                pixels,
-                                width,
-                                height,
-                                intervalMs.toInt().milliseconds,
-                            )
-                        } else if (targetFormat == "image/webp") {
+                        if (targetFormat == FORMAT_GIF) {
+                            if (gifCanvasWidth == 0 || gifCanvasHeight == 0) {
+                                gifCanvasWidth = width
+                                gifCanvasHeight = height
+                                val file =
+                                    checkNotNull(tempGifFile) { "GIF temp file not initialized" }
+                                val stream =
+                                    BufferedOutputStream(file.outputStream(), IO_BUFFER_SIZE)
+                                gifOutputStream = stream
+                                gifWriter =
+                                    Gif89aWriter(
+                                        out = stream,
+                                        width = gifCanvasWidth,
+                                        height = gifCanvasHeight,
+                                        loopForever = loopForever,
+                                    )
+                            }
+                            val frameBmp =
+                                if (width == gifCanvasWidth && height == gifCanvasHeight) {
+                                    scaledBmp
+                                } else {
+                                    Bitmap.createScaledBitmap(
+                                        scaledBmp,
+                                        gifCanvasWidth,
+                                        gifCanvasHeight,
+                                        true,
+                                    )
+                                }
+                            try {
+                                val required = gifCanvasWidth * gifCanvasHeight
+                                val pixels =
+                                    reusablePixels?.takeIf { it.size == required }
+                                        ?: IntArray(required).also { reusablePixels = it }
+                                frameBmp.getPixels(
+                                    pixels,
+                                    0,
+                                    gifCanvasWidth,
+                                    0,
+                                    0,
+                                    gifCanvasWidth,
+                                    gifCanvasHeight,
+                                )
+                                gifWriter?.writeFrame(pixels, intervalMs.toInt())
+                            } finally {
+                                if (frameBmp !== scaledBmp && !frameBmp.isRecycled) {
+                                    frameBmp.recycle()
+                                }
+                            }
+                        } else if (targetFormat == FORMAT_WEBP) {
                             if (webpCanvasWidth == 0 || webpCanvasHeight == 0) {
                                 webpCanvasWidth = width
                                 webpCanvasHeight = height
@@ -140,7 +197,7 @@ class AndroidAnimatedStickerConverter
                                 endMs = endMs,
                                 intervalMs = intervalMs,
                                 frameCount = frameCount,
-                                maxDim = quality.maxDimensionPx,
+                                maxDim = safeMaxDim,
                                 onFrame = { index, bmp -> encodeFrame(index, bmp) },
                             )
                         } catch (e: CancellationException) {
@@ -151,7 +208,7 @@ class AndroidAnimatedStickerConverter
                             0
                         }
 
-                    if (extractedFrames == 0) {
+                    if (extractedFrames < MIN_FRAMES) {
                         // Clean slate before falling back so partial codec frames never duplicate.
                         prepareEncoders()
                         extractedFrames =
@@ -159,25 +216,42 @@ class AndroidAnimatedStickerConverter
                                 context = context,
                                 videoUri = videoUri,
                                 startMs = startMs,
+                                endMs = endMs,
                                 intervalMs = intervalMs,
                                 frameCount = frameCount,
-                                maxDim = quality.maxDimensionPx,
+                                maxDim = safeMaxDim,
                                 onFrame = { index, bmp -> encodeFrame(index, bmp) },
                             )
                     }
 
-                    if (targetFormat == "image/gif") {
-                        gifEncoder?.close()
-                        gifEncoder = null
+                    if (targetFormat == FORMAT_GIF) {
+                        val writer = gifWriter
+                        writer?.finish()
+                        writer?.close()
+                        gifWriter = null
+                        gifOutputStream?.runCatching { close() }
+                        gifOutputStream = null
                         val gifFile = tempGifFile
-                        if (extractedFrames == 0 || gifFile == null || !gifFile.isFile) {
+                        if (extractedFrames < MIN_FRAMES || gifFile == null || !gifFile.isFile) {
                             Result.failure(
                                 IllegalStateException(
-                                    "No frames could be extracted from the video",
+                                    "Encoded GIF is not a valid multi-frame GIF89a " +
+                                        "(frames=$extractedFrames)",
                                 ),
                             )
                         } else {
-                            Result.success(gifFile.readBytes())
+                            val bytes = gifFile.readBytes()
+                            val inspection = Gif89aInspector.inspect(bytes)
+                            if (inspection.isValidAnimatedGif) {
+                                Result.success(bytes)
+                            } else {
+                                Result.failure(
+                                    IllegalStateException(
+                                        "Encoded GIF is not a valid multi-frame GIF89a " +
+                                            "(frames=${inspection.frameCount})",
+                                    ),
+                                )
+                            }
                         }
                     } else {
                         if (extractedFrames == 0 || webpFrames.isEmpty()) {
@@ -187,15 +261,13 @@ class AndroidAnimatedStickerConverter
                                 ),
                             )
                         }
-                        if (webpFrames.size < 2) {
+                        if (webpFrames.size < MIN_FRAMES) {
                             return@withContext Result.failure(
                                 IllegalStateException(
                                     "Animated WebP requires at least 2 extracted frames",
                                 ),
                             )
                         }
-                        // Each frame carries intervalMs; total duration is
-                        // extractedFrames * intervalMs.
                         val webpBytes =
                             AnimatedWebPMuxer.mux(
                                 frames = webpFrames,
@@ -219,7 +291,8 @@ class AndroidAnimatedStickerConverter
                 } catch (e: Exception) {
                     Result.failure(e)
                 } finally {
-                    gifEncoder?.runCatching { close() }
+                    gifWriter?.runCatching { close() }
+                    gifOutputStream?.runCatching { close() }
                     tempGifFile?.delete()
                     webpFrames.clear()
                 }
@@ -345,12 +418,14 @@ class AndroidAnimatedStickerConverter
                                 outputDone = true
                             }
                         }
+
                         outIndex == MediaCodec.INFO_TRY_AGAIN_LATER -> {
                             stallCount++
                             if (stallCount >= MAX_STALL_ITERATIONS) {
                                 outputDone = true
                             }
                         }
+
                         else -> {
                             stallCount = 0
                         }
@@ -368,6 +443,7 @@ class AndroidAnimatedStickerConverter
             context: Context,
             videoUri: Uri,
             startMs: Long,
+            endMs: Long,
             intervalMs: Long,
             frameCount: Int,
             maxDim: Int,
@@ -375,24 +451,25 @@ class AndroidAnimatedStickerConverter
         ): Int {
             val retriever = MediaMetadataRetriever()
             var extractedFrames = 0
+            val maxTimeMs = (endMs - 1L).coerceAtLeast(startMs)
             try {
                 retriever.setDataSource(context, videoUri)
                 for (i in 0 until frameCount) {
-                    val timeUs = (startMs + i * intervalMs) * 1000L
+                    val timeMs = minOf(startMs + i * intervalMs, maxTimeMs)
+                    val timeUs = timeMs * 1000L
                     val rawBmp =
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                            retriever.getScaledFrameAtTime(
-                                timeUs,
-                                MediaMetadataRetriever.OPTION_CLOSEST,
-                                maxDim,
-                                maxDim,
+                        fetchFrameAtTime(
+                            retriever = retriever,
+                            timeUs = timeUs,
+                            option = MediaMetadataRetriever.OPTION_CLOSEST,
+                            maxDim = maxDim,
+                        )
+                            ?: fetchFrameAtTime(
+                                retriever = retriever,
+                                timeUs = timeUs,
+                                option = MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                                maxDim = maxDim,
                             )
-                        } else {
-                            retriever.getFrameAtTime(
-                                timeUs,
-                                MediaMetadataRetriever.OPTION_CLOSEST,
-                            )
-                        }
                     if (rawBmp != null) {
                         val scaledBmp = scaleToMaxDimension(rawBmp, maxDim)
                         try {
@@ -409,6 +486,18 @@ class AndroidAnimatedStickerConverter
             }
             return extractedFrames
         }
+
+        private fun fetchFrameAtTime(
+            retriever: MediaMetadataRetriever,
+            timeUs: Long,
+            option: Int,
+            maxDim: Int,
+        ): Bitmap? =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                retriever.getScaledFrameAtTime(timeUs, option, maxDim, maxDim)
+            } else {
+                retriever.getFrameAtTime(timeUs, option)
+            }
 
         private fun findVideoTrack(extractor: MediaExtractor): Int {
             for (i in 0 until extractor.trackCount) {
@@ -504,6 +593,10 @@ class AndroidAnimatedStickerConverter
         ) : RuntimeException(cause)
 
         companion object {
+            private const val FORMAT_GIF = "image/gif"
+            private const val FORMAT_WEBP = "image/webp"
+            private const val MIN_FRAMES = 2
+            private const val IO_BUFFER_SIZE = 65_536
             private const val CODEC_TIMEOUT_US = 10_000L
             private const val MAX_STALL_ITERATIONS = 50
             private const val DEFAULT_WEBP_QUALITY = 80
@@ -551,9 +644,9 @@ class AndroidAnimatedStickerConverter
                                 if (flags and 0x02 != 0) hasAnimFlag = true
                             }
                         }
+
                         "ANMF" -> anmfCount++
                     }
-                    // Chunks are padded to even sizes per the RIFF spec.
                     offset += 8L + chunkSize + (chunkSize and 1L)
                 }
                 return hasAnimFlag && anmfCount >= 2

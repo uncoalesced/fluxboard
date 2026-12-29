@@ -3,6 +3,7 @@ package com.uncoalesced.stickykeys.voice
 
 import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceModelManifest
 import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceModelSpec
+import java.net.URI
 
 sealed interface DownloadPreconditionResult {
     data object Allowed : DownloadPreconditionResult
@@ -27,14 +28,43 @@ sealed interface DownloadPreconditionResult {
 
 object VoiceDownloadPolicy {
     const val MAX_RETRY_ATTEMPTS = 3
+    const val MAX_REDIRECT_HOPS = 5
     const val METERED_GUARD_THRESHOLD_BYTES = 100L * 1024L * 1024L
     const val SPACE_HEADROOM_MULTIPLIER = 2L
+
+    private val ALLOWED_REDIRECT_HOSTS =
+        setOf(
+            "github.com",
+            "objects.githubusercontent.com",
+            "release-assets.githubusercontent.com",
+            "github-releases.githubusercontent.com",
+            "huggingface.co",
+        )
+
+    private val ALLOWED_REDIRECT_SUFFIXES =
+        listOf(
+            ".hf.co",
+            ".huggingface.co",
+        )
 
     fun isAllowedUrl(downloadUrl: String): Boolean =
         downloadUrl.startsWith(VoiceModelManifest.ALLOWED_MODELS_BASE_URL) &&
             !downloadUrl.contains("..") &&
             !downloadUrl.contains('?') &&
             !downloadUrl.contains('#')
+
+    fun isAllowedRedirectUrl(redirectUrl: String): Boolean {
+        val uri = runCatching { URI(redirectUrl) }.getOrNull() ?: return false
+        if (!uri.scheme.equals("https", ignoreCase = true)) return false
+        if (uri.userInfo != null) return false
+        val host = uri.host?.lowercase() ?: return false
+        val hostAllowed =
+            host in ALLOWED_REDIRECT_HOSTS ||
+                ALLOWED_REDIRECT_SUFFIXES.any { suffix -> host.endsWith(suffix) }
+        if (!hostAllowed) return false
+        if (uri.path.orEmpty().contains("..")) return false
+        return true
+    }
 
     fun checkPreconditions(
         spec: VoiceModelSpec,

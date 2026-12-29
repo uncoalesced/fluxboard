@@ -2,8 +2,12 @@
 package com.uncoalesced.stickykeys.keyboardcore.domain.decoder
 
 import android.content.Context
+import com.uncoalesced.stickykeys.keyboardcore.data.local.dao.PersonalDictionaryDao
+import com.uncoalesced.stickykeys.keyboardcore.domain.engine.PersonalLearningEngine
 import com.uncoalesced.stickykeys.nativecore.DecoderNative
 import io.mockk.mockk
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -73,5 +77,35 @@ class RustDecoderEngineTest {
                 RustDecoderEngine.toNativePrivacy(PrivacyMode.SENSITIVE_PASSWORD),
             )
             engine.close()
+        }
+
+    @Test
+    fun clearBloomNoOpsCleanlyWhenNativeHandleUninitialized() {
+        val engine = RustDecoderEngine(mockk<Context>(relaxed = true))
+        assertFalse(engine.isReadyForTouch())
+        engine.clearBloom()
+        engine.close()
+        engine.clearBloom()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun personalLearningClearAllInvokesBothMemoryAndNativeBloomCallbacks() =
+        runTest {
+            val engine =
+                PersonalLearningEngine(
+                    personalDao = mockk<PersonalDictionaryDao>(relaxed = true),
+                    scope = this,
+                )
+            var memoryClearedCount = 0
+            var nativeBloomClearedCount = 0
+            engine.onMemoryCleared = { memoryClearedCount++ }
+            engine.onNativeBloomCleared = { nativeBloomClearedCount++ }
+
+            engine.clearAll()
+            advanceUntilIdle()
+
+            assertEquals(1, memoryClearedCount)
+            assertEquals(1, nativeBloomClearedCount)
         }
 }

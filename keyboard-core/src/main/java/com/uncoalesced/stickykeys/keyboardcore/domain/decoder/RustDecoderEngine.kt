@@ -207,6 +207,14 @@ class RustDecoderEngine(
         )
     }
 
+    /** Clears the native Bloom personalization overlay when learned user data is wiped. */
+    fun clearBloom() {
+        val handle = handleRef.get()
+        if (FluxBoardNative.isLoaded && handle > 0L) {
+            DecoderNative.clearBloom(handle)
+        }
+    }
+
     override fun close() {
         val handle = handleRef.getAndSet(0L)
         if (handle > 0L) {

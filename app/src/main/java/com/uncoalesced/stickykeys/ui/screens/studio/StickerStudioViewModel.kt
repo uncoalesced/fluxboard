@@ -30,6 +30,7 @@ import com.uncoalesced.stickykeys.stickercore.editor.applyCropAndTransform
 import com.uncoalesced.stickykeys.stickercore.editor.applyOutlineAndShadow
 import com.uncoalesced.stickykeys.stickercore.editor.encodeStickerWithConfig
 import com.uncoalesced.stickykeys.stickercore.editor.renderTextOverlay
+import com.uncoalesced.stickykeys.stickercore.editor.transformedDimensions
 import com.uncoalesced.stickykeys.stickercore.segmentation.OnnxSubjectSegmenter
 import com.uncoalesced.stickykeys.stickercore.segmentation.SegmentationDownloadBridge
 import com.uncoalesced.stickykeys.stickercore.segmentation.SegmentationDownloadProgress
@@ -337,6 +338,7 @@ class StickerStudioViewModel
         }
 
         fun selectTab(tab: StudioToolTab) {
+            if (_isSaving.value) return
             _activeTab.value = tab
             if (tab == StudioToolTab.EXPORT) {
                 scheduleExportEstimate(immediate = true)
@@ -344,9 +346,11 @@ class StickerStudioViewModel
         }
 
         fun ensureModelOrRunCutout(allowMetered: Boolean = false) {
+            if (_isSaving.value) return
             val loaded = manifest ?: return
             val spec = _studioSpec.value ?: loaded.findByTier(SegmentationTier.STUDIO) ?: return
             viewModelScope.launch {
+                if (_isSaving.value) return@launch
                 val installed = withContext(ioDispatcher) { store.installedModelIds(loaded) }
                 installedIds = installed
                 if (spec.id !in installed) {
@@ -366,6 +370,7 @@ class StickerStudioViewModel
         }
 
         fun runCutout() {
+            if (_isSaving.value) return
             val loaded = manifest ?: return
             val src = _originalBitmap.value ?: _workingBitmap.value ?: return
             val spec = store.resolveInstalledModel(loaded, SegmentationTier.STUDIO)
@@ -393,6 +398,13 @@ class StickerStudioViewModel
                             )
                         if (result == null) {
                             _cutoutState.value = StudioCutoutState.ModelMissing
+                        } else if (_isSaving.value) {
+                            if (!result.cutout.isRecycled &&
+                                result.cutout !== _originalBitmap.value
+                            ) {
+                                result.cutout.recycle()
+                            }
+                            _cutoutState.value = StudioCutoutState.Idle
                         } else {
                             commitBitmapEdit(result.cutout)
                             hasAppliedCutout = true
@@ -408,8 +420,10 @@ class StickerStudioViewModel
         }
 
         fun revertToOriginal() {
+            if (_isSaving.value) return
             viewModelScope.launch {
                 bitmapMutex.withLock {
+                    if (_isSaving.value) return@withLock
                     val orig = _originalBitmap.value?.takeIf { !it.isRecycled } ?: return@withLock
                     val copy =
                         attempt {
@@ -428,13 +442,14 @@ class StickerStudioViewModel
             strokes: List<StudioBrushStroke>,
             onCommitted: () -> Unit = {},
         ) {
-            if (strokes.isEmpty()) {
+            if (strokes.isEmpty() || _isSaving.value) {
                 onCommitted()
                 return
             }
             activeEditJob =
                 viewModelScope.launch {
                     bitmapMutex.withLock {
+                        if (_isSaving.value) return@withLock
                         val current =
                             _workingBitmap.value?.takeIf { !it.isRecycled }
                                 ?: return@withLock
@@ -517,15 +532,23 @@ class StickerStudioViewModel
             flipHorizontal: Boolean,
             flipVertical: Boolean,
         ) {
+            if (_isSaving.value) return
             activeEditJob =
                 viewModelScope.launch {
                     bitmapMutex.withLock {
+                        if (_isSaving.value) return@withLock
                         val current =
                             _workingBitmap.value?.takeIf { !it.isRecycled }
                                 ?: return@withLock
+                        val (displayW, displayH) =
+                            transformedDimensions(
+                                current.width,
+                                current.height,
+                                rotationDegrees,
+                            )
                         val effectiveRect =
                             if (aspectPreset != CropAspectPreset.FREEFORM) {
-                                rect.fittedToAspect(aspectPreset, current.width, current.height)
+                                rect.fittedToAspect(aspectPreset, displayW, displayH)
                             } else {
                                 rect
                             }
@@ -550,10 +573,11 @@ class StickerStudioViewModel
         }
 
         fun applyOutlineShadow(config: OutlineShadowConfig) {
-            if (config.isIdentity) return
+            if (config.isIdentity || _isSaving.value) return
             activeEditJob =
                 viewModelScope.launch {
                     bitmapMutex.withLock {
+                        if (_isSaving.value) return@withLock
                         val current =
                             _workingBitmap.value?.takeIf { !it.isRecycled }
                                 ?: return@withLock
@@ -571,10 +595,11 @@ class StickerStudioViewModel
         }
 
         fun applyText(overlay: StickerTextOverlay) {
-            if (overlay.text.isBlank()) return
+            if (overlay.text.isBlank() || _isSaving.value) return
             activeEditJob =
                 viewModelScope.launch {
                     bitmapMutex.withLock {
+                        if (_isSaving.value) return@withLock
                         val current =
                             _workingBitmap.value?.takeIf { !it.isRecycled }
                                 ?: return@withLock
@@ -592,10 +617,11 @@ class StickerStudioViewModel
         }
 
         fun applyFilter(adjustments: FilterAdjustments) {
-            if (adjustments.isIdentity) return
+            if (adjustments.isIdentity || _isSaving.value) return
             activeEditJob =
                 viewModelScope.launch {
                     bitmapMutex.withLock {
+                        if (_isSaving.value) return@withLock
                         val current =
                             _workingBitmap.value?.takeIf { !it.isRecycled }
                                 ?: return@withLock
@@ -618,9 +644,11 @@ class StickerStudioViewModel
         }
 
         fun undo() {
+            if (_isSaving.value) return
             previewEstimateJob?.cancel()
             viewModelScope.launch {
                 bitmapMutex.withLock {
+                    if (_isSaving.value) return@withLock
                     val current = _workingBitmap.value ?: return@withLock
                     val restored = undoHistory.undo(current) ?: return@withLock
                     _workingBitmap.value = restored
@@ -631,9 +659,11 @@ class StickerStudioViewModel
         }
 
         fun redo() {
+            if (_isSaving.value) return
             previewEstimateJob?.cancel()
             viewModelScope.launch {
                 bitmapMutex.withLock {
+                    if (_isSaving.value) return@withLock
                     val current = _workingBitmap.value ?: return@withLock
                     val restored = undoHistory.redo(current) ?: return@withLock
                     _workingBitmap.value = restored
@@ -648,41 +678,61 @@ class StickerStudioViewModel
             onComplete: () -> Unit,
             onFailure: (String) -> Unit,
         ) {
-            val current = _workingBitmap.value ?: return
-            if (_isSaving.value) return
+            if (_workingBitmap.value == null || _isSaving.value) return
             _isSaving.value = true
             viewModelScope.launch {
-                val res =
-                    attempt {
-                        withContext(ioDispatcher) {
-                            val encoded = encodeStickerWithConfig(current, _exportConfig.value)
-                            val thumb = encodeStickerThumbnail(current)
-                            val existing = _editingSticker.value
-                            if (overwrite && existing != null) {
-                                repository.updateStickerData(
-                                    existing.copy(mimeType = "image/webp"),
-                                    encoded,
-                                    thumb,
-                                )
-                            } else {
-                                repository.saveSticker(
-                                    Sticker(
-                                        id = UUID.randomUUID().toString(),
-                                        packId = existing?.packId,
-                                        categoryId = existing?.categoryId,
-                                        isFavourite = false,
-                                        createdAt = System.currentTimeMillis(),
-                                        mimeType = "image/webp",
-                                        file = File(""),
-                                        thumbnailFile = File(""),
-                                    ),
-                                    encoded,
-                                    thumb,
-                                )
-                            }
+                var snapshot: Bitmap? = null
+                var res: Result<Unit> = Result.failure(IllegalStateException("Save aborted"))
+                try {
+                    snapshot =
+                        bitmapMutex.withLock {
+                            _workingBitmap.value
+                                ?.takeIf { !it.isRecycled }
+                                ?.copy(Bitmap.Config.ARGB_8888, false)
                         }
+                    val bmp = snapshot
+                    if (bmp == null) {
+                        res = Result.failure(IllegalStateException("Could not read sticker bitmap"))
+                    } else {
+                        val config = _exportConfig.value
+                        val existing = _editingSticker.value
+                        res =
+                            attempt {
+                                withContext(ioDispatcher) {
+                                    val encoded = encodeStickerWithConfig(bmp, config)
+                                    val thumb = encodeStickerThumbnail(bmp)
+                                    if (overwrite && existing != null) {
+                                        repository.updateStickerData(
+                                            existing.copy(mimeType = "image/webp"),
+                                            encoded,
+                                            thumb,
+                                        )
+                                    } else {
+                                        repository.saveSticker(
+                                            Sticker(
+                                                id = UUID.randomUUID().toString(),
+                                                packId = existing?.packId,
+                                                categoryId = existing?.categoryId,
+                                                isFavourite = false,
+                                                createdAt = System.currentTimeMillis(),
+                                                mimeType = "image/webp",
+                                                file = File(""),
+                                                thumbnailFile = File(""),
+                                            ),
+                                            encoded,
+                                            thumb,
+                                        )
+                                    }
+                                    Unit
+                                }
+                            }
                     }
-                _isSaving.value = false
+                } finally {
+                    if (snapshot != null && !snapshot.isRecycled) {
+                        snapshot.recycle()
+                    }
+                    _isSaving.value = false
+                }
                 if (res.isSuccess) {
                     onComplete()
                 } else {
@@ -695,27 +745,47 @@ class StickerStudioViewModel
             onComplete: () -> Unit,
             onFailure: (String) -> Unit,
         ) {
-            val current = _workingBitmap.value ?: return
-            if (_isSaving.value) return
+            if (_workingBitmap.value == null || _isSaving.value) return
             _isSaving.value = true
             viewModelScope.launch {
-                val res =
-                    withContext(ioDispatcher) {
-                        attempt {
-                            encodeStickerWithConfig(current, _exportConfig.value)
-                        }.fold(
-                            onSuccess = { bytes ->
-                                StickerGallerySaver.saveToGallery(
-                                    context = context,
-                                    bytes = bytes,
-                                    mimeType = "image/webp",
-                                    extension = "webp",
+                var snapshot: Bitmap? = null
+                var res: Result<Unit> = Result.failure(IllegalStateException("Save aborted"))
+                try {
+                    snapshot =
+                        bitmapMutex.withLock {
+                            _workingBitmap.value
+                                ?.takeIf { !it.isRecycled }
+                                ?.copy(Bitmap.Config.ARGB_8888, false)
+                        }
+                    val bmp = snapshot
+                    if (bmp == null) {
+                        res = Result.failure(IllegalStateException("Could not read sticker bitmap"))
+                    } else {
+                        val config = _exportConfig.value
+                        res =
+                            withContext(ioDispatcher) {
+                                attempt {
+                                    encodeStickerWithConfig(bmp, config)
+                                }.fold(
+                                    onSuccess = { bytes ->
+                                        StickerGallerySaver
+                                            .saveToGallery(
+                                                context = context,
+                                                bytes = bytes,
+                                                mimeType = "image/webp",
+                                                extension = "webp",
+                                            ).map { Unit }
+                                    },
+                                    onFailure = { Result.failure(it) },
                                 )
-                            },
-                            onFailure = { Result.failure(it) },
-                        )
+                            }
                     }
-                _isSaving.value = false
+                } finally {
+                    if (snapshot != null && !snapshot.isRecycled) {
+                        snapshot.recycle()
+                    }
+                    _isSaving.value = false
+                }
                 if (res.isSuccess) {
                     onComplete()
                 } else {

@@ -4,8 +4,10 @@ package com.uncoalesced.stickykeys.ui.screens
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.unit.dp
 import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysTheme
 import com.uncoalesced.stickykeys.stickercore.domain.model.Sticker
 import org.junit.Assert.assertEquals
@@ -107,17 +109,21 @@ class StickerGridAccessibilityTest {
     }
 
     @Test
-    fun `favourite state is spoken, not left to a star glyph and a colour`() {
+    fun `favourite state is spoken, not left to a heart icon and a colour`() {
         setGrid(listOf(sticker("id-fav", favourite = true)))
         composeRule.onNodeWithContentDescription("Sticker 1 of 1, favourite").assertExists()
 
+        val favNode = composeRule.onNodeWithContentDescription("Favourite")
         val toggleState =
-            composeRule
-                .onNodeWithContentDescription("Favourite")
+            favNode
                 .fetchSemanticsNode()
                 .config
                 .getOrNull(SemanticsProperties.StateDescription)
         assertEquals("On", toggleState)
+
+        val bounds = favNode.getUnclippedBoundsInRoot()
+        assertTrue("width ${bounds.right - bounds.left}", bounds.right - bounds.left >= 48.dp)
+        assertTrue("height ${bounds.bottom - bounds.top}", bounds.bottom - bounds.top >= 48.dp)
     }
 
     @Test

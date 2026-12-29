@@ -32,6 +32,29 @@ class AndroidAnimatedStickerConverterTest {
             assertTrue(result.isFailure)
         }
 
+    @Test
+    fun `explicit gif overload handles missing file gracefully`() =
+        runBlocking {
+            val converter = AndroidAnimatedStickerConverter()
+            val context = mock(Context::class.java)
+            val uri = mock(Uri::class.java)
+
+            val result =
+                converter.convertVideoToAnimatedSticker(
+                    context = context,
+                    videoUri = uri,
+                    startMs = 0,
+                    endMs = 1000,
+                    targetFormat = "image/gif",
+                    maxDimensionPx = 384,
+                    fps = 12,
+                    loopForever = true,
+                    onProgress = {},
+                )
+
+            assertTrue(result.isFailure)
+        }
+
     // --- Animated WebP structural validation ---
 
     private fun chunk(

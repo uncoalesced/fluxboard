@@ -16,6 +16,8 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.uncoalesced.stickykeys.R
+import com.uncoalesced.stickykeys.download.CorruptDownloadException
+import com.uncoalesced.stickykeys.download.ValidatedModelDownloader
 import com.uncoalesced.stickykeys.stickercore.segmentation.SegmentationFileSpec
 import com.uncoalesced.stickykeys.stickercore.segmentation.SegmentationManifestLoader
 import com.uncoalesced.stickykeys.stickercore.segmentation.SegmentationModelSpec
@@ -24,17 +26,12 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.coroutines.coroutineContext
 
 @HiltWorker
 class SegmentationModelDownloadWorker
@@ -207,159 +204,41 @@ class SegmentationModelDownloadWorker
             baseCompletedBytes: Long,
             totalModelBytes: Long,
         ) {
-            val finalFile = File(stagingDir, fileSpec.localName)
-            if (finalFile.isFile &&
-                finalFile.length() == fileSpec.sizeBytes &&
-                SegmentationModelStore
-                    .sha256Hex(finalFile)
-                    .equals(fileSpec.sha256, ignoreCase = true)
-            ) {
-                return
-            }
-            if (finalFile.exists()) finalFile.delete()
-
-            val partFile = store.partialDownloadFile(spec.id, fileSpec.localName)
-            var existing = if (partFile.isFile) partFile.length() else 0L
-            if (existing > fileSpec.sizeBytes) {
-                partFile.delete()
-                existing = 0L
-            }
-
-            if (existing < fileSpec.sizeBytes) {
-                var conn = openValidatedConnection(initialUrl, existing)
-                var code = conn.responseCode
-                if (code == HttpURLConnection.HTTP_NOT_FOUND && fallbackUrl != null) {
+            ValidatedModelDownloader.downloadAndVerifyFile(
+                localName = fileSpec.localName,
+                releaseAssetName = fileSpec.releaseAssetName,
+                expectedSizeBytes = fileSpec.sizeBytes,
+                expectedSha256 = fileSpec.sha256,
+                initialUrl = initialUrl,
+                fallbackUrl = fallbackUrl,
+                finalFile = File(stagingDir, fileSpec.localName),
+                partFile = store.partialDownloadFile(spec.id, fileSpec.localName),
+                isAllowedInitialUrl = SegmentationDownloadPolicy::isAllowedUrl,
+                isAllowedRedirectUrl = SegmentationDownloadPolicy::isAllowedRedirectUrl,
+                maxRedirectHops = SegmentationDownloadPolicy.MAX_REDIRECT_HOPS,
+                baseCompletedBytes = baseCompletedBytes,
+                totalModelBytes = totalModelBytes,
+                isStopped = { isStopped },
+                onProgressPercent = { pct ->
+                    setProgress(workDataOf(KEY_MODEL_ID to spec.id, KEY_PROGRESS to pct))
+                    runCatching {
+                        setForegroundAsync(createForegroundInfo(spec.displayName, pct))
+                    }
+                },
+                onFallbackUrlUsed = {
                     android.util.Log.w(
                         "FluxBoardCutout",
                         "Primary URL returned 404 for ${fileSpec.releaseAssetName}; " +
                             "falling back to sourceUrl",
                     )
-                    conn.disconnect()
-                    existing = 0L
-                    partFile.delete()
-                    conn = openValidatedConnection(fallbackUrl, 0L)
-                    code = conn.responseCode
-                    if (code != HttpURLConnection.HTTP_OK &&
-                        code != HttpURLConnection.HTTP_PARTIAL
-                    ) {
-                        android.util.Log.w(
-                            "FluxBoardCutout",
-                            "Fallback URL returned HTTP $code for ${fileSpec.releaseAssetName}",
-                        )
-                    }
-                }
-                val cancelHook = coroutineContext[Job]?.invokeOnCompletion { conn.disconnect() }
-                try {
-                    val append =
-                        when (code) {
-                            HttpURLConnection.HTTP_PARTIAL -> true
-                            HttpURLConnection.HTTP_OK -> {
-                                existing = 0L
-                                false
-                            }
-                            416 -> {
-                                partFile.delete()
-                                throw IOException("Range mismatch for ${fileSpec.localName}")
-                            }
-                            else ->
-                                throw IOException(
-                                    "HTTP $code downloading ${fileSpec.releaseAssetName}",
-                                )
-                        }
-                    val buf = ByteArray(BUFFER_BYTES)
-                    var downloaded = existing
-                    var lastReportedPct = -1
-                    conn.inputStream.use { input ->
-                        FileOutputStream(partFile, append).use { output ->
-                            while (true) {
-                                if (isStopped) throw IOException("Download stopped")
-                                val n = input.read(buf)
-                                if (n <= 0) break
-                                downloaded += n
-                                if (downloaded > fileSpec.sizeBytes) {
-                                    partFile.delete()
-                                    throw CorruptDownloadException(
-                                        "File exceeded expected size: ${fileSpec.localName}",
-                                    )
-                                }
-                                output.write(buf, 0, n)
-                                val frac =
-                                    (baseCompletedBytes + downloaded).toDouble() / totalModelBytes
-                                val pct = (frac * 100.0).toInt().coerceIn(0, 99)
-                                if (pct != lastReportedPct && (pct % 5 == 0 || pct == 99)) {
-                                    lastReportedPct = pct
-                                    setProgress(
-                                        workDataOf(KEY_MODEL_ID to spec.id, KEY_PROGRESS to pct),
-                                    )
-                                    runCatching {
-                                        setForegroundAsync(
-                                            createForegroundInfo(spec.displayName, pct),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } finally {
-                    cancelHook?.dispose()
-                    conn.disconnect()
-                }
-            }
-
-            if (!partFile.isFile || partFile.length() != fileSpec.sizeBytes) {
-                throw IOException("Incomplete download for ${fileSpec.localName}")
-            }
-            val actualHash = SegmentationModelStore.sha256Hex(partFile)
-            if (!actualHash.equals(fileSpec.sha256, ignoreCase = true)) {
-                partFile.delete()
-                throw CorruptDownloadException(
-                    "SHA-256 verification failed for ${fileSpec.localName}",
-                )
-            }
-            if (!partFile.renameTo(finalFile)) {
-                partFile.copyTo(finalFile, overwrite = true)
-                partFile.delete()
-            }
-        }
-
-        private fun openValidatedConnection(
-            initialUrl: String,
-            existingBytes: Long,
-        ): HttpURLConnection {
-            if (!SegmentationDownloadPolicy.isAllowedUrl(initialUrl)) {
-                throw CorruptDownloadException("Disallowed initial URL")
-            }
-            var currentUrl = initialUrl
-            for (hop in 0..SegmentationDownloadPolicy.MAX_REDIRECT_HOPS) {
-                val conn =
-                    (URL(currentUrl).openConnection() as HttpURLConnection).apply {
-                        connectTimeout = CONNECT_TIMEOUT_MS
-                        readTimeout = READ_TIMEOUT_MS
-                        instanceFollowRedirects = false
-                        if (existingBytes > 0L) {
-                            setRequestProperty("Range", "bytes=$existingBytes-")
-                        }
-                    }
-                val code = conn.responseCode
-                if (code == HttpURLConnection.HTTP_MOVED_PERM ||
-                    code == HttpURLConnection.HTTP_MOVED_TEMP ||
-                    code == HttpURLConnection.HTTP_SEE_OTHER ||
-                    code == 307 ||
-                    code == 308
-                ) {
-                    val location = conn.getHeaderField("Location")
-                    conn.disconnect()
-                    if (location.isNullOrBlank() ||
-                        !SegmentationDownloadPolicy.isAllowedRedirectUrl(location)
-                    ) {
-                        throw CorruptDownloadException("Disallowed redirect target")
-                    }
-                    currentUrl = location
-                    continue
-                }
-                return conn
-            }
-            throw IOException("Too many redirects downloading cutout model")
+                },
+                onFallbackHttpError = { code ->
+                    android.util.Log.w(
+                        "FluxBoardCutout",
+                        "Fallback URL returned HTTP $code for ${fileSpec.releaseAssetName}",
+                    )
+                },
+            )
         }
 
         private fun createForegroundInfo(
@@ -411,10 +290,6 @@ class SegmentationModelDownloadWorker
 
         private fun errorData(message: String): Data = workDataOf(KEY_ERROR to message)
 
-        private class CorruptDownloadException(
-            message: String,
-        ) : IllegalStateException(message)
-
         companion object {
             const val KEY_MODEL_ID = "model_id"
             const val KEY_ALLOW_METERED = "allow_metered"
@@ -423,9 +298,6 @@ class SegmentationModelDownloadWorker
 
             private const val CHANNEL_ID = "segmentation_model_downloads"
             private const val NOTIFICATION_ID = 4022
-            private const val CONNECT_TIMEOUT_MS = 15_000
-            private const val READ_TIMEOUT_MS = 30_000
-            private const val BUFFER_BYTES = 32 * 1024
             private val modelLocks = ConcurrentHashMap<String, Mutex>()
         }
     }

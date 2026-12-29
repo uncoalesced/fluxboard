@@ -2,38 +2,46 @@
 package com.uncoalesced.stickykeys.ui.screens
 
 import android.graphics.BitmapFactory
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScrollableTabRow
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,13 +54,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -60,21 +69,25 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.uncoalesced.stickykeys.R
-import com.uncoalesced.stickykeys.capture.MediaImageAccess
-import com.uncoalesced.stickykeys.capture.ScreenshotHelper
+import com.uncoalesced.stickykeys.keyboardcore.ime.AnimatedStickerImage
 import com.uncoalesced.stickykeys.keyboardcore.ime.StickerThumbnailCache
+import com.uncoalesced.stickykeys.keyboardcore.ime.isAnimatedImage
+import com.uncoalesced.stickykeys.keyboardcore.theme.FluxMono
 import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysTheme
 import com.uncoalesced.stickykeys.stickercore.domain.model.Category
 import com.uncoalesced.stickykeys.stickercore.domain.model.Sticker
+import com.uncoalesced.stickykeys.stickercore.editor.StickerGallerySaver
 import com.uncoalesced.stickykeys.ui.components.LoadingScreen
 import com.uncoalesced.stickykeys.ui.components.ScreenHeading
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
+import com.uncoalesced.stickykeys.keyboardcore.R as KbR
 
 @Composable
 fun StickersLibraryScreen(
@@ -87,9 +100,7 @@ fun StickersLibraryScreen(
 
     var showAddCategoryDialog by remember { mutableStateOf(false) }
     var stickerForMenu by remember { mutableStateOf<Sticker?>(null) }
-    var pendingImportUris by remember { mutableStateOf<List<String>>(emptyList()) }
-    val isBatchImporting by viewModel.isBatchImporting.collectAsStateWithLifecycle()
-    val batchImportFailures by viewModel.batchImportFailures.collectAsStateWithLifecycle()
+    var animatedStickerForPreview by remember { mutableStateOf<Sticker?>(null) }
 
     val imagePickerLauncher =
         rememberLauncherForActivityResult(
@@ -107,36 +118,6 @@ fun StickersLibraryScreen(
             uri?.let { onVideoPicked(it.toString()) }
         }
 
-    // Set when the screenshot lookup finds nothing, so the failure is visible rather than the
-    // button appearing dead. See the dialog at the bottom of this screen.
-    var screenshotUnavailable by remember { mutableStateOf(false) }
-    // Set when the user declined gallery access, which needs different wording: nothing is
-    // broken and there may well be a screenshot there, we just cannot look.
-    var screenshotAccessDenied by remember { mutableStateOf(false) }
-
-    val screenshotContext = LocalContext.current
-    val screenshotScope = rememberCoroutineScope()
-
-    /** Runs the lookup, assuming access has already been established. */
-    fun grabLatestScreenshot() {
-        screenshotScope.launch {
-            val uri = ScreenshotHelper.getLastScreenshotUri(screenshotContext)
-            if (uri != null) onImagePicked(uri.toString()) else screenshotUnavailable = true
-        }
-    }
-
-    // Requested here, at the button, rather than at first launch -- the app is usable without
-    // it and most sessions never touch this feature.
-    val screenshotPermissionLauncher =
-        rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.RequestMultiplePermissions(),
-        ) { results ->
-            // Any grant is enough to query, including the narrower "Select photos" choice on
-            // Android 14+. Insisting on the full-library permission would reject exactly the
-            // users who made the more privacy-preserving choice.
-            if (results.values.any { it }) grabLatestScreenshot() else screenshotAccessDenied = true
-        }
-
     when (val current = state) {
         is StickersUiState.Loading -> LoadingScreen()
         is StickersUiState.Success -> {
@@ -150,20 +131,6 @@ fun StickersLibraryScreen(
                                     ActivityResultContracts.PickVisualMedia.VideoOnly,
                                 ),
                             )
-                        },
-                        onUseScreenshot = {
-                            // Ask only when we cannot already read. Reading MediaStore for
-                            // images this app did not create needs READ_MEDIA_IMAGES, and
-                            // without it the query returns an empty cursor rather than an
-                            // error -- which is why this button used to do nothing at all
-                            // on every device running API 33 or newer.
-                            if (MediaImageAccess.hasAccess(screenshotContext)) {
-                                grabLatestScreenshot()
-                            } else {
-                                screenshotPermissionLauncher.launch(
-                                    MediaImageAccess.requiredPermissions(),
-                                )
-                            }
                         },
                         onPickImage = {
                             imagePickerLauncher.launch(
@@ -246,10 +213,36 @@ fun StickersLibraryScreen(
                             onClick = { viewModel.selectTab(TabFilter.All) },
                             text = { Text(stringResource(R.string.text_all)) },
                         )
+                        val favSelected = current.currentTab is TabFilter.Favourites
                         Tab(
-                            selected = current.currentTab is TabFilter.Favourites,
+                            selected = favSelected,
                             onClick = { viewModel.selectTab(TabFilter.Favourites) },
-                            text = { Text(stringResource(R.string.text_favourites)) },
+                            text = {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        painter =
+                                            painterResource(
+                                                if (favSelected) {
+                                                    KbR.drawable.ic_heart_filled
+                                                } else {
+                                                    KbR.drawable.ic_heart_outline
+                                                },
+                                            ),
+                                        contentDescription = null,
+                                        tint =
+                                            if (favSelected) {
+                                                StickyKeysTheme.colors.primary
+                                            } else {
+                                                StickyKeysTheme.colors.onSurfaceVariant
+                                            },
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(stringResource(R.string.text_favourites))
+                                }
+                            },
                         )
                         current.categories.forEach { category ->
                             Tab(
@@ -308,6 +301,9 @@ fun StickersLibraryScreen(
                                     positionLabel =
                                         "Sticker ${index + 1} of ${current.stickers.size}",
                                     onStickerClick = { onStickerClick(sticker.id) },
+                                    onAnimatedStickerClick = {
+                                        animatedStickerForPreview = sticker
+                                    },
                                     onToggleFavourite = { viewModel.toggleFavourite(sticker.id) },
                                     onLongClick = { stickerForMenu = sticker },
                                 )
@@ -346,154 +342,32 @@ fun StickersLibraryScreen(
                 )
             }
 
-            // Dialog for choosing Import Mode
-            if (pendingImportUris.isNotEmpty()) {
-                val context = LocalContext.current
-                AlertDialog(
-                    onDismissRequest = { pendingImportUris = emptyList() },
-                    title = {
-                        Text(
-                            pluralStringResource(
-                                R.plurals.import_images_title,
-                                pendingImportUris.size,
-                                pendingImportUris.size,
-                            ),
-                        )
+            // Animated GIF Preview & Manage Dialog (never routes to static StickerStudioScreen)
+            animatedStickerForPreview?.let { previewTarget ->
+                val liveSticker =
+                    current.stickers.find { it.id == previewTarget.id } ?: previewTarget
+                AnimatedGifPreviewDialog(
+                    sticker = liveSticker,
+                    categories = current.categories,
+                    onDismiss = { animatedStickerForPreview = null },
+                    onToggleFavourite = { viewModel.toggleFavourite(liveSticker.id) },
+                    onAssignCategory = { catId ->
+                        viewModel.assignCategory(liveSticker, catId)
                     },
-                    text = {
-                        Text(
-                            stringResource(
-                                R.string.text_choose_how_to_process_your_selected_photos,
-                            ),
-                        )
-                    },
-                    confirmButton = {
-                        Button(
-                            onClick = {
-                                val uris = pendingImportUris
-                                pendingImportUris = emptyList()
-                                viewModel.batchImportStickers(uris, context)
-                            },
-                        ) {
-                            Text(stringResource(R.string.text_auto_segment_batch))
-                        }
-                    },
-                    dismissButton = {
-                        OutlinedButton(
-                            onClick = {
-                                val firstUri = pendingImportUris.first()
-                                pendingImportUris = emptyList()
-                                onImagePicked(firstUri)
-                            },
-                        ) {
-                            Text(stringResource(R.string.text_custom_edit))
-                        }
-                    },
-                )
-            }
-
-            if (batchImportFailures > 0) {
-                AlertDialog(
-                    onDismissRequest = { viewModel.clearBatchImportFailures() },
-                    text = {
-                        Text(
-                            pluralStringResource(
-                                R.plurals.batch_import_failed,
-                                batchImportFailures,
-                                batchImportFailures,
-                            ),
-                        )
-                    },
-                    confirmButton = {
-                        Button(onClick = { viewModel.clearBatchImportFailures() }) {
-                            Text(stringResource(R.string.text_back))
-                        }
-                    },
-                )
-            }
-
-            if (isBatchImporting) {
-                AlertDialog(
-                    onDismissRequest = {},
-                    title = { Text(stringResource(R.string.text_batch_importing)) },
-                    text = {
-                        Row(
-                            horizontalArrangement =
-                                Arrangement.spacedBy(
-                                    StickyKeysTheme.spacing.md,
-                                ),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            CircularProgressIndicator()
-                            Text(stringResource(R.string.text_segmenting_saving_stickers))
-                        }
-                    },
-                    confirmButton = {},
-                )
-            }
-
-            if (screenshotUnavailable) {
-                AlertDialog(
-                    onDismissRequest = { screenshotUnavailable = false },
-                    title = { Text(stringResource(R.string.text_no_screenshot_found)) },
-                    text = {
-                        // Two ways to reach here now that the permission exists: there really
-                        // is no screenshot, or the user granted access to a selection that
-                        // does not include one. The second is worth naming, because from the
-                        // user's side it looks like the app ignoring a screenshot they can see.
-                        Text(
-                            if (MediaImageAccess.isPartialAccess(screenshotContext)) {
-                                stringResource(R.string.text_no_screenshot_found_partial)
-                            } else {
-                                stringResource(R.string.text_no_screenshot_found_body)
-                            },
-                        )
-                    },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            screenshotUnavailable = false
-                            imagePickerLauncher.launch(
-                                PickVisualMediaRequest(
-                                    ActivityResultContracts.PickVisualMedia.ImageOnly,
-                                ),
-                            )
-                        }) { Text(stringResource(R.string.text_choose_an_image)) }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { screenshotUnavailable = false }) {
-                            Text(stringResource(R.string.text_close))
-                        }
-                    },
-                )
-            }
-
-            if (screenshotAccessDenied) {
-                AlertDialog(
-                    onDismissRequest = { screenshotAccessDenied = false },
-                    title = { Text(stringResource(R.string.text_gallery_access_needed)) },
-                    text = { Text(stringResource(R.string.text_gallery_access_needed_body)) },
-                    confirmButton = {
-                        // The picker needs no permission at all, so declining gallery access
-                        // never leaves the feature unreachable -- it costs one extra tap.
-                        TextButton(onClick = {
-                            screenshotAccessDenied = false
-                            imagePickerLauncher.launch(
-                                PickVisualMediaRequest(
-                                    ActivityResultContracts.PickVisualMedia.ImageOnly,
-                                ),
-                            )
-                        }) { Text(stringResource(R.string.text_choose_an_image)) }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { screenshotAccessDenied = false }) {
-                            Text(stringResource(R.string.text_close))
-                        }
+                    onDeleteSticker = {
+                        viewModel.deleteSticker(liveSticker.id)
+                        animatedStickerForPreview = null
                     },
                 )
             }
         }
     }
 }
+
+private data class AnimatedStickerInfo(
+    val isAnimated: Boolean = false,
+    val hasMediaFile: Boolean = false,
+)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -503,14 +377,35 @@ internal fun StickerGridItem(
     onStickerClick: () -> Unit,
     onToggleFavourite: () -> Unit,
     onLongClick: () -> Unit,
+    onAnimatedStickerClick: (() -> Unit)? = null,
 ) {
     val cacheKey =
         remember(sticker.id, sticker.createdAt, sticker.thumbnailFile.path) {
             "${sticker.id}:${sticker.createdAt}:${sticker.thumbnailFile.path}"
         }
+    val isGifMime = sticker.mimeType == "image/gif"
+    val animatedInfoKey =
+        remember(sticker.id, sticker.mimeType, sticker.file.path, sticker.createdAt) {
+            "${sticker.id}:${sticker.mimeType}:${sticker.file.path}:${sticker.createdAt}"
+        }
+    val animatedInfo by
+        produceState(
+            initialValue = AnimatedStickerInfo(isAnimated = isGifMime, hasMediaFile = false),
+            key1 = animatedInfoKey,
+        ) {
+            value =
+                withContext(Dispatchers.IO) {
+                    val isAnim = isGifMime || isAnimatedImage(sticker.file)
+                    val hasFile = sticker.file.exists() || sticker.thumbnailFile.exists()
+                    AnimatedStickerInfo(isAnimated = isAnim, hasMediaFile = hasFile)
+                }
+        }
+
     val cached = remember(cacheKey) { StickerThumbnailCache.get(cacheKey) }
     val imageBitmap =
-        if (cached != null) {
+        if (animatedInfo.isAnimated) {
+            null
+        } else if (cached != null) {
             cached
         } else {
             val loaded by produceState<ImageBitmap?>(initialValue = null, key1 = cacheKey) {
@@ -532,7 +427,13 @@ internal fun StickerGridItem(
             Modifier
                 .size(100.dp)
                 .combinedClickable(
-                    onClick = onStickerClick,
+                    onClick = {
+                        if (animatedInfo.isAnimated && onAnimatedStickerClick != null) {
+                            onAnimatedStickerClick()
+                        } else {
+                            onStickerClick()
+                        }
+                    },
                     onLongClick = onLongClick,
                 ),
         colors = CardDefaults.cardColors(containerColor = StickyKeysTheme.colors.surfaceVariant),
@@ -541,9 +442,22 @@ internal fun StickerGridItem(
             // Every item used to announce the identical string "Sticker", so a screen
             // reader user could not tell one grid cell from the next, nor how far through
             // the grid they were. The favourite state belongs in the same announcement --
-            // it is otherwise conveyed only by a star glyph and a colour.
+            // it is otherwise conveyed only by a heart icon and a colour.
             val favouriteSuffix = if (sticker.isFavourite) ", favourite" else ""
-            if (imageBitmap != null) {
+            if (animatedInfo.isAnimated && animatedInfo.hasMediaFile) {
+                AnimatedStickerImage(
+                    stickerFile = sticker.file,
+                    thumbnailFile = sticker.thumbnailFile,
+                    cacheKey = cacheKey,
+                    isAnimated = true,
+                    contentDescription = positionLabel + favouriteSuffix,
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .padding(StickyKeysTheme.spacing.xs),
+                    maxTargetPx = 160,
+                )
+            } else if (imageBitmap != null) {
                 Image(
                     bitmap = imageBitmap,
                     contentDescription = positionLabel + favouriteSuffix,
@@ -554,7 +468,7 @@ internal fun StickerGridItem(
                 )
             } else {
                 Text(
-                    "Sticker",
+                    if (animatedInfo.isAnimated) "GIF" else "Sticker",
                     style = StickyKeysTheme.typography.labelMedium,
                     modifier =
                         Modifier
@@ -569,7 +483,7 @@ internal fun StickerGridItem(
                 onClick = onToggleFavourite,
                 modifier =
                     Modifier
-                        .size(24.dp)
+                        .size(48.dp)
                         .align(Alignment.TopEnd)
                         .semantics {
                             contentDescription = "Favourite"
@@ -577,20 +491,276 @@ internal fun StickerGridItem(
                             stateDescription = if (sticker.isFavourite) "On" else "Off"
                         },
             ) {
-                Text(
-                    text = if (sticker.isFavourite) "★" else "☆",
-                    color =
+                Icon(
+                    painter =
+                        painterResource(
+                            if (sticker.isFavourite) {
+                                KbR.drawable.ic_heart_filled
+                            } else {
+                                KbR.drawable.ic_heart_outline
+                            },
+                        ),
+                    contentDescription = null,
+                    tint =
                         if (sticker.isFavourite) {
                             StickyKeysTheme.colors.primary
                         } else {
                             StickyKeysTheme.colors.onBackground
                         },
-                    modifier = Modifier.clearAndSetSemantics { },
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
     }
 }
+
+@Composable
+private fun AnimatedGifPreviewDialog(
+    sticker: Sticker,
+    categories: List<Category>,
+    onDismiss: () -> Unit,
+    onToggleFavourite: () -> Unit,
+    onAssignCategory: (String?) -> Unit,
+    onDeleteSticker: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var isSavingToGallery by remember { mutableStateOf(false) }
+
+    val mediaInfo by
+        produceState(
+            initialValue = Pair(0L, sticker.mimeType.equals("image/webp", ignoreCase = true)),
+            key1 = sticker.file.path,
+            key2 = sticker.createdAt,
+        ) {
+            value =
+                withContext(Dispatchers.IO) {
+                    val size = sticker.file.length()
+                    val isWebp =
+                        if (sticker.mimeType.equals("image/webp", ignoreCase = true)) {
+                            true
+                        } else {
+                            runCatching {
+                                sticker.file.inputStream().use { stream ->
+                                    val header = ByteArray(12)
+                                    val read = stream.read(header)
+                                    read >= 12 &&
+                                        header[0] == 'R'.code.toByte() &&
+                                        header[1] == 'I'.code.toByte() &&
+                                        header[2] == 'F'.code.toByte() &&
+                                        header[3] == 'F'.code.toByte() &&
+                                        header[8] == 'W'.code.toByte() &&
+                                        header[9] == 'E'.code.toByte() &&
+                                        header[10] == 'B'.code.toByte() &&
+                                        header[11] == 'P'.code.toByte()
+                                }
+                            }.getOrDefault(false)
+                        }
+                    size to isWebp
+                }
+        }
+    val fileSizeBytes = mediaInfo.first
+    val isWebp = mediaInfo.second
+    val formatLabel = if (isWebp) "WebP" else "GIF"
+    val exportMimeType = if (isWebp) "image/webp" else "image/gif"
+    val exportExtension = if (isWebp) "webp" else "gif"
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = StickyKeysTheme.colors.surface,
+        title = {
+            Text(
+                text = "$formatLabel Preview",
+                style = StickyKeysTheme.typography.titleMedium,
+                color = StickyKeysTheme.colors.onSurface,
+            )
+        },
+        text = {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(StickyKeysTheme.spacing.sm),
+            ) {
+                AnimatedStickerImage(
+                    stickerFile = sticker.file,
+                    thumbnailFile = sticker.thumbnailFile,
+                    cacheKey = "${sticker.id}:${sticker.createdAt}:dialog",
+                    isAnimated = true,
+                    contentDescription = "Animated $formatLabel preview",
+                    modifier =
+                        Modifier
+                            .size(220.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(StickyKeysTheme.colors.surfaceVariant),
+                    maxTargetPx = 480,
+                )
+
+                Text(
+                    text = "${formatGifSize(fileSizeBytes)} · $formatLabel",
+                    fontFamily = FluxMono,
+                    fontSize = 12.sp,
+                    color = StickyKeysTheme.colors.onSurfaceVariant,
+                )
+
+                Button(
+                    onClick = {
+                        if (isSavingToGallery) return@Button
+                        isSavingToGallery = true
+                        scope.launch {
+                            val result =
+                                withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        val bytes = sticker.file.readBytes()
+                                        StickerGallerySaver
+                                            .saveToGallery(
+                                                context = context,
+                                                bytes = bytes,
+                                                mimeType = exportMimeType,
+                                                extension = exportExtension,
+                                            ).getOrThrow()
+                                    }
+                                }
+                            isSavingToGallery = false
+                            val message =
+                                if (result.isSuccess) {
+                                    "Saved $formatLabel to Pictures/FluxBoard"
+                                } else {
+                                    "Could not save $formatLabel to Gallery"
+                                }
+                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    enabled = !isSavingToGallery,
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor = StickyKeysTheme.colors.primary,
+                            contentColor = StickyKeysTheme.colors.onPrimary,
+                        ),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                ) {
+                    Text(if (isSavingToGallery) "Saving..." else "Save to Gallery")
+                }
+
+                OutlinedButton(
+                    onClick = onToggleFavourite,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                ) {
+                    Icon(
+                        painter =
+                            painterResource(
+                                if (sticker.isFavourite) {
+                                    KbR.drawable.ic_heart_filled
+                                } else {
+                                    KbR.drawable.ic_heart_outline
+                                },
+                            ),
+                        contentDescription = null,
+                        tint =
+                            if (sticker.isFavourite) {
+                                StickyKeysTheme.colors.primary
+                            } else {
+                                StickyKeysTheme.colors.onSurface
+                            },
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (sticker.isFavourite) {
+                            "Remove from Favourites"
+                        } else {
+                            "Add to Favourites"
+                        },
+                    )
+                }
+
+                if (categories.isNotEmpty()) {
+                    HorizontalDivider(color = StickyKeysTheme.colors.outline)
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.text_assign_category),
+                            style = StickyKeysTheme.typography.bodyMedium,
+                            color = StickyKeysTheme.colors.onSurfaceVariant,
+                        )
+                        TextButton(
+                            onClick = { onAssignCategory(null) },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Text(
+                                if (sticker.categoryId == null) {
+                                    "• None (Unassigned)"
+                                } else {
+                                    "None (Unassigned)"
+                                },
+                            )
+                        }
+                        categories.forEach { cat ->
+                            TextButton(
+                                onClick = { onAssignCategory(cat.id) },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
+                                Text(
+                                    if (sticker.categoryId == cat.id) {
+                                        "• ${cat.name}"
+                                    } else {
+                                        cat.name
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = StickyKeysTheme.colors.outline)
+
+                TextButton(
+                    onClick = onDeleteSticker,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.text_delete),
+                        color = StickyKeysTheme.colors.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(stringResource(R.string.text_close))
+            }
+        },
+    )
+}
+
+private fun formatGifSize(bytes: Long): String =
+    when {
+        bytes <= 0L -> "0 KB"
+        bytes < 1024L * 1024L -> {
+            val kb = bytes / 1024.0
+            String.format(Locale.US, "%.0f KB", kb)
+        }
+        else -> {
+            val mb = bytes / (1024.0 * 1024.0)
+            String.format(Locale.US, "%.1f MB", mb)
+        }
+    }
 
 @Composable
 private fun AddCategoryDialog(
@@ -729,7 +899,6 @@ private fun EmptyLibraryState(tab: TabFilter) {
 @Composable
 internal fun StickerImportActions(
     onImportVideo: () -> Unit,
-    onUseScreenshot: () -> Unit = {},
     onPickImage: () -> Unit,
 ) {
     val gifDescription = "Import GIF or video"

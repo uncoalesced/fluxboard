@@ -10,7 +10,7 @@
     <string name="text_library_empty_title">No stickers yet</string>
     <string name="text_library_empty_body">Make one from a photo, a screenshot or a video clip using the buttons below.</string>
     <string name="text_favourites_empty_title">No favourites yet</string>
-    <string name="text_favourites_empty_body">Tap the star on any sticker to keep it here.</string>
+    <string name="text_favourites_empty_body">Tap the heart on any sticker to keep it here.</string>
     <string name="text_category_empty_title">%1$s is empty</string>
     <string name="text_category_empty_body">Press and hold a sticker to move it into this category.</string>
     <string name="text_transfer_to_a_new_device">Transfer to a new device</string>
@@ -87,20 +87,8 @@
     <string name="text_delete_category">Delete Category?</string>
     <string name="text_delete">Delete</string>
     <string name="text_import_video">Video</string>
-    <string name="text_extract_screenshot">Screenshot</string>
-    <string name="text_no_screenshot_found">No screenshot found</string>
-    <string name="text_no_screenshot_found_body">There are no screenshots in your gallery yet. You can pick any image instead.</string>
-    <string name="text_no_screenshot_found_partial">No screenshot among the photos you shared with FluxBoard. Pick one directly, or allow access to more photos from Settings.</string>
-    <string name="text_choose_an_image">Choose an image</string>
-    <string name="text_gallery_access_needed">Gallery access needed</string>
-    <string name="text_gallery_access_needed_body">Finding your latest screenshot on its own needs permission to read your photos. FluxBoard uses it for nothing else, and never sends anything anywhere. You can also just pick the image yourself, which needs no permission at all.</string>
     <string name="text_all">All</string>
-    <string name="text_favourites">★ Favourites</string>
-    <string name="text_choose_how_to_process_your_selected_photos">Import them as they are, or edit the first one to crop and erase its background:</string>
-    <string name="text_auto_segment_batch">Batch Import</string>
-    <string name="text_custom_edit">Custom Edit</string>
-    <string name="text_batch_importing">Batch Importing...</string>
-    <string name="text_segmenting_saving_stickers">Saving stickers...</string>
+    <string name="text_favourites">Favourites</string>
     <string name="text_new_category">New Category</string>
     <string name="text_category_name">Category Name</string>
     <string name="text_add">Add</string>
@@ -161,15 +149,6 @@
     <string name="text_sticker_save_failed">Could not save this sticker. Check that your phone has free storage and try again.</string>
     <string name="text_video_load_failed">Could not open this video. It may have been moved or deleted.</string>
     <string name="desc_import_video">Import a video clip</string>
-    <string name="desc_import_screenshot">Use your latest screenshot</string>
-    <plurals name="import_images_title">
-        <item quantity="one">Import %1$d image</item>
-        <item quantity="other">Import %1$d images</item>
-    </plurals>
-    <plurals name="batch_import_failed">
-        <item quantity="one">%1$d image could not be imported.</item>
-        <item quantity="other">%1$d images could not be imported.</item>
-    </plurals>
     <string name="settings_group_your_typing">Your typing</string>
     <string name="settings_group_typing">Typing</string>
     <string name="settings_group_size_and_feel">Size &amp; feel</string>
