@@ -1,0 +1,62 @@
+{
+  "id": "preset_watermelon_slice_light",
+  "name": "Watermelon Slice",
+  "isLight": true,
+  "typeScale": "MEDIUM",
+  "category": "Pastel & Minimal",
+  "decorationId": "watermelon_slice",
+  "colors": {
+    "primary": "#FFBF3848",
+    "primaryVariant": "#FF9B2635",
+    "secondary": "#FFF8E5E7",
+    "background": "#FFFCEEEF",
+    "surface": "#FFF49496",
+    "surfaceVariant": "#FFB8CF92",
+    "error": "#FFC92A42",
+    "onPrimary": "#FFFFFFFF",
+    "onSecondary": "#FF2A1416",
+    "onBackground": "#FF2A1416",
+    "onSurface": "#FF2A1416",
+    "onSurfaceVariant": "#FF202E14",
+    "onError": "#FFFFFFFF",
+    "accentText": "#FF7A1420",
+    "onAccentText": "#FFFFFFFF",
+    "outline": "#FFC7989B"
+  },
+  "keyStyle": {
+    "capStyle": "BEVEL_3D",
+    "cornerRadiusDp": 10.0,
+    "bevelDepthDp": 2.6,
+    "neonGlowRadiusDp": 0.0,
+    "borderEnabled": true,
+    "borderColor": "#FFDDB4B6",
+    "borderOpacity": 0.85,
+    "borderWidth": 0.9,
+    "hazeColor": "#FF9E6B6E",
+    "hazeOpacity": 0.14,
+    "hazeRadius": 2.5,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0
+  },
+  "backgroundGradientAngle": 140.0,
+  "backgroundGradientColors": [
+    "#FFFDF3F4",
+    "#FFF8E4E6"
+  ],
+  "roleColors": {
+    "shiftBg": "#FFFAF4EE",
+    "shiftFg": "#FF2A1416",
+    "backspaceBg": "#FFFAF4EE",
+    "backspaceFg": "#FF2A1416",
+    "enterBg": "#FFB8CF92",
+    "enterFg": "#FF202E14",
+    "spacebarBg": "#FFF49496",
+    "spacebarFg": "#FF2A1416",
+    "modifierBg": "#FFB8CF92",
+    "modifierFg": "#FF202E14",
+    "toolbarSurface": "#FFFFF7F7",
+    "toolbarFg": "#FF2A1416",
+    "toolbarAccent": "#FFBF3848"
+  }
+}

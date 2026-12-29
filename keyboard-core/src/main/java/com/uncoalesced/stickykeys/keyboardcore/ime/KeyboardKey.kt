@@ -147,19 +147,65 @@ internal fun KeyboardKey(
             null
         } else {
             ThemeDecorations
-                .keyFill(decorationId, keyOutput, rowIndex, rowCount, colIndex, colCount)
-                ?.let { keyStyle.resolveFill(it) }
+                .keyFill(
+                    decorationId,
+                    keyOutput,
+                    rowIndex,
+                    rowCount,
+                    colIndex,
+                    colCount,
+                    isLight = isLightTheme,
+                )?.let { keyStyle.resolveFill(it) }
         }
     val decoratedText =
         if (decorationId == null || isLatched || keyStyle.textColor != null) {
             null
         } else {
             ThemeDecorations
-                .keyText(decorationId, keyOutput, rowIndex, rowCount)
-                ?.let { keyStyle.resolveText(it) }
+                .keyText(
+                    decorationId,
+                    keyOutput,
+                    rowIndex,
+                    rowCount,
+                    colIndex,
+                    colCount,
+                    isLight = isLightTheme,
+                )?.let { keyStyle.resolveText(it) }
+        }
+    val decoratedBorder =
+        if (decorationId == null || isLatched || keyStyle.borderColor != null) {
+            null
+        } else {
+            ThemeDecorations
+                .keyBorder(
+                    decorationId,
+                    keyOutput,
+                    rowIndex,
+                    rowCount,
+                    colIndex,
+                    colCount,
+                    isLight = isLightTheme,
+                )?.let { keyStyle.resolveBorder(it) }
+        }
+    val decoratedHaze =
+        if (decorationId == null || isLatched || keyStyle.hazeColor != null) {
+            null
+        } else {
+            ThemeDecorations
+                .keyHaze(
+                    decorationId,
+                    keyOutput,
+                    rowIndex,
+                    rowCount,
+                    colIndex,
+                    colCount,
+                    isLight = isLightTheme,
+                )?.let { keyStyle.resolveHaze(it) }
         }
     val keyBackground = decoratedFill ?: background
     val keyForeground = decoratedText ?: foreground
+    val effectiveBorder = decoratedBorder ?: border
+    val effectiveHaze = decoratedHaze ?: haze
     val haptics = LocalHapticsManager.current
     val pressed = remember { mutableStateOf(false) }
 
@@ -209,7 +255,7 @@ internal fun KeyboardKey(
     // Skip allocating an idle elevation Animatable on flat/default/AMOLED presets with no haze.
     val restingElevation = keyStyle.hazeRadius.value
     val pressElevationState =
-        if (haze != null) {
+        if (effectiveHaze != null) {
             animateFloatAsState(
                 targetValue =
                     if (pressed.value) {
@@ -348,13 +394,13 @@ internal fun KeyboardKey(
                 // wash over it. Deferred into graphicsLayer so press elevation animates in
                 // the draw phase without recomposing the key per frame.
                 .then(
-                    if (haze != null && pressElevationState != null) {
+                    if (effectiveHaze != null && pressElevationState != null) {
                         Modifier.graphicsLayer {
                             shadowElevation = pressElevationState.value.dp.toPx()
                             this.shape = shape
                             clip = false
-                            ambientShadowColor = haze
-                            spotShadowColor = haze
+                            ambientShadowColor = effectiveHaze
+                            spotShadowColor = effectiveHaze
                         }
                     } else {
                         Modifier
@@ -421,6 +467,25 @@ internal fun KeyboardKey(
                         } else {
                             null
                         }
+                    val decoratedGradientBrush =
+                        if (decorationId != null &&
+                            !isLatched &&
+                            keyStyle.fillColor == null &&
+                            gradientEndColor == null
+                        ) {
+                            ThemeDecorations.keyGradientBrush(
+                                decorationId = decorationId,
+                                keyOutput = keyOutput,
+                                rowIndex = rowIndex,
+                                rowCount = rowCount,
+                                colIndex = colIndex,
+                                colCount = colCount,
+                                size = size,
+                                isLight = isLightTheme,
+                            )
+                        } else {
+                            null
+                        }
 
                     onDrawBehind {
                         val fill = animatedBackgroundState.value
@@ -453,12 +518,21 @@ internal fun KeyboardKey(
                                     cornerRadius = cornerRadius,
                                 )
                                 val faceHeight = (size.height - bevelPx).coerceAtLeast(1f)
-                                drawRoundRect(
-                                    color = fill,
-                                    topLeft = Offset(0f, sink),
-                                    size = Size(size.width, faceHeight),
-                                    cornerRadius = cornerRadius,
-                                )
+                                if (decoratedGradientBrush != null) {
+                                    drawRoundRect(
+                                        brush = decoratedGradientBrush,
+                                        topLeft = Offset(0f, sink),
+                                        size = Size(size.width, faceHeight),
+                                        cornerRadius = cornerRadius,
+                                    )
+                                } else {
+                                    drawRoundRect(
+                                        color = fill,
+                                        topLeft = Offset(0f, sink),
+                                        size = Size(size.width, faceHeight),
+                                        cornerRadius = cornerRadius,
+                                    )
+                                }
                                 drawRoundRect(
                                     color = Color.White.copy(alpha = bevelSheenAlpha),
                                     topLeft = Offset(oneDp, sink + halfDp),
@@ -471,11 +545,19 @@ internal fun KeyboardKey(
                                 )
                             }
                             KeyCapStyle.NEON_OUTLINE -> {
-                                val glowColor = border ?: haze ?: keyForeground
-                                drawRoundRect(
-                                    color = fill.copy(alpha = fill.alpha.coerceAtMost(0.7f)),
-                                    cornerRadius = cornerRadius,
-                                )
+                                val glowColor = effectiveBorder ?: effectiveHaze ?: keyForeground
+                                if (decoratedGradientBrush != null) {
+                                    drawRoundRect(
+                                        brush = decoratedGradientBrush,
+                                        alpha = fill.alpha.coerceAtMost(0.7f),
+                                        cornerRadius = cornerRadius,
+                                    )
+                                } else {
+                                    drawRoundRect(
+                                        color = fill.copy(alpha = fill.alpha.coerceAtMost(0.7f)),
+                                        cornerRadius = cornerRadius,
+                                    )
+                                }
                                 if (keyStyle.neonGlowRadiusDp > 0f) {
                                     drawRoundRect(
                                         color = glowColor.copy(alpha = 0.26f),
@@ -492,18 +574,24 @@ internal fun KeyboardKey(
                             KeyCapStyle.GLASS_PILL -> {
                                 // The smoked Enter stays an opaque cobalt pill; every other
                                 // glass key is capped so the tray shows through.
-                                drawRoundRect(
-                                    color =
-                                        fill.copy(
-                                            alpha =
-                                                if (isSmokedEnter) {
-                                                    fill.alpha
-                                                } else {
-                                                    fill.alpha.coerceAtMost(glassAlphaCap)
-                                                },
-                                        ),
-                                    cornerRadius = cornerRadius,
-                                )
+                                val glassAlpha =
+                                    if (isSmokedEnter) {
+                                        fill.alpha
+                                    } else {
+                                        fill.alpha.coerceAtMost(glassAlphaCap)
+                                    }
+                                if (decoratedGradientBrush != null) {
+                                    drawRoundRect(
+                                        brush = decoratedGradientBrush,
+                                        alpha = glassAlpha,
+                                        cornerRadius = cornerRadius,
+                                    )
+                                } else {
+                                    drawRoundRect(
+                                        color = fill.copy(alpha = glassAlpha),
+                                        cornerRadius = cornerRadius,
+                                    )
+                                }
                                 drawRoundRect(
                                     color = glassStrokeColor,
                                     cornerRadius = cornerRadius,
@@ -538,6 +626,17 @@ internal fun KeyboardKey(
                                         brush = brush,
                                         cornerRadius = cornerRadius,
                                     )
+                                } else if (decoratedGradientBrush != null) {
+                                    drawRoundRect(
+                                        brush = decoratedGradientBrush,
+                                        cornerRadius = cornerRadius,
+                                    )
+                                    if (dishBrush != null && !pressed.value) {
+                                        drawRoundRect(
+                                            brush = dishBrush,
+                                            cornerRadius = cornerRadius,
+                                        )
+                                    }
                                 } else {
                                     drawRoundRect(
                                         color = fill,
@@ -553,9 +652,23 @@ internal fun KeyboardKey(
                                 }
                             }
                         }
+                        if (decorationId != null) {
+                            ThemeDecorations.drawKeyOverlay(
+                                scope = this,
+                                decorationId = decorationId,
+                                keyOutput = keyOutput,
+                                rowIndex = rowIndex,
+                                rowCount = rowCount,
+                                colIndex = colIndex,
+                                colCount = colCount,
+                                cornerPx = cornerPx,
+                                isPressed = pressed.value,
+                                isLight = isLightTheme,
+                            )
+                        }
                     }
                 }.then(
-                    border?.takeIf { keyStyle.capStyle != KeyCapStyle.NEON_OUTLINE }?.let {
+                    effectiveBorder?.takeIf { keyStyle.capStyle != KeyCapStyle.NEON_OUTLINE }?.let {
                         Modifier.border(keyStyle.borderWidth, it, shape)
                     } ?: Modifier,
                 )

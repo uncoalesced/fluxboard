@@ -2,13 +2,95 @@
 package com.uncoalesced.stickykeys.keyboardcore.theme
 
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import com.uncoalesced.stickykeys.keyboardcore.theme.decorations.Batch1Decorations
+import com.uncoalesced.stickykeys.keyboardcore.theme.decorations.Batch2Decorations
+import com.uncoalesced.stickykeys.keyboardcore.theme.decorations.Batch3Decorations
+import com.uncoalesced.stickykeys.keyboardcore.theme.decorations.Batch4Decorations
+import com.uncoalesced.stickykeys.keyboardcore.theme.decorations.Batch5Decorations
 import kotlin.math.cos
 import kotlin.math.sin
 
 /** Tiny geometric marks drawn in the top-start corner of a special key by Ceramic Mechanical. */
 enum class CeramicPip { STAR, DIAMOND, DOT, HEART, SQUARE }
+
+interface ThemeDecorationProvider {
+    fun supports(decorationId: String): Boolean
+
+    fun keyFill(
+        decorationId: String,
+        keyOutput: String,
+        rowIndex: Int,
+        rowCount: Int,
+        colIndex: Int,
+        colCount: Int,
+        isLight: Boolean = false,
+    ): Color? = null
+
+    fun keyText(
+        decorationId: String,
+        keyOutput: String,
+        rowIndex: Int,
+        rowCount: Int,
+        colIndex: Int,
+        colCount: Int,
+        isLight: Boolean = false,
+    ): Color? = null
+
+    fun keyBorder(
+        decorationId: String,
+        keyOutput: String,
+        rowIndex: Int,
+        rowCount: Int,
+        colIndex: Int,
+        colCount: Int,
+        isLight: Boolean = false,
+    ): Color? = null
+
+    fun keyHaze(
+        decorationId: String,
+        keyOutput: String,
+        rowIndex: Int,
+        rowCount: Int,
+        colIndex: Int,
+        colCount: Int,
+        isLight: Boolean = false,
+    ): Color? = null
+
+    fun keyGradientBrush(
+        decorationId: String,
+        keyOutput: String,
+        rowIndex: Int,
+        rowCount: Int,
+        colIndex: Int,
+        colCount: Int,
+        size: Size,
+        isLight: Boolean = false,
+    ): Brush? = null
+
+    fun drawKeyOverlay(
+        scope: DrawScope,
+        decorationId: String,
+        keyOutput: String,
+        rowIndex: Int,
+        rowCount: Int,
+        colIndex: Int,
+        colCount: Int,
+        cornerPx: Float,
+        isPressed: Boolean,
+        isLight: Boolean = false,
+    ) = Unit
+
+    fun drawPanelBackground(
+        scope: DrawScope,
+        decorationId: String,
+        isLight: Boolean,
+    ) = Unit
+}
 
 /**
  * Per-key colour rules and shapes for presets that carry a `decorationId`.
@@ -74,19 +156,42 @@ object ThemeDecorations {
     /** The bottom two rows of the grid form the dark band; the row above is silver. */
     private const val SLATE_DARK_ROWS = 2
 
+    private val batchProviders: List<ThemeDecorationProvider> =
+        listOf(
+            Batch1Decorations,
+            Batch2Decorations,
+            Batch3Decorations,
+            Batch4Decorations,
+            Batch5Decorations,
+        )
+
+    private fun providerFor(decorationId: String?): ThemeDecorationProvider? =
+        if (decorationId == null) null else batchProviders.firstOrNull { it.supports(decorationId) }
+
     /** Keycap fill a decoration wants for this key, or null to leave the theme's colour alone. */
     fun keyFill(
         decorationId: String?,
         keyOutput: String,
         rowIndex: Int,
         rowCount: Int,
-        colIndex: Int,
-        colCount: Int,
+        colIndex: Int = -1,
+        colCount: Int = 0,
+        isLight: Boolean = false,
     ): Color? =
         when (decorationId) {
             PASTEL_MACARON -> pastelFill(colIndex, colCount)
             SLATE_OMBRE -> slateFill(keyOutput, rowIndex, rowCount)
-            else -> null
+            null -> null
+            else ->
+                providerFor(decorationId)?.keyFill(
+                    decorationId = decorationId,
+                    keyOutput = keyOutput,
+                    rowIndex = rowIndex,
+                    rowCount = rowCount,
+                    colIndex = colIndex,
+                    colCount = colCount,
+                    isLight = isLight,
+                )
         }
 
     /** Legend colour a decoration wants for this key, or null to leave the theme's alone. */
@@ -95,12 +200,130 @@ object ThemeDecorations {
         keyOutput: String,
         rowIndex: Int,
         rowCount: Int,
+        colIndex: Int = -1,
+        colCount: Int = 0,
+        isLight: Boolean = false,
     ): Color? =
-        if (decorationId == SLATE_OMBRE && isSlateDark(keyOutput, rowIndex, rowCount)) {
-            SLATE_LIGHT_TEXT
-        } else {
-            null
+        when (decorationId) {
+            SLATE_OMBRE ->
+                if (isSlateDark(keyOutput, rowIndex, rowCount)) SLATE_LIGHT_TEXT else null
+            null -> null
+            else ->
+                providerFor(decorationId)?.keyText(
+                    decorationId = decorationId,
+                    keyOutput = keyOutput,
+                    rowIndex = rowIndex,
+                    rowCount = rowCount,
+                    colIndex = colIndex,
+                    colCount = colCount,
+                    isLight = isLight,
+                )
         }
+
+    fun keyBorder(
+        decorationId: String?,
+        keyOutput: String,
+        rowIndex: Int,
+        rowCount: Int,
+        colIndex: Int = -1,
+        colCount: Int = 0,
+        isLight: Boolean = false,
+    ): Color? {
+        val id = decorationId ?: return null
+        return providerFor(id)?.keyBorder(
+            decorationId = id,
+            keyOutput = keyOutput,
+            rowIndex = rowIndex,
+            rowCount = rowCount,
+            colIndex = colIndex,
+            colCount = colCount,
+            isLight = isLight,
+        )
+    }
+
+    fun keyHaze(
+        decorationId: String?,
+        keyOutput: String,
+        rowIndex: Int,
+        rowCount: Int,
+        colIndex: Int = -1,
+        colCount: Int = 0,
+        isLight: Boolean = false,
+    ): Color? {
+        val id = decorationId ?: return null
+        return providerFor(id)?.keyHaze(
+            decorationId = id,
+            keyOutput = keyOutput,
+            rowIndex = rowIndex,
+            rowCount = rowCount,
+            colIndex = colIndex,
+            colCount = colCount,
+            isLight = isLight,
+        )
+    }
+
+    fun keyGradientBrush(
+        decorationId: String?,
+        keyOutput: String,
+        rowIndex: Int,
+        rowCount: Int,
+        colIndex: Int = -1,
+        colCount: Int = 0,
+        size: Size,
+        isLight: Boolean = false,
+    ): Brush? {
+        val id = decorationId ?: return null
+        return providerFor(id)?.keyGradientBrush(
+            decorationId = id,
+            keyOutput = keyOutput,
+            rowIndex = rowIndex,
+            rowCount = rowCount,
+            colIndex = colIndex,
+            colCount = colCount,
+            size = size,
+            isLight = isLight,
+        )
+    }
+
+    fun drawKeyOverlay(
+        scope: DrawScope,
+        decorationId: String?,
+        keyOutput: String,
+        rowIndex: Int,
+        rowCount: Int,
+        colIndex: Int = -1,
+        colCount: Int = 0,
+        cornerPx: Float = 0f,
+        isPressed: Boolean = false,
+        isLight: Boolean = false,
+    ) {
+        val id = decorationId ?: return
+        providerFor(id)?.drawKeyOverlay(
+            scope = scope,
+            decorationId = id,
+            keyOutput = keyOutput,
+            rowIndex = rowIndex,
+            rowCount = rowCount,
+            colIndex = colIndex,
+            colCount = colCount,
+            cornerPx = cornerPx,
+            isPressed = isPressed,
+            isLight = isLight,
+        )
+    }
+
+    fun drawPanelBackground(
+        scope: DrawScope,
+        decorationId: String?,
+        isLight: Boolean = false,
+    ) {
+        val id = decorationId ?: return
+        providerFor(id)?.drawPanelBackground(
+            scope = scope,
+            decorationId = id,
+            isLight = isLight,
+        )
+    }
 
     /** The pip a Ceramic Mechanical special key carries, or null for every other key. */
     fun ceramicPipFor(keyOutput: String): CeramicPip? =

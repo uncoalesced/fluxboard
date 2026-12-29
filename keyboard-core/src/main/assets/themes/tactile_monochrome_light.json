@@ -1,0 +1,61 @@
+{
+  "id": "preset_tactile_monochrome_light",
+  "name": "Tactile Studio Light",
+  "isLight": true,
+  "typeScale": "MEDIUM",
+  "category": "Essentials",
+  "colors": {
+    "primary": "#FF222328",
+    "primaryVariant": "#FF16171B",
+    "secondary": "#FF222328",
+    "background": "#FFD8DBE0",
+    "surface": "#FFFFFFFF",
+    "surfaceVariant": "#FFE8EBEF",
+    "error": "#FFD92D20",
+    "onPrimary": "#FFFFFFFF",
+    "onSecondary": "#FFFFFFFF",
+    "onBackground": "#FF111216",
+    "onSurface": "#FF111216",
+    "onSurfaceVariant": "#FF1C1E24",
+    "onError": "#FFFFFFFF",
+    "accentText": "#FF1C1E24",
+    "onAccentText": "#FFFFFFFF",
+    "outline": "#FFAAB0BA"
+  },
+  "keyStyle": {
+    "capStyle": "BEVEL_3D",
+    "cornerRadiusDp": 6.0,
+    "bevelDepthDp": 3.5,
+    "neonGlowRadiusDp": 0.0,
+    "borderEnabled": true,
+    "borderColor": "#FFB4BAC4",
+    "borderOpacity": 0.72,
+    "borderWidth": 0.8,
+    "hazeColor": "#FF323640",
+    "hazeOpacity": 0.18,
+    "hazeRadius": 2.5,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0
+  },
+  "backgroundGradientAngle": 180.0,
+  "backgroundGradientColors": [
+    "#FFE0E3E8",
+    "#FFD0D4DA"
+  ],
+  "roleColors": {
+    "shiftBg": "#FF222328",
+    "shiftFg": "#FFFFFFFF",
+    "backspaceBg": "#FF222328",
+    "backspaceFg": "#FFFFFFFF",
+    "enterBg": "#FF1B1C20",
+    "enterFg": "#FFFFFFFF",
+    "spacebarBg": "#FFFFFFFF",
+    "spacebarFg": "#FF111216",
+    "modifierBg": "#FF222328",
+    "modifierFg": "#FFFFFFFF",
+    "toolbarSurface": "#FFEBEDF1",
+    "toolbarFg": "#FF111216",
+    "toolbarAccent": "#FF222328"
+  }
+}

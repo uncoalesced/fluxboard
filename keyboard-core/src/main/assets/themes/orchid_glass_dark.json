@@ -1,0 +1,63 @@
+{
+  "id": "preset_orchid_glass_dark",
+  "name": "Orchid Glass",
+  "isLight": false,
+  "typeScale": "MEDIUM",
+  "category": "Inspired",
+  "decorationId": "orchid_glass",
+  "colors": {
+    "primary": "#FFB55CE6",
+    "primaryVariant": "#FF933EC4",
+    "secondary": "#FF2C2138",
+    "background": "#FF181322",
+    "surface": "#FF382B44",
+    "surfaceVariant": "#FF2C2138",
+    "error": "#FFFF5C7A",
+    "onPrimary": "#FF14081E",
+    "onSecondary": "#FFFFFFFF",
+    "onBackground": "#FFFFFFFF",
+    "onSurface": "#FFFFFFFF",
+    "onSurfaceVariant": "#FFDDD2EA",
+    "onError": "#FF14081E",
+    "accentText": "#FFEA9EFF",
+    "onAccentText": "#FF14081E",
+    "outline": "#FF6D5484"
+  },
+  "keyStyle": {
+    "capStyle": "GLASS_PILL",
+    "cornerRadiusDp": 15.0,
+    "bevelDepthDp": 0.0,
+    "neonGlowRadiusDp": 0.0,
+    "borderEnabled": true,
+    "borderColor": "#FFEAD6F8",
+    "borderOpacity": 0.35,
+    "borderWidth": 0.9,
+    "hazeColor": "#FFB55CE6",
+    "hazeOpacity": 0.16,
+    "hazeRadius": 4.0,
+    "fillOpacity": 0.92,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0
+  },
+  "backgroundGradientAngle": 150.0,
+  "backgroundGradientColors": [
+    "#FF6A2A88",
+    "#FF38204C",
+    "#FF161220"
+  ],
+  "roleColors": {
+    "shiftBg": "#FF2C2138",
+    "shiftFg": "#FFFFFFFF",
+    "backspaceBg": "#FF2C2138",
+    "backspaceFg": "#FFFFFFFF",
+    "enterBg": "#FF9D3BC4",
+    "enterFg": "#FFFFFFFF",
+    "spacebarBg": "#FF382B44",
+    "spacebarFg": "#FFFFFFFF",
+    "modifierBg": "#FF2C2138",
+    "modifierFg": "#FFDDD2EA",
+    "toolbarSurface": "#FF281C34",
+    "toolbarFg": "#FFFFFFFF",
+    "toolbarAccent": "#FFD975FF"
+  }
+}

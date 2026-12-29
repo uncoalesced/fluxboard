@@ -1,0 +1,62 @@
+{
+  "id": "preset_caramel_boba_light",
+  "name": "Caramel Boba",
+  "isLight": true,
+  "typeScale": "MEDIUM",
+  "category": "Inspired",
+  "decorationId": "caramel_boba",
+  "colors": {
+    "primary": "#FF8C4E24",
+    "primaryVariant": "#FF6E3A17",
+    "secondary": "#FFE6C79E",
+    "background": "#FFFAF0E2",
+    "surface": "#FFDFBA8D",
+    "surfaceVariant": "#FFF2DFC6",
+    "error": "#FFC92A2A",
+    "onPrimary": "#FFFFF8F0",
+    "onSecondary": "#FF2B1406",
+    "onBackground": "#FF2B1406",
+    "onSurface": "#FF2B1406",
+    "onSurfaceVariant": "#FF593118",
+    "onError": "#FFFFFFFF",
+    "accentText": "#FF783E17",
+    "onAccentText": "#FFFFF8F0",
+    "outline": "#FFBA8C5A"
+  },
+  "keyStyle": {
+    "capStyle": "ROUNDED",
+    "cornerRadiusDp": 16.0,
+    "bevelDepthDp": 0.0,
+    "neonGlowRadiusDp": 0.0,
+    "borderEnabled": true,
+    "borderOpacity": 0.78,
+    "borderWidth": 1.1,
+    "hazeColor": "#FF6B3A18",
+    "hazeOpacity": 0.22,
+    "hazeRadius": 3.5,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0
+  },
+  "backgroundGradientAngle": 165.0,
+  "backgroundGradientColors": [
+    "#FFFAF0E2",
+    "#FFECC99B",
+    "#FFC88E56"
+  ],
+  "roleColors": {
+    "shiftBg": "#FFC68E56",
+    "shiftFg": "#FF220F04",
+    "backspaceBg": "#FFC68E56",
+    "backspaceFg": "#FF220F04",
+    "enterBg": "#FF85451D",
+    "enterFg": "#FFFFF8F0",
+    "spacebarBg": "#FFD59E66",
+    "spacebarFg": "#FF220F04",
+    "modifierBg": "#FFC68E56",
+    "modifierFg": "#FF220F04",
+    "toolbarSurface": "#FFFAF0E2",
+    "toolbarFg": "#FF2B1406",
+    "toolbarAccent": "#FF85451D"
+  }
+}

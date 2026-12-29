@@ -1,0 +1,62 @@
+{
+  "id": "preset_monochrome_sunbeam_light",
+  "name": "Sunlit Conservatory",
+  "isLight": true,
+  "typeScale": "MEDIUM",
+  "category": "Inspired",
+  "decorationId": "monochrome_sunbeam",
+  "colors": {
+    "primary": "#FF3A3E42",
+    "primaryVariant": "#FF25282B",
+    "secondary": "#FFE3E2DB",
+    "background": "#FFE8E7E0",
+    "surface": "#FFFBFBF7",
+    "surfaceVariant": "#FFE7E5DD",
+    "error": "#FFD32F4F",
+    "onPrimary": "#FFFFFFFF",
+    "onSecondary": "#FF222426",
+    "onBackground": "#FF1E2022",
+    "onSurface": "#FF1E2022",
+    "onSurfaceVariant": "#FF43464A",
+    "onError": "#FFFFFFFF",
+    "accentText": "#FF2B2E32",
+    "onAccentText": "#FFFFFFFF",
+    "outline": "#FFA7A59C"
+  },
+  "keyStyle": {
+    "capStyle": "GLASS_PILL",
+    "cornerRadiusDp": 10.0,
+    "bevelDepthDp": 0.0,
+    "neonGlowRadiusDp": 0.0,
+    "borderEnabled": true,
+    "borderColor": "#FFB4B2A9",
+    "borderOpacity": 0.45,
+    "borderWidth": 0.8,
+    "hazeColor": "#FF6A6860",
+    "hazeOpacity": 0.14,
+    "hazeRadius": 3.0,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0
+  },
+  "backgroundGradientAngle": 135.0,
+  "backgroundGradientColors": [
+    "#FFF1F0E8",
+    "#FFDDDCD3"
+  ],
+  "roleColors": {
+    "shiftBg": "#FFE5E3DB",
+    "shiftFg": "#FF2C2E32",
+    "backspaceBg": "#FFE5E3DB",
+    "backspaceFg": "#FF2C2E32",
+    "enterBg": "#FF3A3E42",
+    "enterFg": "#FFFFFFFF",
+    "spacebarBg": "#FFF7F6F1",
+    "spacebarFg": "#FF2C2E32",
+    "modifierBg": "#FFE2E0D8",
+    "modifierFg": "#FF2C2E32",
+    "toolbarSurface": "#FFF5F4EE",
+    "toolbarFg": "#FF1E2022",
+    "toolbarAccent": "#FF3A3E42"
+  }
+}

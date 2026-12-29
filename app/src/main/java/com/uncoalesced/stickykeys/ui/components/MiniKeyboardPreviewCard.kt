@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
@@ -254,10 +255,30 @@ internal fun MiniKeyboardCanvas(
                 val keyFill = ks.resolveFill(theme.colors.surface)
                 val modFill = ks.resolveFill(rc.modifierBg ?: theme.colors.surfaceVariant)
                 val shiftFill = ks.resolveFill(rc.shiftBg ?: theme.colors.surfaceVariant)
+                val delFill =
+                    ks.resolveFill(
+                        rc.backspaceBg ?: rc.modifierBg ?: theme.colors.surfaceVariant,
+                    )
                 val enterFill = rc.enterBg ?: theme.colors.primary
                 val spaceFill = ks.resolveFill(rc.spacebarBg ?: theme.colors.surfaceVariant)
                 val glyphColor = ks.resolveText(theme.colors.onSurface)
-                val borderColor = ks.resolveBorder(glyphColor)
+                val modTextColor = ks.resolveText(rc.modifierFg ?: theme.colors.onSurfaceVariant)
+                val shiftTextColor = ks.resolveText(rc.shiftFg ?: theme.colors.onSurfaceVariant)
+                val delTextColor = ks.resolveText(rc.backspaceFg ?: theme.colors.onSurfaceVariant)
+                val spaceTextColor = ks.resolveText(rc.spacebarFg ?: theme.colors.onSurfaceVariant)
+                val enterTextColor = ks.resolveText(rc.enterFg ?: theme.colors.onSurfaceVariant)
+                val hazeFallbackColor =
+                    if (theme.isLight) {
+                        Color(
+                            red = (theme.colors.onBackground.red * 0.65f).coerceIn(0f, 1f),
+                            green = (theme.colors.onBackground.green * 0.65f).coerceIn(0f, 1f),
+                            blue = (theme.colors.onBackground.blue * 0.65f).coerceIn(0f, 1f),
+                            alpha = 1f,
+                        )
+                    } else {
+                        keyFill
+                    }
+                val baseHaze = ks.resolveHaze(hazeFallbackColor)
                 val cornerPx =
                     when (ks.capStyle) {
                         KeyCapStyle.FLAT -> 2.dp.toPx()
@@ -288,13 +309,16 @@ internal fun MiniKeyboardCanvas(
                 val rowTop0 = stripH + h * 0.06f
                 val usableH = h - rowTop0 - h * 0.06f
                 val rowH = (usableH - gap * 3f) / 4f
-                val r1Cols = 10
+                val r1Chars = "qwertyuiop"
+                val r1Cols = r1Chars.length
                 val r1W = ((w - padX * 2f) - gap * (r1Cols - 1)) / r1Cols
                 val r2Top = rowTop0 + rowH + gap
-                val r2Cols = 9
+                val r2Chars = "asdfghjkl"
+                val r2Cols = r2Chars.length
                 val r2Inset = padX + r1W * 0.5f
                 val r2W = ((w - r2Inset * 2f) - gap * (r2Cols - 1)) / r2Cols
                 val r3Top = r2Top + rowH + gap
+                val r3Chars = "zxcvbnm"
                 val totalW = w - padX * 2f
                 val unit3 = (totalW - gap * 8f) / 10f
                 val delX = padX + unit3 * 1.5f + gap + (unit3 + gap) * 7
@@ -306,8 +330,15 @@ internal fun MiniKeyboardCanvas(
                     rc.spacebarGradientEnd?.let { endColor ->
                         val base =
                             ThemeDecorations
-                                .keyFill(decorationId, "SPACE", 3, rowCount, -1, 0)
-                                ?.let { ks.resolveFill(it) } ?: spaceFill
+                                .keyFill(
+                                    decorationId = decorationId,
+                                    keyOutput = "SPACE",
+                                    rowIndex = 3,
+                                    rowCount = rowCount,
+                                    colIndex = -1,
+                                    colCount = 0,
+                                    isLight = theme.isLight,
+                                )?.let { ks.resolveFill(it) } ?: spaceFill
                         Brush.horizontalGradient(listOf(base, endColor))
                     }
                 val zapOrbR = (rowH * 0.30f).coerceAtLeast(2.2f)
@@ -354,16 +385,255 @@ internal fun MiniKeyboardCanvas(
                 val lipFactor = if (theme.isLight) 0.85f else 0.52f
                 val orbStroke = Stroke(width = 0.7f)
 
-                fun decorated(
+                fun buildMiniKey(
                     output: String,
                     row: Int,
                     col: Int,
                     cols: Int,
-                    base: Color,
-                ): Color =
-                    ThemeDecorations
-                        .keyFill(decorationId, output, row, rowCount, col, cols)
-                        ?.let { ks.resolveFill(it) } ?: base
+                    x: Float,
+                    y: Float,
+                    kw: Float,
+                    kh: Float,
+                    baseFill: Color,
+                    baseText: Color,
+                    explicitGradBrush: Brush? = null,
+                    opaque: Boolean = false,
+                ): MiniKeySpec {
+                    val resolvedFill =
+                        ThemeDecorations
+                            .keyFill(
+                                decorationId = decorationId,
+                                keyOutput = output,
+                                rowIndex = row,
+                                rowCount = rowCount,
+                                colIndex = col,
+                                colCount = cols,
+                                isLight = theme.isLight,
+                            )?.let { ks.resolveFill(it) } ?: baseFill
+                    val resolvedText =
+                        ThemeDecorations
+                            .keyText(
+                                decorationId = decorationId,
+                                keyOutput = output,
+                                rowIndex = row,
+                                rowCount = rowCount,
+                                colIndex = col,
+                                colCount = cols,
+                                isLight = theme.isLight,
+                            )?.let { ks.resolveText(it) } ?: baseText
+                    val decoratedBorder =
+                        if (decorationId != null && ks.borderColor == null) {
+                            ThemeDecorations
+                                .keyBorder(
+                                    decorationId = decorationId,
+                                    keyOutput = output,
+                                    rowIndex = row,
+                                    rowCount = rowCount,
+                                    colIndex = col,
+                                    colCount = cols,
+                                    isLight = theme.isLight,
+                                )?.let { ks.resolveBorder(it) }
+                        } else {
+                            null
+                        }
+                    val resolvedBorder = decoratedBorder ?: ks.resolveBorder(resolvedText)
+                    val decoratedHaze =
+                        if (decorationId != null && ks.hazeColor == null) {
+                            ThemeDecorations
+                                .keyHaze(
+                                    decorationId = decorationId,
+                                    keyOutput = output,
+                                    rowIndex = row,
+                                    rowCount = rowCount,
+                                    colIndex = col,
+                                    colCount = cols,
+                                    isLight = theme.isLight,
+                                )?.let { ks.resolveHaze(it) }
+                        } else {
+                            null
+                        }
+                    val resolvedHaze = decoratedHaze ?: baseHaze
+                    val resolvedGradBrush =
+                        explicitGradBrush
+                            ?: if (decorationId != null && ks.fillColor == null) {
+                                ThemeDecorations.keyGradientBrush(
+                                    decorationId = decorationId,
+                                    keyOutput = output,
+                                    rowIndex = row,
+                                    rowCount = rowCount,
+                                    colIndex = col,
+                                    colCount = cols,
+                                    size = Size(kw, kh),
+                                    isLight = theme.isLight,
+                                )
+                            } else {
+                                null
+                            }
+                    val smokedSheenBrush =
+                        if (smoked) {
+                            Brush.linearGradient(
+                                colors = ThemeDecorations.SMOKED_SHEEN_COLORS,
+                                start = Offset(x, y),
+                                end = Offset(x + kw, y + kh),
+                            )
+                        } else {
+                            null
+                        }
+                    val blushDishBrush =
+                        if (blush) {
+                            Brush.radialGradient(
+                                colors = ThemeDecorations.BLUSH_DISH_COLORS,
+                                center = Offset(x + kw * 0.5f, y + kh * 0.5f),
+                                radius = (maxOf(kw, kh) * 0.62f).coerceAtLeast(1f),
+                            )
+                        } else {
+                            null
+                        }
+                    return MiniKeySpec(
+                        output = output,
+                        row = row,
+                        col = col,
+                        colCount = cols,
+                        x = x,
+                        y = y,
+                        width = kw,
+                        height = kh,
+                        fill = resolvedFill,
+                        border = resolvedBorder,
+                        haze = resolvedHaze,
+                        gradBrush = resolvedGradBrush,
+                        smokedSheenBrush = smokedSheenBrush,
+                        blushDishBrush = blushDishBrush,
+                        opaque = opaque,
+                    )
+                }
+
+                val miniKeys =
+                    buildList {
+                        for (i in 0 until r1Cols) {
+                            add(
+                                buildMiniKey(
+                                    output = r1Chars[i].toString(),
+                                    row = 0,
+                                    col = i,
+                                    cols = r1Cols,
+                                    x = padX + i * (r1W + gap),
+                                    y = rowTop0,
+                                    kw = r1W,
+                                    kh = rowH,
+                                    baseFill = keyFill,
+                                    baseText = glyphColor,
+                                ),
+                            )
+                        }
+                        for (i in 0 until r2Cols) {
+                            add(
+                                buildMiniKey(
+                                    output = r2Chars[i].toString(),
+                                    row = 1,
+                                    col = i,
+                                    cols = r2Cols,
+                                    x = r2Inset + i * (r2W + gap),
+                                    y = r2Top,
+                                    kw = r2W,
+                                    kh = rowH,
+                                    baseFill = keyFill,
+                                    baseText = glyphColor,
+                                ),
+                            )
+                        }
+                        var x3 = padX
+                        add(
+                            buildMiniKey(
+                                output = "SHIFT",
+                                row = 2,
+                                col = -1,
+                                cols = 0,
+                                x = x3,
+                                y = r3Top,
+                                kw = unit3 * 1.5f,
+                                kh = rowH,
+                                baseFill = shiftFill,
+                                baseText = shiftTextColor,
+                            ),
+                        )
+                        x3 += unit3 * 1.5f + gap
+                        for (i in r3Chars.indices) {
+                            add(
+                                buildMiniKey(
+                                    output = r3Chars[i].toString(),
+                                    row = 2,
+                                    col = i,
+                                    cols = r3Chars.length,
+                                    x = x3,
+                                    y = r3Top,
+                                    kw = unit3,
+                                    kh = rowH,
+                                    baseFill = keyFill,
+                                    baseText = glyphColor,
+                                ),
+                            )
+                            x3 += unit3 + gap
+                        }
+                        add(
+                            buildMiniKey(
+                                output = "DEL",
+                                row = 2,
+                                col = -1,
+                                cols = 0,
+                                x = delX,
+                                y = r3Top,
+                                kw = unit3 * 1.5f,
+                                kh = rowH,
+                                baseFill = delFill,
+                                baseText = delTextColor,
+                            ),
+                        )
+                        add(
+                            buildMiniKey(
+                                output = "SYMBOLS",
+                                row = 3,
+                                col = -1,
+                                cols = 0,
+                                x = padX,
+                                y = r4Top,
+                                kw = symW,
+                                kh = rowH,
+                                baseFill = modFill,
+                                baseText = modTextColor,
+                            ),
+                        )
+                        add(
+                            buildMiniKey(
+                                output = "SPACE",
+                                row = 3,
+                                col = -1,
+                                cols = 0,
+                                x = padX + symW + gap,
+                                y = r4Top,
+                                kw = spcW,
+                                kh = rowH,
+                                baseFill = spaceFill,
+                                baseText = spaceTextColor,
+                                explicitGradBrush = spaceGradBrush,
+                            ),
+                        )
+                        add(
+                            buildMiniKey(
+                                output = "ENTER",
+                                row = 3,
+                                col = -1,
+                                cols = 0,
+                                x = padX + symW + gap * 2f + spcW,
+                                y = r4Top,
+                                kw = entW,
+                                kh = rowH,
+                                baseFill = enterFill,
+                                baseText = enterTextColor,
+                                opaque = smoked,
+                            ),
+                        )
+                    }
 
                 onDrawBehind {
                     if (bgBrush != null) {
@@ -371,6 +641,7 @@ internal fun MiniKeyboardCanvas(
                     } else {
                         drawRect(color = theme.colors.background)
                     }
+                    ThemeDecorations.drawPanelBackground(this, decorationId, theme.isLight)
                     drawRect(color = toolbarColor, size = Size(w, stripH))
                     drawCircle(
                         color = toolbarAccent,
@@ -378,15 +649,15 @@ internal fun MiniKeyboardCanvas(
                         center = Offset(w * 0.5f, stripH * 0.5f),
                     )
 
-                    fun drawMiniKey(
-                        x: Float,
-                        y: Float,
-                        kw: Float,
-                        kh: Float,
-                        color: Color,
-                        gradBrush: Brush? = null,
-                        opaque: Boolean = false,
-                    ) {
+                    fun drawMiniKey(key: MiniKeySpec) {
+                        val x = key.x
+                        val y = key.y
+                        val kw = key.width
+                        val kh = key.height
+                        val color = key.fill
+                        val gradBrush = key.gradBrush
+                        val keyBorder = key.border
+                        val keyHaze = key.haze
                         when (ks.capStyle) {
                             KeyCapStyle.BORDERLESS -> {
                                 drawLine(
@@ -409,22 +680,41 @@ internal fun MiniKeyboardCanvas(
                                     size = Size(kw, kh),
                                     cornerRadius = radius,
                                 )
-                                drawRoundRect(
-                                    color = color,
-                                    topLeft = Offset(x, y),
-                                    size = Size(kw, (kh - lip).coerceAtLeast(1f)),
-                                    cornerRadius = radius,
-                                )
+                                if (gradBrush != null) {
+                                    drawRoundRect(
+                                        brush = gradBrush,
+                                        topLeft = Offset(x, y),
+                                        size = Size(kw, (kh - lip).coerceAtLeast(1f)),
+                                        cornerRadius = radius,
+                                    )
+                                } else {
+                                    drawRoundRect(
+                                        color = color,
+                                        topLeft = Offset(x, y),
+                                        size = Size(kw, (kh - lip).coerceAtLeast(1f)),
+                                        cornerRadius = radius,
+                                    )
+                                }
                             }
                             KeyCapStyle.NEON_OUTLINE -> {
+                                if (gradBrush != null) {
+                                    drawRoundRect(
+                                        brush = gradBrush,
+                                        topLeft = Offset(x, y),
+                                        size = Size(kw, kh),
+                                        cornerRadius = radius,
+                                        alpha = color.alpha.coerceAtMost(0.7f),
+                                    )
+                                } else {
+                                    drawRoundRect(
+                                        color = color.copy(alpha = color.alpha.coerceAtMost(0.7f)),
+                                        topLeft = Offset(x, y),
+                                        size = Size(kw, kh),
+                                        cornerRadius = radius,
+                                    )
+                                }
                                 drawRoundRect(
-                                    color = color.copy(alpha = color.alpha.coerceAtMost(0.7f)),
-                                    topLeft = Offset(x, y),
-                                    size = Size(kw, kh),
-                                    cornerRadius = radius,
-                                )
-                                drawRoundRect(
-                                    color = borderColor ?: theme.colors.primary,
+                                    color = keyBorder ?: keyHaze ?: theme.colors.primary,
                                     topLeft = Offset(x, y),
                                     size = Size(kw, kh),
                                     cornerRadius = radius,
@@ -432,22 +722,32 @@ internal fun MiniKeyboardCanvas(
                                 )
                             }
                             KeyCapStyle.GLASS_PILL -> {
-                                val glassFill =
-                                    if (opaque) {
-                                        color
+                                val glassAlpha =
+                                    if (key.opaque) {
+                                        color.alpha
                                     } else {
-                                        color.copy(alpha = color.alpha.coerceAtMost(glassAlphaCap))
+                                        color.alpha.coerceAtMost(glassAlphaCap)
                                     }
-                                drawRoundRect(
-                                    color = glassFill,
-                                    topLeft = Offset(x, y),
-                                    size = Size(kw, kh),
-                                    cornerRadius = radius,
-                                )
+                                if (gradBrush != null) {
+                                    drawRoundRect(
+                                        brush = gradBrush,
+                                        topLeft = Offset(x, y),
+                                        size = Size(kw, kh),
+                                        cornerRadius = radius,
+                                        alpha = glassAlpha,
+                                    )
+                                } else {
+                                    drawRoundRect(
+                                        color = color.copy(alpha = glassAlpha),
+                                        topLeft = Offset(x, y),
+                                        size = Size(kw, kh),
+                                        cornerRadius = radius,
+                                    )
+                                }
                                 drawRoundRect(
                                     color =
                                         if (smoked) {
-                                            borderColor ?: glassStrokeColor
+                                            keyBorder ?: glassStrokeColor
                                         } else {
                                             glassStrokeColor
                                         },
@@ -456,14 +756,9 @@ internal fun MiniKeyboardCanvas(
                                     cornerRadius = radius,
                                     style = glassStroke,
                                 )
-                                if (smoked) {
+                                key.smokedSheenBrush?.let { sheenBrush ->
                                     drawRoundRect(
-                                        brush =
-                                            Brush.linearGradient(
-                                                colors = ThemeDecorations.SMOKED_SHEEN_COLORS,
-                                                start = Offset(x, y),
-                                                end = Offset(x + kw, y + kh),
-                                            ),
+                                        brush = sheenBrush,
                                         topLeft = Offset(x, y),
                                         size = Size(kw, kh),
                                         cornerRadius = radius,
@@ -494,24 +789,18 @@ internal fun MiniKeyboardCanvas(
                                         size = Size(kw, kh),
                                         cornerRadius = radius,
                                     )
-                                    if (blush) {
+                                    key.blushDishBrush?.let { dishBrush ->
                                         drawRoundRect(
-                                            brush =
-                                                Brush.radialGradient(
-                                                    colors = ThemeDecorations.BLUSH_DISH_COLORS,
-                                                    center = Offset(x + kw * 0.5f, y + kh * 0.5f),
-                                                    radius =
-                                                        (maxOf(kw, kh) * 0.62f).coerceAtLeast(1f),
-                                                ),
+                                            brush = dishBrush,
                                             topLeft = Offset(x, y),
                                             size = Size(kw, kh),
                                             cornerRadius = radius,
                                         )
                                     }
                                 }
-                                if (borderColor != null) {
+                                if (keyBorder != null) {
                                     drawRoundRect(
-                                        color = borderColor,
+                                        color = keyBorder,
                                         topLeft = Offset(x, y),
                                         size = Size(kw, kh),
                                         cornerRadius = radius,
@@ -522,47 +811,35 @@ internal fun MiniKeyboardCanvas(
                         }
                     }
 
-                    for (i in 0 until r1Cols) {
-                        val fill = decorated("q", 0, i, r1Cols, keyFill)
-                        drawMiniKey(padX + i * (r1W + gap), rowTop0, r1W, rowH, fill)
+                    for (key in miniKeys) {
+                        drawMiniKey(key)
+                        if (decorationId != null &&
+                            key.width > 0f &&
+                            key.height > 0f &&
+                            w > key.x &&
+                            h > key.y
+                        ) {
+                            inset(
+                                left = key.x,
+                                top = key.y,
+                                right = (w - key.x - key.width).coerceAtLeast(0f),
+                                bottom = (h - key.y - key.height).coerceAtLeast(0f),
+                            ) {
+                                ThemeDecorations.drawKeyOverlay(
+                                    scope = this,
+                                    decorationId = decorationId,
+                                    keyOutput = key.output,
+                                    rowIndex = key.row,
+                                    rowCount = rowCount,
+                                    colIndex = key.col,
+                                    colCount = key.colCount,
+                                    cornerPx = cornerPx,
+                                    isPressed = false,
+                                    isLight = theme.isLight,
+                                )
+                            }
+                        }
                     }
-                    for (i in 0 until r2Cols) {
-                        val fill = decorated("a", 1, i, r2Cols, keyFill)
-                        drawMiniKey(r2Inset + i * (r2W + gap), r2Top, r2W, rowH, fill)
-                    }
-                    var x3 = padX
-                    drawMiniKey(
-                        x3,
-                        r3Top,
-                        unit3 * 1.5f,
-                        rowH,
-                        decorated("SHIFT", 2, -1, 0, shiftFill),
-                    )
-                    x3 += unit3 * 1.5f + gap
-                    for (i in 0 until 7) {
-                        drawMiniKey(x3, r3Top, unit3, rowH, decorated("z", 2, i, 7, keyFill))
-                        x3 += unit3 + gap
-                    }
-                    val delFill = decorated("DEL", 2, -1, 0, rc.backspaceBg ?: modFill)
-                    drawMiniKey(delX, r3Top, unit3 * 1.5f, rowH, delFill)
-
-                    drawMiniKey(padX, r4Top, symW, rowH, decorated("SYMBOLS", 3, -1, 0, modFill))
-                    drawMiniKey(
-                        padX + symW + gap,
-                        r4Top,
-                        spcW,
-                        rowH,
-                        decorated("SPACE", 3, -1, 0, spaceFill),
-                        gradBrush = spaceGradBrush,
-                    )
-                    drawMiniKey(
-                        padX + symW + gap * 2f + spcW,
-                        r4Top,
-                        entW,
-                        rowH,
-                        enterFill,
-                        opaque = smoked,
-                    )
 
                     for ((path, px, py) in ceramicPips) {
                         translate(px + ceramicPipInset, py + ceramicPipInset) {
@@ -625,3 +902,21 @@ internal fun KeyCapStyle.displayLabel(): String =
         KeyCapStyle.BORDERLESS -> "Borderless"
         KeyCapStyle.GLASS_PILL -> "Glass Pill"
     }
+
+private data class MiniKeySpec(
+    val output: String,
+    val row: Int,
+    val col: Int,
+    val colCount: Int,
+    val x: Float,
+    val y: Float,
+    val width: Float,
+    val height: Float,
+    val fill: Color,
+    val border: Color?,
+    val haze: Color?,
+    val gradBrush: Brush?,
+    val smokedSheenBrush: Brush?,
+    val blushDishBrush: Brush?,
+    val opaque: Boolean,
+)

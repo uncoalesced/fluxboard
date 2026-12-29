@@ -117,8 +117,16 @@ internal fun resolveKeyColors(
         when (accent) {
             KeyAccent.None ->
                 when (keyOutput) {
+                    "SHIFT" -> roleColors.shiftFg ?: palette.onSurfaceVariant
+                    "DEL" -> roleColors.backspaceFg ?: palette.onSurfaceVariant
                     "ENTER" -> roleColors.enterFg ?: palette.onSurfaceVariant
-                    else -> if (isSpecialKey) palette.onSurfaceVariant else palette.onSurface
+                    "SPACE" -> roleColors.spacebarFg ?: palette.onSurfaceVariant
+                    else ->
+                        if (isSpecialKey) {
+                            roleColors.modifierFg ?: palette.onSurfaceVariant
+                        } else {
+                            palette.onSurface
+                        }
                 }
             else -> palette.onPrimary
         }

@@ -1,0 +1,62 @@
+{
+  "id": "preset_caramel_boba_dark",
+  "name": "Roasted Brown Sugar",
+  "isLight": false,
+  "typeScale": "MEDIUM",
+  "category": "Inspired",
+  "decorationId": "caramel_boba",
+  "colors": {
+    "primary": "#FFD68C45",
+    "primaryVariant": "#FFB36B29",
+    "secondary": "#FF3D2315",
+    "background": "#FF180F0A",
+    "surface": "#FF462816",
+    "surfaceVariant": "#FF311C10",
+    "error": "#FFFF5C5C",
+    "onPrimary": "#FF180D05",
+    "onSecondary": "#FFFAF0E2",
+    "onBackground": "#FFFAF0E2",
+    "onSurface": "#FFFAF0E2",
+    "onSurfaceVariant": "#FFDFC19E",
+    "onError": "#FF180D05",
+    "accentText": "#FFEEAD68",
+    "onAccentText": "#FF180D05",
+    "outline": "#FF6E4629"
+  },
+  "keyStyle": {
+    "capStyle": "ROUNDED",
+    "cornerRadiusDp": 16.0,
+    "bevelDepthDp": 0.0,
+    "neonGlowRadiusDp": 0.0,
+    "borderEnabled": true,
+    "borderOpacity": 0.72,
+    "borderWidth": 1.1,
+    "hazeColor": "#FF0B0502",
+    "hazeOpacity": 0.28,
+    "hazeRadius": 4.0,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0
+  },
+  "backgroundGradientAngle": 155.0,
+  "backgroundGradientColors": [
+    "#FF1B100B",
+    "#FF2D1B11",
+    "#FF140B07"
+  ],
+  "roleColors": {
+    "shiftBg": "#FF6A4024",
+    "shiftFg": "#FFFAF0E2",
+    "backspaceBg": "#FF6A4024",
+    "backspaceFg": "#FFFAF0E2",
+    "enterBg": "#FFD68C45",
+    "enterFg": "#FF180D05",
+    "spacebarBg": "#FF6A4024",
+    "spacebarFg": "#FFFAF0E2",
+    "modifierBg": "#FF6A4024",
+    "modifierFg": "#FFFAF0E2",
+    "toolbarSurface": "#FF22140D",
+    "toolbarFg": "#FFFAF0E2",
+    "toolbarAccent": "#FFD68C45"
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "id": "preset_orchid_glass_light",
+  "name": "Lavender Mist Glass",
+  "isLight": true,
+  "typeScale": "MEDIUM",
+  "category": "Pastel & Minimal",
+  "decorationId": "orchid_glass",
+  "colors": {
+    "primary": "#FF8A2EA8",
+    "primaryVariant": "#FF6E208A",
+    "secondary": "#FFEFE2F5",
+    "background": "#FFF2DEF7",
+    "surface": "#FFFAF5FC",
+    "surfaceVariant": "#FFEFE2F5",
+    "error": "#FFC62828",
+    "onPrimary": "#FFFFFFFF",
+    "onSecondary": "#FF261436",
+    "onBackground": "#FF261436",
+    "onSurface": "#FF261436",
+    "onSurfaceVariant": "#FF563A6E",
+    "onError": "#FFFFFFFF",
+    "accentText": "#FF7A239E",
+    "onAccentText": "#FFFFFFFF",
+    "outline": "#FFC7A9D8"
+  },
+  "keyStyle": {
+    "capStyle": "GLASS_PILL",
+    "cornerRadiusDp": 15.0,
+    "bevelDepthDp": 0.0,
+    "neonGlowRadiusDp": 0.0,
+    "borderEnabled": true,
+    "borderColor": "#FFD4B5E6",
+    "borderOpacity": 0.55,
+    "borderWidth": 0.9,
+    "hazeColor": "#FFC588E0",
+    "hazeOpacity": 0.14,
+    "hazeRadius": 3.5,
+    "fillOpacity": 0.95,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0
+  },
+  "backgroundGradientAngle": 150.0,
+  "backgroundGradientColors": [
+    "#FFEBC9F7",
+    "#FFF4E4FA",
+    "#FFF9F4FC"
+  ],
+  "roleColors": {
+    "shiftBg": "#FFEFE2F5",
+    "shiftFg": "#FF3C2054",
+    "backspaceBg": "#FFEFE2F5",
+    "backspaceFg": "#FF3C2054",
+    "enterBg": "#FF8A2EA8",
+    "enterFg": "#FFFFFFFF",
+    "spacebarBg": "#FFFAF5FC",
+    "spacebarFg": "#FF3C2054",
+    "modifierBg": "#FFEFE2F5",
+    "modifierFg": "#FF563A6E",
+    "toolbarSurface": "#FFF4E7FA",
+    "toolbarFg": "#FF261436",
+    "toolbarAccent": "#FF8A2EA8"
+  }
+}

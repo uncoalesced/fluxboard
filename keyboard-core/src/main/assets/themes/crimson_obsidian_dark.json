@@ -1,0 +1,61 @@
+{
+  "id": "preset_crimson_obsidian_dark",
+  "name": "Crimson Obsidian",
+  "isLight": false,
+  "typeScale": "MEDIUM",
+  "category": "Inspired",
+  "colors": {
+    "primary": "#FFDE160A",
+    "primaryVariant": "#FF9E1008",
+    "secondary": "#FF8C140B",
+    "background": "#FF4A0404",
+    "surface": "#FF090506",
+    "surfaceVariant": "#FF7A110A",
+    "error": "#FFFF4D4D",
+    "onPrimary": "#FFFFFFFF",
+    "onSecondary": "#FFFFF4F4",
+    "onBackground": "#FFFBF2F2",
+    "onSurface": "#FFFBF2F2",
+    "onSurfaceVariant": "#FFF6DFDD",
+    "onError": "#FF140202",
+    "accentText": "#FFFFD2CE",
+    "onAccentText": "#FF2A0303",
+    "outline": "#FFB0241A"
+  },
+  "keyStyle": {
+    "capStyle": "ROUNDED",
+    "cornerRadiusDp": 9.0,
+    "bevelDepthDp": 0.0,
+    "neonGlowRadiusDp": 0.0,
+    "borderEnabled": true,
+    "borderColor": "#FF991810",
+    "borderOpacity": 0.85,
+    "borderWidth": 1.0,
+    "hazeColor": "#FF000000",
+    "hazeOpacity": 0.35,
+    "hazeRadius": 3.0,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0
+  },
+  "backgroundGradientAngle": 135.0,
+  "backgroundGradientColors": [
+    "#FF540505",
+    "#FF3A0202"
+  ],
+  "roleColors": {
+    "shiftBg": "#FFA6160B",
+    "shiftFg": "#FFFFF4F4",
+    "backspaceBg": "#FFA6160B",
+    "backspaceFg": "#FFFFF4F4",
+    "enterBg": "#FFDE160A",
+    "enterFg": "#FFFFFFFF",
+    "spacebarBg": "#FF090506",
+    "spacebarFg": "#FFFBF2F2",
+    "modifierBg": "#FFA6160B",
+    "modifierFg": "#FFFFF4F4",
+    "toolbarSurface": "#FF260303",
+    "toolbarFg": "#FFFBF2F2",
+    "toolbarAccent": "#FFDE160A"
+  }
+}

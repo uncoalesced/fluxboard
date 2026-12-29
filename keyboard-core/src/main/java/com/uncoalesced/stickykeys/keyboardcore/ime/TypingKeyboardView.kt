@@ -69,6 +69,7 @@ import com.uncoalesced.stickykeys.keyboardcore.layout.keyGlyph
 import com.uncoalesced.stickykeys.keyboardcore.theme.KeyStyle
 import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysColors
 import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysTheme
+import com.uncoalesced.stickykeys.keyboardcore.theme.ThemeDecorations
 import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceSessionState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -535,6 +536,9 @@ fun TypingKeyboardView(
                 }
 
                 val bgGradient = StickyKeysTheme.backgroundGradient
+                val decorationId = StickyKeysTheme.decorationId
+                val isLightTheme = StickyKeysTheme.colors.isLight
+                val bgColor = StickyKeysTheme.colors.background
                 val panelBackgroundModifier =
                     when {
                         bgBitmap != null -> Modifier.background(Color.Transparent)
@@ -552,9 +556,23 @@ fun TypingKeyboardView(
                                             end = Offset(center.x + dx, center.y + dy),
                                         ),
                                 )
+                                ThemeDecorations.drawPanelBackground(
+                                    this,
+                                    decorationId,
+                                    isLightTheme,
+                                )
                             }
                         }
-                        else -> Modifier.background(StickyKeysTheme.colors.background)
+                        else -> {
+                            Modifier.drawBehind {
+                                drawRect(color = bgColor)
+                                ThemeDecorations.drawPanelBackground(
+                                    this,
+                                    decorationId,
+                                    isLightTheme,
+                                )
+                            }
+                        }
                     }
                 val stripColor =
                     StickyKeysTheme.roleColors.toolbarSurface ?: StickyKeysTheme.colors.surface
@@ -599,7 +617,9 @@ fun TypingKeyboardView(
                                         } else {
                                             "Incognito: typing is not being learned"
                                         },
-                                    tint = StickyKeysTheme.colors.onSurfaceVariant,
+                                    tint =
+                                        StickyKeysTheme.roleColors.toolbarFg
+                                            ?: StickyKeysTheme.colors.onSurfaceVariant,
                                     modifier =
                                         Modifier
                                             .padding(end = 8.dp)
@@ -1232,7 +1252,8 @@ private fun SuggestionAndVoiceStrip(
                         if (isListening) {
                             StickyKeysTheme.colors.primary
                         } else {
-                            StickyKeysTheme.colors.onSurfaceVariant
+                            StickyKeysTheme.roleColors.toolbarFg
+                                ?: StickyKeysTheme.colors.onSurfaceVariant
                         },
                     modifier = Modifier.size(18.dp),
                 )

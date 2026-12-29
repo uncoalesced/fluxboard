@@ -1,0 +1,62 @@
+{
+  "id": "preset_kawaii_paw_light",
+  "name": "Kawaii Paw",
+  "isLight": true,
+  "typeScale": "MEDIUM",
+  "category": "Pastel & Minimal",
+  "decorationId": "kawaii_paw",
+  "colors": {
+    "primary": "#FFC82D65",
+    "primaryVariant": "#FFA82150",
+    "secondary": "#FFF5EDF0",
+    "background": "#FFECECEF",
+    "surface": "#FFFFFFFF",
+    "surfaceVariant": "#FFF9ECF0",
+    "error": "#FFD32F4F",
+    "onPrimary": "#FFFFFFFF",
+    "onSecondary": "#FF241E28",
+    "onBackground": "#FF1F1D24",
+    "onSurface": "#FF1F1D24",
+    "onSurfaceVariant": "#FF472936",
+    "onError": "#FFFFFFFF",
+    "accentText": "#FF9E1F50",
+    "onAccentText": "#FFFFFFFF",
+    "outline": "#FFC7C4CE"
+  },
+  "keyStyle": {
+    "capStyle": "BEVEL_3D",
+    "cornerRadiusDp": 9.0,
+    "bevelDepthDp": 3.2,
+    "neonGlowRadiusDp": 0.0,
+    "borderEnabled": true,
+    "borderColor": "#FFD4D1DA",
+    "borderOpacity": 0.85,
+    "borderWidth": 0.9,
+    "hazeColor": "#FF8B8894",
+    "hazeOpacity": 0.18,
+    "hazeRadius": 3.0,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0
+  },
+  "backgroundGradientAngle": 180.0,
+  "backgroundGradientColors": [
+    "#FFF2F2F5",
+    "#FFE4E5EA"
+  ],
+  "roleColors": {
+    "shiftBg": "#FFFDF7F9",
+    "shiftFg": "#FF32252C",
+    "backspaceBg": "#FFFDF7F9",
+    "backspaceFg": "#FF32252C",
+    "enterBg": "#FFC82D65",
+    "enterFg": "#FFFFFFFF",
+    "spacebarBg": "#FFFFFFFF",
+    "spacebarFg": "#FF32252C",
+    "modifierBg": "#FFF7F4F7",
+    "modifierFg": "#FF32252C",
+    "toolbarSurface": "#FFFCFAFB",
+    "toolbarFg": "#FF272128",
+    "toolbarAccent": "#FFC82D65"
+  }
+}

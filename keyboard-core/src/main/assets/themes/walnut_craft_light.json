@@ -1,0 +1,63 @@
+{
+  "id": "preset_walnut_craft_light",
+  "name": "Birch & Oak Craft",
+  "isLight": true,
+  "typeScale": "MEDIUM",
+  "category": "Retro",
+  "decorationId": "walnut_craft",
+  "colors": {
+    "primary": "#FF4E7FE0",
+    "primaryVariant": "#FF3764BD",
+    "secondary": "#FFDFCBB0",
+    "background": "#FFEDE2D0",
+    "surface": "#FFD9BC94",
+    "surfaceVariant": "#FFE4D3B7",
+    "error": "#FFC92A2A",
+    "onPrimary": "#FF060F21",
+    "onSecondary": "#FF241408",
+    "onBackground": "#FF241408",
+    "onSurface": "#FF241408",
+    "onSurfaceVariant": "#FF54361D",
+    "onError": "#FFFFFFFF",
+    "accentText": "#FF2953A8",
+    "onAccentText": "#FFFFFFFF",
+    "outline": "#FFB59870"
+  },
+  "keyStyle": {
+    "capStyle": "BEVEL_3D",
+    "cornerRadiusDp": 9.0,
+    "bevelDepthDp": 3.0,
+    "neonGlowRadiusDp": 0.0,
+    "borderEnabled": true,
+    "borderColor": "#FFB09166",
+    "borderOpacity": 0.65,
+    "borderWidth": 0.9,
+    "hazeColor": "#FF8C6E48",
+    "hazeOpacity": 0.16,
+    "hazeRadius": 2.5,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0
+  },
+  "backgroundGradientAngle": 180.0,
+  "backgroundGradientColors": [
+    "#FFF2E8D8",
+    "#FFE5D5BC"
+  ],
+  "roleColors": {
+    "shiftBg": "#FFCBB089",
+    "shiftFg": "#FF241408",
+    "backspaceBg": "#FFCBB089",
+    "backspaceFg": "#FF241408",
+    "enterBg": "#FF4E7FE0",
+    "enterFg": "#FF060F21",
+    "spacebarBg": "#FFD8BD96",
+    "spacebarFg": "#FF241408",
+    "spacebarGradientEnd": "#FFC6A476",
+    "modifierBg": "#FFCBB089",
+    "modifierFg": "#FF241408",
+    "toolbarSurface": "#FFF5EDE0",
+    "toolbarFg": "#FF241408",
+    "toolbarAccent": "#FF4E7FE0"
+  }
+}

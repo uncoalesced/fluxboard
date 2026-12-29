@@ -16,25 +16,35 @@ data class BackgroundGradient(
 @Immutable
 data class KeyRoleColors(
     val shiftBg: Color? = null,
+    val shiftFg: Color? = null,
     val backspaceBg: Color? = null,
+    val backspaceFg: Color? = null,
     val enterBg: Color? = null,
     val enterFg: Color? = null,
     val spacebarBg: Color? = null,
+    val spacebarFg: Color? = null,
     val spacebarGradientEnd: Color? = null,
     val modifierBg: Color? = null,
+    val modifierFg: Color? = null,
     val toolbarSurface: Color? = null,
+    val toolbarFg: Color? = null,
     val toolbarAccent: Color? = null,
 ) {
     fun toJson(): JSONObject =
         JSONObject().apply {
             shiftBg?.let { put("shiftBg", hexOf(it)) }
+            shiftFg?.let { put("shiftFg", hexOf(it)) }
             backspaceBg?.let { put("backspaceBg", hexOf(it)) }
+            backspaceFg?.let { put("backspaceFg", hexOf(it)) }
             enterBg?.let { put("enterBg", hexOf(it)) }
             enterFg?.let { put("enterFg", hexOf(it)) }
             spacebarBg?.let { put("spacebarBg", hexOf(it)) }
+            spacebarFg?.let { put("spacebarFg", hexOf(it)) }
             spacebarGradientEnd?.let { put("spacebarGradientEnd", hexOf(it)) }
             modifierBg?.let { put("modifierBg", hexOf(it)) }
+            modifierFg?.let { put("modifierFg", hexOf(it)) }
             toolbarSurface?.let { put("toolbarSurface", hexOf(it)) }
+            toolbarFg?.let { put("toolbarFg", hexOf(it)) }
             toolbarAccent?.let { put("toolbarAccent", hexOf(it)) }
         }
 
@@ -43,13 +53,18 @@ data class KeyRoleColors(
             if (json == null) return KeyRoleColors()
             return KeyRoleColors(
                 shiftBg = json.optHexColor("shiftBg"),
+                shiftFg = json.optHexColor("shiftFg"),
                 backspaceBg = json.optHexColor("backspaceBg"),
+                backspaceFg = json.optHexColor("backspaceFg"),
                 enterBg = json.optHexColor("enterBg"),
                 enterFg = json.optHexColor("enterFg"),
                 spacebarBg = json.optHexColor("spacebarBg"),
+                spacebarFg = json.optHexColor("spacebarFg"),
                 spacebarGradientEnd = json.optHexColor("spacebarGradientEnd"),
                 modifierBg = json.optHexColor("modifierBg"),
+                modifierFg = json.optHexColor("modifierFg"),
                 toolbarSurface = json.optHexColor("toolbarSurface"),
+                toolbarFg = json.optHexColor("toolbarFg"),
                 toolbarAccent = json.optHexColor("toolbarAccent"),
             )
         }

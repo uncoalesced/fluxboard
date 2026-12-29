@@ -1,0 +1,62 @@
+{
+  "id": "preset_cocoa_frost_light",
+  "name": "Cocoa Frost",
+  "isLight": true,
+  "typeScale": "MEDIUM",
+  "category": "Pastel & Minimal",
+  "decorationId": "cocoa_frost",
+  "colors": {
+    "primary": "#FF7A4B47",
+    "primaryVariant": "#FF5E3633",
+    "secondary": "#FFE6D6CF",
+    "background": "#FFEDE0DA",
+    "surface": "#FFCBB8B4",
+    "surfaceVariant": "#FFBFAAA6",
+    "error": "#FFC92A42",
+    "onPrimary": "#FFFFFFFF",
+    "onSecondary": "#FF201413",
+    "onBackground": "#FF201413",
+    "onSurface": "#FF1A1110",
+    "onSurfaceVariant": "#FF291B19",
+    "onError": "#FFFFFFFF",
+    "accentText": "#FF5B2623",
+    "onAccentText": "#FFFFFFFF",
+    "outline": "#FF8C726E"
+  },
+  "keyStyle": {
+    "capStyle": "ROUNDED",
+    "cornerRadiusDp": 11.0,
+    "bevelDepthDp": 0.0,
+    "neonGlowRadiusDp": 0.0,
+    "borderEnabled": true,
+    "borderColor": "#FF4A3634",
+    "borderOpacity": 0.90,
+    "borderWidth": 1.1,
+    "hazeColor": "#FF5A403C",
+    "hazeOpacity": 0.16,
+    "hazeRadius": 2.5,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0
+  },
+  "backgroundGradientAngle": 145.0,
+  "backgroundGradientColors": [
+    "#FFF2E7E1",
+    "#FFE3CFC6"
+  ],
+  "roleColors": {
+    "shiftBg": "#FFBFAAA6",
+    "shiftFg": "#FF1A1110",
+    "backspaceBg": "#FFBFAAA6",
+    "backspaceFg": "#FF1A1110",
+    "enterBg": "#FF7F514D",
+    "enterFg": "#FFFFFFFF",
+    "spacebarBg": "#FFCBB8B4",
+    "spacebarFg": "#FF1A1110",
+    "modifierBg": "#FFBAA4A0",
+    "modifierFg": "#FF1A1110",
+    "toolbarSurface": "#FFF5ECE7",
+    "toolbarFg": "#FF231716",
+    "toolbarAccent": "#FF7A4B47"
+  }
+}

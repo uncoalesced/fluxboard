@@ -236,7 +236,12 @@ internal fun QuickAccessRow(
                         Icon(
                             painter = painterResource(action.icon),
                             contentDescription = null,
-                            tint = if (on) palette.onPrimary else palette.onSurface,
+                            tint =
+                                if (on) {
+                                    palette.onPrimary
+                                } else {
+                                    StickyKeysTheme.roleColors.toolbarFg ?: palette.onSurface
+                                },
                             modifier = Modifier.size(21.dp),
                         )
                     }
@@ -287,6 +292,7 @@ internal fun MediaRow(
 
     val roleColors = StickyKeysTheme.roleColors
     val capsuleBg = roleColors.toolbarSurface ?: palette.surface
+    val capsuleFg = roleColors.toolbarFg
     val capsuleAccent = roleColors.toolbarAccent ?: palette.primary
     val capsuleBorder = palette.outline.copy(alpha = 0.55f)
 
@@ -321,7 +327,7 @@ internal fun MediaRow(
                 Icon(
                     painter = painterResource(R.drawable.ic_media_previous),
                     contentDescription = null,
-                    tint = palette.onSurface,
+                    tint = capsuleFg ?: palette.onSurface,
                     modifier = Modifier.size(19.dp),
                 )
             }
@@ -370,7 +376,7 @@ internal fun MediaRow(
                 Icon(
                     painter = painterResource(R.drawable.ic_media_next),
                     contentDescription = null,
-                    tint = palette.onSurface,
+                    tint = capsuleFg ?: palette.onSurface,
                     modifier = Modifier.size(19.dp),
                 )
             }
@@ -441,14 +447,14 @@ internal fun MediaRow(
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = null,
-                                tint = palette.onSurfaceVariant,
+                                tint = capsuleFg ?: palette.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp),
                             )
                         } else {
                             Icon(
                                 painter = painterResource(R.drawable.ic_volume_speaker),
                                 contentDescription = null,
-                                tint = palette.onSurfaceVariant,
+                                tint = capsuleFg ?: palette.onSurfaceVariant,
                                 modifier = Modifier.size(17.dp),
                             )
                         }
@@ -482,7 +488,7 @@ internal fun MediaRow(
                         Icon(
                             painter = painterResource(R.drawable.ic_volume_minus),
                             contentDescription = null,
-                            tint = palette.onSurface,
+                            tint = capsuleFg ?: palette.onSurface,
                             modifier = Modifier.size(17.dp),
                         )
                     }
@@ -492,7 +498,7 @@ internal fun MediaRow(
                             text = "$pct%",
                             fontFamily = FluxMono,
                             fontSize = 10.sp,
-                            color = palette.onSurfaceVariant,
+                            color = capsuleFg ?: palette.onSurfaceVariant,
                             maxLines = 1,
                             modifier = Modifier.padding(horizontal = 2.dp),
                         )

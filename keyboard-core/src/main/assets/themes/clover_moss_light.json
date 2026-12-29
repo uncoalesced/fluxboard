@@ -1,0 +1,63 @@
+{
+  "id": "preset_clover_moss_light",
+  "name": "Meadow Clover",
+  "isLight": true,
+  "typeScale": "MEDIUM",
+  "category": "Pastel & Minimal",
+  "decorationId": "clover_moss",
+  "colors": {
+    "primary": "#FF4E85DF",
+    "primaryVariant": "#FF3769BD",
+    "secondary": "#FFD0E2BE",
+    "background": "#FFEDF4E6",
+    "surface": "#FFC4DFA8",
+    "surfaceVariant": "#FFDCEAD0",
+    "error": "#FFC92A2A",
+    "onPrimary": "#FF061326",
+    "onSecondary": "#FF132611",
+    "onBackground": "#FF132611",
+    "onSurface": "#FF132611",
+    "onSurfaceVariant": "#FF304F2C",
+    "onError": "#FFFFFFFF",
+    "accentText": "#FF26539E",
+    "onAccentText": "#FFFFFFFF",
+    "outline": "#FF9EB88C"
+  },
+  "keyStyle": {
+    "capStyle": "BEVEL_3D",
+    "cornerRadiusDp": 11.0,
+    "bevelDepthDp": 2.8,
+    "neonGlowRadiusDp": 0.0,
+    "borderEnabled": true,
+    "borderColor": "#FF9BB886",
+    "borderOpacity": 0.65,
+    "borderWidth": 0.9,
+    "hazeColor": "#FF769460",
+    "hazeOpacity": 0.16,
+    "hazeRadius": 2.5,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0
+  },
+  "backgroundGradientAngle": 145.0,
+  "backgroundGradientColors": [
+    "#FFF2F8EC",
+    "#FFE2EED6"
+  ],
+  "roleColors": {
+    "shiftBg": "#FFC6DCBA",
+    "shiftFg": "#FF132611",
+    "backspaceBg": "#FFC6DCBA",
+    "backspaceFg": "#FF132611",
+    "enterBg": "#FF4E85DF",
+    "enterFg": "#FF061326",
+    "spacebarBg": "#FFB4D68E",
+    "spacebarFg": "#FF132611",
+    "spacebarGradientEnd": "#FF9CC572",
+    "modifierBg": "#FFC6DCBA",
+    "modifierFg": "#FF132611",
+    "toolbarSurface": "#FFF4F9EE",
+    "toolbarFg": "#FF132611",
+    "toolbarAccent": "#FF4E85DF"
+  }
+}

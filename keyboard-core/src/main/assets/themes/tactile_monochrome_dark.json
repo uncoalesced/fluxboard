@@ -1,0 +1,61 @@
+{
+  "id": "preset_tactile_monochrome_dark",
+  "name": "Tactile Monochrome",
+  "isLight": false,
+  "typeScale": "MEDIUM",
+  "category": "Essentials",
+  "colors": {
+    "primary": "#FFE4E6EC",
+    "primaryVariant": "#FFC8CCD6",
+    "secondary": "#FF202024",
+    "background": "#FF2A2A2D",
+    "surface": "#FFF2F2F5",
+    "surfaceVariant": "#FF76767A",
+    "error": "#FFFF5C7A",
+    "onPrimary": "#FF111216",
+    "onSecondary": "#FFFFFFFF",
+    "onBackground": "#FFF5F5F7",
+    "onSurface": "#FF000000",
+    "onSurfaceVariant": "#FFFFFFFF",
+    "onError": "#FF141418",
+    "accentText": "#FFFFFFFF",
+    "onAccentText": "#FF141418",
+    "outline": "#FF5C5C64"
+  },
+  "keyStyle": {
+    "capStyle": "BEVEL_3D",
+    "cornerRadiusDp": 6.0,
+    "bevelDepthDp": 3.5,
+    "neonGlowRadiusDp": 0.0,
+    "borderEnabled": true,
+    "borderColor": "#FF5C5C64",
+    "borderOpacity": 0.70,
+    "borderWidth": 0.8,
+    "hazeColor": "#FF000000",
+    "hazeOpacity": 0.26,
+    "hazeRadius": 3.0,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0
+  },
+  "backgroundGradientAngle": 180.0,
+  "backgroundGradientColors": [
+    "#FF2E2E32",
+    "#FF242428"
+  ],
+  "roleColors": {
+    "shiftBg": "#FF202024",
+    "shiftFg": "#FFFFFFFF",
+    "backspaceBg": "#FF202024",
+    "backspaceFg": "#FFFFFFFF",
+    "enterBg": "#FF1C1C20",
+    "enterFg": "#FFFFFFFF",
+    "spacebarBg": "#FFF2F2F5",
+    "spacebarFg": "#FF000000",
+    "modifierBg": "#FF202024",
+    "modifierFg": "#FFFFFFFF",
+    "toolbarSurface": "#FF242428",
+    "toolbarFg": "#FFF5F5F7",
+    "toolbarAccent": "#FFE4E6EC"
+  }
+}

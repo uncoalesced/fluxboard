@@ -1,0 +1,61 @@
+{
+  "id": "preset_crimson_obsidian_light",
+  "name": "Crimson Ivory",
+  "isLight": true,
+  "typeScale": "MEDIUM",
+  "category": "Inspired",
+  "colors": {
+    "primary": "#FFD9160B",
+    "primaryVariant": "#FFA61008",
+    "secondary": "#FFE8D4D4",
+    "background": "#FFF8EEEE",
+    "surface": "#FFFFFFFF",
+    "surfaceVariant": "#FFE8D4D4",
+    "error": "#FFDC2626",
+    "onPrimary": "#FFFFFFFF",
+    "onSecondary": "#FF24090A",
+    "onBackground": "#FF24090A",
+    "onSurface": "#FF24090A",
+    "onSurfaceVariant": "#FF541416",
+    "onError": "#FFFFFFFF",
+    "accentText": "#FF9E1008",
+    "onAccentText": "#FFFFFFFF",
+    "outline": "#FFC98A8A"
+  },
+  "keyStyle": {
+    "capStyle": "ROUNDED",
+    "cornerRadiusDp": 9.0,
+    "bevelDepthDp": 0.0,
+    "neonGlowRadiusDp": 0.0,
+    "borderEnabled": true,
+    "borderColor": "#FFC82820",
+    "borderOpacity": 0.72,
+    "borderWidth": 1.0,
+    "hazeColor": "#FF6E0C0C",
+    "hazeOpacity": 0.16,
+    "hazeRadius": 2.5,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0
+  },
+  "backgroundGradientAngle": 135.0,
+  "backgroundGradientColors": [
+    "#FFFAF2F2",
+    "#FFF2E2E2"
+  ],
+  "roleColors": {
+    "shiftBg": "#FFB81D15",
+    "shiftFg": "#FFFFFFFF",
+    "backspaceBg": "#FFB81D15",
+    "backspaceFg": "#FFFFFFFF",
+    "enterBg": "#FFD9160B",
+    "enterFg": "#FFFFFFFF",
+    "spacebarBg": "#FFFFFFFF",
+    "spacebarFg": "#FF24090A",
+    "modifierBg": "#FFB81D15",
+    "modifierFg": "#FFFFFFFF",
+    "toolbarSurface": "#FFF3E4E4",
+    "toolbarFg": "#FF24090A",
+    "toolbarAccent": "#FFD9160B"
+  }
+}

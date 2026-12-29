@@ -1,0 +1,63 @@
+{
+  "id": "preset_lemon_crate_light",
+  "name": "Lemon Orchard",
+  "isLight": true,
+  "typeScale": "MEDIUM",
+  "category": "Inspired",
+  "decorationId": "lemon_crate",
+  "colors": {
+    "primary": "#FF5C8BE0",
+    "primaryVariant": "#FF416EC4",
+    "secondary": "#FFEBE2C8",
+    "background": "#FFF7F2E2",
+    "surface": "#FFF4DC5E",
+    "surfaceVariant": "#FFE8DFC5",
+    "error": "#FFC92A2A",
+    "onPrimary": "#FF071329",
+    "onSecondary": "#FF231B04",
+    "onBackground": "#FF231B04",
+    "onSurface": "#FF231B04",
+    "onSurfaceVariant": "#FF54492C",
+    "onError": "#FFFFFFFF",
+    "accentText": "#FF2D58A8",
+    "onAccentText": "#FFFFFFFF",
+    "outline": "#FFC9BC96"
+  },
+  "keyStyle": {
+    "capStyle": "BEVEL_3D",
+    "cornerRadiusDp": 11.0,
+    "bevelDepthDp": 3.4,
+    "neonGlowRadiusDp": 0.0,
+    "borderEnabled": true,
+    "borderColor": "#FFD4C598",
+    "borderOpacity": 0.65,
+    "borderWidth": 0.9,
+    "hazeColor": "#FFB09E72",
+    "hazeOpacity": 0.16,
+    "hazeRadius": 2.5,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0
+  },
+  "backgroundGradientAngle": 180.0,
+  "backgroundGradientColors": [
+    "#FFF9F5E8",
+    "#FFEFE6CA"
+  ],
+  "roleColors": {
+    "shiftBg": "#FFE6DBC0",
+    "shiftFg": "#FF231B04",
+    "backspaceBg": "#FFE6DBC0",
+    "backspaceFg": "#FF231B04",
+    "enterBg": "#FF5C8BE0",
+    "enterFg": "#FF071329",
+    "spacebarBg": "#FFF2D95C",
+    "spacebarFg": "#FF231B04",
+    "spacebarGradientEnd": "#FFE7C840",
+    "modifierBg": "#FFE6DBC0",
+    "modifierFg": "#FF231B04",
+    "toolbarSurface": "#FFFAF6EA",
+    "toolbarFg": "#FF231B04",
+    "toolbarAccent": "#FF5C8BE0"
+  }
+}

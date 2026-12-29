@@ -1,0 +1,62 @@
+{
+  "id": "preset_monochrome_sunbeam_dark",
+  "name": "Monochrome Sunbeam",
+  "isLight": false,
+  "typeScale": "MEDIUM",
+  "category": "Inspired",
+  "decorationId": "monochrome_sunbeam",
+  "colors": {
+    "primary": "#FFD6DBE2",
+    "primaryVariant": "#FFB5BCC6",
+    "secondary": "#FF2C2E32",
+    "background": "#FF1E1F22",
+    "surface": "#FF484B50",
+    "surfaceVariant": "#FF393B40",
+    "error": "#FFFF6B81",
+    "onPrimary": "#FF16181B",
+    "onSecondary": "#FFF0F2F5",
+    "onBackground": "#FFF0F2F5",
+    "onSurface": "#FFF5F6F8",
+    "onSurfaceVariant": "#FFD4D7DD",
+    "onError": "#FF181A1D",
+    "accentText": "#FFE5E9EF",
+    "onAccentText": "#FF16181B",
+    "outline": "#FF6C7078"
+  },
+  "keyStyle": {
+    "capStyle": "GLASS_PILL",
+    "cornerRadiusDp": 10.0,
+    "bevelDepthDp": 0.0,
+    "neonGlowRadiusDp": 0.0,
+    "borderEnabled": true,
+    "borderColor": "#FF9A9FA8",
+    "borderOpacity": 0.30,
+    "borderWidth": 0.8,
+    "hazeColor": "#FF090A0C",
+    "hazeOpacity": 0.22,
+    "hazeRadius": 4.0,
+    "fillOpacity": 1.0,
+    "textOpacity": 1.0,
+    "backgroundImageOpacity": 1.0
+  },
+  "backgroundGradientAngle": 135.0,
+  "backgroundGradientColors": [
+    "#FF252629",
+    "#FF1B1C1E"
+  ],
+  "roleColors": {
+    "shiftBg": "#FF3C3E44",
+    "shiftFg": "#FFE8EAEE",
+    "backspaceBg": "#FF3C3E44",
+    "backspaceFg": "#FFE8EAEE",
+    "enterBg": "#FF565A62",
+    "enterFg": "#FFFFFFFF",
+    "spacebarBg": "#FF45484D",
+    "spacebarFg": "#FFE8EAEE",
+    "modifierBg": "#FF383A3F",
+    "modifierFg": "#FFE8EAEE",
+    "toolbarSurface": "#FF1A1B1E",
+    "toolbarFg": "#FFF3F5F8",
+    "toolbarAccent": "#FFD6DBE2"
+  }
+}

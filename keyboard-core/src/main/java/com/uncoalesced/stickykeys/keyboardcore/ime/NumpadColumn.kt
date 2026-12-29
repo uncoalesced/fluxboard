@@ -103,6 +103,7 @@ internal fun NumpadSymbolColumn(
     val palette = StickyKeysTheme.colors
     val shape = StickyKeysTheme.shapes.medium
     val keyStyle = StickyKeysTheme.keyStyle
+    val roleColors = StickyKeysTheme.roleColors
     val cellPadding = keyPaddingFor(LocalImePanelMetrics.current.keyScale, KEY_BASE_PADDING)
     val cellBackground =
         resolveKeyColors(
@@ -112,6 +113,7 @@ internal fun NumpadSymbolColumn(
             palette = palette,
             hasBackgroundImage = hasBackgroundImage,
             keyStyle = keyStyle,
+            roleColors = roleColors,
         )
     LazyColumn(modifier = modifier) {
         items(symbols) { symbol ->

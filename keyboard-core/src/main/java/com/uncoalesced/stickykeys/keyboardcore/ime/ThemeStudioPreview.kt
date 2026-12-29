@@ -36,6 +36,7 @@ import com.uncoalesced.stickykeys.keyboardcore.theme.BackgroundGradient
 import com.uncoalesced.stickykeys.keyboardcore.theme.FluxMono
 import com.uncoalesced.stickykeys.keyboardcore.theme.KeyboardTheme
 import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysTheme
+import com.uncoalesced.stickykeys.keyboardcore.theme.ThemeDecorations
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -116,8 +117,21 @@ fun ThemeStudioInteractivePreview(
                                     end = Offset(center.x + dx, center.y + dy),
                                 ),
                         )
+                        ThemeDecorations.drawPanelBackground(
+                            this,
+                            theme.decorationId,
+                            theme.isLight,
+                        )
                     }
-                else -> Modifier.background(theme.colors.background)
+                else ->
+                    Modifier.drawBehind {
+                        drawRect(color = theme.colors.background)
+                        ThemeDecorations.drawPanelBackground(
+                            this,
+                            theme.decorationId,
+                            theme.isLight,
+                        )
+                    }
             }
 
         Surface(
@@ -166,7 +180,7 @@ fun ThemeStudioInteractivePreview(
                         modifier = Modifier.fillMaxWidth().weight(1f),
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        listOf("q", "w", "e", "r", "t", "y").forEach { key ->
+                        listOf("q", "w", "e", "r", "t", "y").forEachIndexed { index, key ->
                             val c =
                                 resolveKeyColors(
                                     keyOutput = key,
@@ -190,6 +204,10 @@ fun ThemeStudioInteractivePreview(
                                 preferredCellWidthPx = 48f,
                                 availableWidthPx = previewWidthPx.toFloat(),
                                 onKeyPress = onPreviewKeyPress,
+                                rowIndex = 0,
+                                rowCount = 2,
+                                colIndex = index,
+                                colCount = 6,
                                 modifier = Modifier.weight(1f).fillMaxSize(),
                             )
                         }
@@ -233,6 +251,10 @@ fun ThemeStudioInteractivePreview(
                                     } else {
                                         null
                                     },
+                                rowIndex = 1,
+                                rowCount = 2,
+                                colIndex = -1,
+                                colCount = 0,
                                 modifier = Modifier.weight(weight).fillMaxSize(),
                             )
                         }
