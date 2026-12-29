@@ -13,20 +13,22 @@ import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
+import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
  * Implementation of [AnimatedStickerConverter] using a single sequential
  * MediaExtractor + MediaCodec pass (with MediaMetadataRetriever fallback),
- * [Gif89aWriter] streaming to a temp file for GIF encoding, and Android's
- * built-in WebP frame encoder muxed by our pure-Kotlin [AnimatedWebPMuxer].
+ * [Gif89aWriter] batched streaming to a temp file for GIF encoding, and
+ * Android's built-in WebP frame encoder muxed by our pure-Kotlin [AnimatedWebPMuxer].
  */
 @Singleton
 class AndroidAnimatedStickerConverter
@@ -65,6 +67,7 @@ class AndroidAnimatedStickerConverter
             onProgress: (Float) -> Unit,
         ): Result<ByteArray> =
             withContext(Dispatchers.IO) {
+                val totalStartNs = System.nanoTime()
                 val safeMaxDim = maxDimensionPx.coerceAtLeast(2)
                 val safeFps = fps.coerceIn(1, 30)
                 val durationMs = (endMs - startMs).coerceAtLeast(100L)
@@ -72,20 +75,42 @@ class AndroidAnimatedStickerConverter
                 val intervalMs = minOf(baseIntervalMs, (durationMs / 2L).coerceAtLeast(1L))
                 val frameCount = (durationMs / intervalMs).toInt().coerceAtLeast(MIN_FRAMES)
 
-                var reusablePixels: IntArray? = null
                 var tempGifFile: File? = null
                 var gifOutputStream: BufferedOutputStream? = null
                 var gifWriter: Gif89aWriter? = null
                 var gifCanvasWidth = 0
                 var gifCanvasHeight = 0
+                val gifBatch = ArrayList<Pair<IntArray, Int>>(GIF_BATCH_SIZE)
+                val gifPool = ArrayDeque<IntArray>(GIF_BATCH_SIZE)
                 val webpFrames = mutableListOf<ByteArray>()
                 var webpCanvasWidth = 0
                 var webpCanvasHeight = 0
+
+                var decodePath = "codec"
+                var encodeNs = 0L
+                var extractNs = 0L
+                var writeNs = 0L
+
+                fun acquireGifBuffer(size: Int): IntArray {
+                    val reused = gifPool.removeFirstOrNull()
+                    return if (reused != null && reused.size == size) reused else IntArray(size)
+                }
+
+                fun recycleGifBatchBuffers() {
+                    for ((buf, _) in gifBatch) {
+                        if (gifPool.size < GIF_BATCH_SIZE) {
+                            gifPool.addLast(buf)
+                        }
+                    }
+                    gifBatch.clear()
+                }
 
                 fun prepareEncoders() {
                     webpFrames.clear()
                     webpCanvasWidth = 0
                     webpCanvasHeight = 0
+                    gifBatch.clear()
+                    gifPool.clear()
                     gifWriter?.runCatching { close() }
                     gifWriter = null
                     gifOutputStream?.runCatching { close() }
@@ -94,88 +119,112 @@ class AndroidAnimatedStickerConverter
                     gifCanvasHeight = 0
                     tempGifFile?.delete()
                     tempGifFile = null
+                    encodeNs = 0L
                     if (targetFormat == FORMAT_GIF) {
                         tempGifFile = File.createTempFile("anim_sticker", ".gif", context.cacheDir)
                     }
                 }
 
-                fun encodeFrame(
+                fun ensureGifWriter(
+                    width: Int,
+                    height: Int,
+                ) {
+                    if (gifCanvasWidth == 0 || gifCanvasHeight == 0) {
+                        gifCanvasWidth = width
+                        gifCanvasHeight = height
+                        val file =
+                            checkNotNull(tempGifFile) { "GIF temp file not initialized" }
+                        val stream =
+                            BufferedOutputStream(file.outputStream(), IO_BUFFER_SIZE)
+                        gifOutputStream = stream
+                        gifWriter =
+                            Gif89aWriter(
+                                out = stream,
+                                width = gifCanvasWidth,
+                                height = gifCanvasHeight,
+                                loopForever = loopForever,
+                            )
+                    }
+                }
+
+                fun flushGifBatch() {
+                    if (gifBatch.isEmpty()) return
+                    val t0 = System.nanoTime()
+                    try {
+                        gifWriter?.writeFramesBatch(gifBatch)
+                    } finally {
+                        encodeNs += System.nanoTime() - t0
+                        recycleGifBatchBuffers()
+                    }
+                }
+
+                fun queueGifPixels(
+                    frameIndex: Int,
+                    pixels: IntArray,
+                    width: Int,
+                    height: Int,
+                ) {
+                    try {
+                        ensureGifWriter(width, height)
+                        val framePixels =
+                            if (width == gifCanvasWidth && height == gifCanvasHeight) {
+                                pixels
+                            } else {
+                                val target = acquireGifBuffer(gifCanvasWidth * gifCanvasHeight)
+                                scaleArgbNearest(
+                                    src = pixels,
+                                    srcWidth = width,
+                                    srcHeight = height,
+                                    dst = target,
+                                    dstWidth = gifCanvasWidth,
+                                    dstHeight = gifCanvasHeight,
+                                )
+                                target
+                            }
+                        gifBatch.add(framePixels to intervalMs.toInt())
+                        if (framePixels !== pixels && gifPool.size < GIF_BATCH_SIZE) {
+                            gifPool.addLast(pixels)
+                        }
+                        if (gifBatch.size >= GIF_BATCH_SIZE) {
+                            flushGifBatch()
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        throw EncoderException(e)
+                    }
+                    onProgress((frameIndex + 1).toFloat() / frameCount)
+                }
+
+                fun encodeWebPBitmapFrame(
                     frameIndex: Int,
                     scaledBmp: Bitmap,
                 ) {
                     val width = scaledBmp.width
                     val height = scaledBmp.height
                     try {
-                        if (targetFormat == FORMAT_GIF) {
-                            if (gifCanvasWidth == 0 || gifCanvasHeight == 0) {
-                                gifCanvasWidth = width
-                                gifCanvasHeight = height
-                                val file =
-                                    checkNotNull(tempGifFile) { "GIF temp file not initialized" }
-                                val stream =
-                                    BufferedOutputStream(file.outputStream(), IO_BUFFER_SIZE)
-                                gifOutputStream = stream
-                                gifWriter =
-                                    Gif89aWriter(
-                                        out = stream,
-                                        width = gifCanvasWidth,
-                                        height = gifCanvasHeight,
-                                        loopForever = loopForever,
-                                    )
-                            }
-                            val frameBmp =
-                                if (width == gifCanvasWidth && height == gifCanvasHeight) {
-                                    scaledBmp
-                                } else {
-                                    Bitmap.createScaledBitmap(
-                                        scaledBmp,
-                                        gifCanvasWidth,
-                                        gifCanvasHeight,
-                                        true,
-                                    )
-                                }
-                            try {
-                                val required = gifCanvasWidth * gifCanvasHeight
-                                val pixels =
-                                    reusablePixels?.takeIf { it.size == required }
-                                        ?: IntArray(required).also { reusablePixels = it }
-                                frameBmp.getPixels(
-                                    pixels,
-                                    0,
-                                    gifCanvasWidth,
-                                    0,
-                                    0,
-                                    gifCanvasWidth,
-                                    gifCanvasHeight,
+                        if (webpCanvasWidth == 0 || webpCanvasHeight == 0) {
+                            webpCanvasWidth = width
+                            webpCanvasHeight = height
+                        }
+                        val frameBmp =
+                            if (width == webpCanvasWidth && height == webpCanvasHeight) {
+                                scaledBmp
+                            } else {
+                                Bitmap.createScaledBitmap(
+                                    scaledBmp,
+                                    webpCanvasWidth,
+                                    webpCanvasHeight,
+                                    true,
                                 )
-                                gifWriter?.writeFrame(pixels, intervalMs.toInt())
-                            } finally {
-                                if (frameBmp !== scaledBmp && !frameBmp.isRecycled) {
-                                    frameBmp.recycle()
-                                }
                             }
-                        } else if (targetFormat == FORMAT_WEBP) {
-                            if (webpCanvasWidth == 0 || webpCanvasHeight == 0) {
-                                webpCanvasWidth = width
-                                webpCanvasHeight = height
-                            }
-                            val frameBmp =
-                                if (width == webpCanvasWidth && height == webpCanvasHeight) {
-                                    scaledBmp
-                                } else {
-                                    Bitmap.createScaledBitmap(
-                                        scaledBmp,
-                                        webpCanvasWidth,
-                                        webpCanvasHeight,
-                                        true,
-                                    )
-                                }
-                            try {
-                                webpFrames.add(encodeWebPFrame(frameBmp, DEFAULT_WEBP_QUALITY))
-                            } finally {
-                                if (frameBmp !== scaledBmp && !frameBmp.isRecycled) {
-                                    frameBmp.recycle()
-                                }
+                        try {
+                            val t0 = System.nanoTime()
+                            webpFrames.add(encodeWebPFrame(frameBmp, DEFAULT_WEBP_QUALITY))
+                            encodeNs += System.nanoTime() - t0
+                        } finally {
+                            if (frameBmp !== scaledBmp && !frameBmp.isRecycled) {
+                                frameBmp.recycle()
                             }
                         }
                     } catch (e: CancellationException) {
@@ -186,8 +235,54 @@ class AndroidAnimatedStickerConverter
                     onProgress((frameIndex + 1).toFloat() / frameCount)
                 }
 
+                fun encodeGifBitmapFrame(
+                    frameIndex: Int,
+                    scaledBmp: Bitmap,
+                ) {
+                    val width = scaledBmp.width
+                    val height = scaledBmp.height
+                    try {
+                        ensureGifWriter(width, height)
+                        val frameBmp =
+                            if (width == gifCanvasWidth && height == gifCanvasHeight) {
+                                scaledBmp
+                            } else {
+                                Bitmap.createScaledBitmap(
+                                    scaledBmp,
+                                    gifCanvasWidth,
+                                    gifCanvasHeight,
+                                    true,
+                                )
+                            }
+                        try {
+                            val pixels = acquireGifBuffer(gifCanvasWidth * gifCanvasHeight)
+                            frameBmp.getPixels(
+                                pixels,
+                                0,
+                                gifCanvasWidth,
+                                0,
+                                0,
+                                gifCanvasWidth,
+                                gifCanvasHeight,
+                            )
+                            queueGifPixels(frameIndex, pixels, gifCanvasWidth, gifCanvasHeight)
+                        } finally {
+                            if (frameBmp !== scaledBmp && !frameBmp.isRecycled) {
+                                frameBmp.recycle()
+                            }
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: EncoderException) {
+                        throw e
+                    } catch (e: Exception) {
+                        throw EncoderException(e)
+                    }
+                }
+
                 try {
                     prepareEncoders()
+                    val decodeStartNs = System.nanoTime()
                     var extractedFrames =
                         try {
                             decodeSequentially(
@@ -198,7 +293,10 @@ class AndroidAnimatedStickerConverter
                                 intervalMs = intervalMs,
                                 frameCount = frameCount,
                                 maxDim = safeMaxDim,
-                                onFrame = { index, bmp -> encodeFrame(index, bmp) },
+                                isGif = targetFormat == FORMAT_GIF,
+                                acquireGifBuffer = ::acquireGifBuffer,
+                                onGifFrame = ::queueGifPixels,
+                                onWebPFrame = ::encodeWebPBitmapFrame,
                             )
                         } catch (e: CancellationException) {
                             throw e
@@ -210,6 +308,7 @@ class AndroidAnimatedStickerConverter
 
                     if (extractedFrames < MIN_FRAMES) {
                         // Clean slate before falling back so partial codec frames never duplicate.
+                        decodePath = "retriever"
                         prepareEncoders()
                         extractedFrames =
                             decodeWithRetrieverFallback(
@@ -220,77 +319,127 @@ class AndroidAnimatedStickerConverter
                                 intervalMs = intervalMs,
                                 frameCount = frameCount,
                                 maxDim = safeMaxDim,
-                                onFrame = { index, bmp -> encodeFrame(index, bmp) },
+                                onFrame = { index, bmp ->
+                                    if (targetFormat == FORMAT_GIF) {
+                                        encodeGifBitmapFrame(index, bmp)
+                                    } else {
+                                        encodeWebPBitmapFrame(index, bmp)
+                                    }
+                                },
                             )
                     }
-
                     if (targetFormat == FORMAT_GIF) {
-                        val writer = gifWriter
-                        writer?.finish()
-                        writer?.close()
-                        gifWriter = null
-                        gifOutputStream?.runCatching { close() }
-                        gifOutputStream = null
-                        val gifFile = tempGifFile
-                        if (extractedFrames < MIN_FRAMES || gifFile == null || !gifFile.isFile) {
-                            Result.failure(
-                                IllegalStateException(
-                                    "Encoded GIF is not a valid multi-frame GIF89a " +
-                                        "(frames=$extractedFrames)",
-                                ),
-                            )
-                        } else {
-                            val bytes = gifFile.readBytes()
-                            val inspection = Gif89aInspector.inspect(bytes)
-                            if (inspection.isValidAnimatedGif) {
-                                Result.success(bytes)
-                            } else {
+                        flushGifBatch()
+                    }
+                    val decodeElapsedNs = System.nanoTime() - decodeStartNs
+                    extractNs = (decodeElapsedNs - encodeNs).coerceAtLeast(0L)
+
+                    val writeStartNs = System.nanoTime()
+                    val result =
+                        if (targetFormat == FORMAT_GIF) {
+                            val writer = gifWriter
+                            writer?.finish()
+                            writer?.close()
+                            gifWriter = null
+                            gifOutputStream?.runCatching { close() }
+                            gifOutputStream = null
+                            val gifFile = tempGifFile
+                            if (extractedFrames < MIN_FRAMES ||
+                                gifFile == null ||
+                                !gifFile.isFile
+                            ) {
                                 Result.failure(
                                     IllegalStateException(
                                         "Encoded GIF is not a valid multi-frame GIF89a " +
-                                            "(frames=${inspection.frameCount})",
+                                            "(frames=$extractedFrames)",
                                     ),
                                 )
+                            } else {
+                                val bytes = gifFile.readBytes()
+                                val inspection = Gif89aInspector.inspect(bytes)
+                                if (inspection.isValidAnimatedGif) {
+                                    Result.success(bytes)
+                                } else {
+                                    Result.failure(
+                                        IllegalStateException(
+                                            "Encoded GIF is not a valid multi-frame GIF89a " +
+                                                "(frames=${inspection.frameCount})",
+                                        ),
+                                    )
+                                }
+                            }
+                        } else {
+                            if (extractedFrames == 0 || webpFrames.isEmpty()) {
+                                Result.failure(
+                                    IllegalStateException(
+                                        "No frames could be extracted from the video",
+                                    ),
+                                )
+                            } else if (webpFrames.size < MIN_FRAMES) {
+                                Result.failure(
+                                    IllegalStateException(
+                                        "Animated WebP requires at least 2 extracted frames",
+                                    ),
+                                )
+                            } else {
+                                val webpBytes =
+                                    AnimatedWebPMuxer.mux(
+                                        frames = webpFrames,
+                                        canvasWidth = webpCanvasWidth,
+                                        canvasHeight = webpCanvasHeight,
+                                        frameDurationMs = intervalMs.toInt(),
+                                        loopCount = 0,
+                                    )
+                                if (isValidAnimatedWebP(webpBytes)) {
+                                    Result.success(webpBytes)
+                                } else {
+                                    Result.failure(
+                                        IllegalStateException(
+                                            "Encoder output is not a valid animated WebP",
+                                        ),
+                                    )
+                                }
                             }
                         }
-                    } else {
-                        if (extractedFrames == 0 || webpFrames.isEmpty()) {
-                            return@withContext Result.failure(
-                                IllegalStateException(
-                                    "No frames could be extracted from the video",
-                                ),
-                            )
-                        }
-                        if (webpFrames.size < MIN_FRAMES) {
-                            return@withContext Result.failure(
-                                IllegalStateException(
-                                    "Animated WebP requires at least 2 extracted frames",
-                                ),
-                            )
-                        }
-                        val webpBytes =
-                            AnimatedWebPMuxer.mux(
-                                frames = webpFrames,
-                                canvasWidth = webpCanvasWidth,
-                                canvasHeight = webpCanvasHeight,
-                                frameDurationMs = intervalMs.toInt(),
-                                loopCount = 0,
-                            )
-                        if (isValidAnimatedWebP(webpBytes)) {
-                            Result.success(webpBytes)
+                    writeNs = System.nanoTime() - writeStartNs
+                    val totalMs = (System.nanoTime() - totalStartNs) / 1_000_000L
+                    val extractMs = extractNs / 1_000_000L
+                    val encodeMs = encodeNs / 1_000_000L
+                    val writeMs = writeNs / 1_000_000L
+                    val msPerFrame =
+                        if (extractedFrames > 0) {
+                            totalMs.toDouble() / extractedFrames.toDouble()
                         } else {
-                            Result.failure(
-                                IllegalStateException(
-                                    "Encoder output is not a valid animated WebP",
-                                ),
-                            )
+                            0.0
                         }
+                    val outBytes = result.getOrNull()?.size ?: 0
+                    runCatching {
+                        Log.i(
+                            LOG_TAG,
+                            String.format(
+                                Locale.US,
+                                "convert fmt=%s path=%s frames=%d extractMs=%d encodeMs=%d " +
+                                    "writeMs=%d totalMs=%d msPerFrame=%.2f bytes=%d",
+                                targetFormat,
+                                decodePath,
+                                extractedFrames,
+                                extractMs,
+                                encodeMs,
+                                writeMs,
+                                totalMs,
+                                msPerFrame,
+                                outBytes,
+                            ),
+                        )
                     }
+                    result
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     Result.failure(e)
                 } finally {
+                    gifBatch.clear()
+                    gifPool.clear()
                     gifWriter?.runCatching { close() }
                     gifOutputStream?.runCatching { close() }
                     tempGifFile?.delete()
@@ -306,7 +455,10 @@ class AndroidAnimatedStickerConverter
             intervalMs: Long,
             frameCount: Int,
             maxDim: Int,
-            onFrame: (Int, Bitmap) -> Unit,
+            isGif: Boolean,
+            acquireGifBuffer: (Int) -> IntArray,
+            onGifFrame: (Int, IntArray, Int, Int) -> Unit,
+            onWebPFrame: (Int, Bitmap) -> Unit,
         ): Int {
             val extractor = MediaExtractor()
             var codec: MediaCodec? = null
@@ -394,19 +546,40 @@ class AndroidAnimatedStickerConverter
                                 val image = decoder.getOutputImage(outIndex)
                                 if (image != null) {
                                     try {
-                                        val (bmp, buf) =
-                                            yuvImageToScaledBitmap(
-                                                image = image,
-                                                maxDim = maxDim,
-                                                rotationDegrees = rotationDegrees,
-                                                reusablePixels = reusableYuvPixels,
-                                            )
-                                        reusableYuvPixels = buf
-                                        try {
-                                            onFrame(extractedFrames, bmp)
+                                        if (isGif) {
+                                            val crop = image.cropRect
+                                            val (outW, outH) =
+                                                computeRotatedOutputDims(
+                                                    srcW = crop.width().coerceAtLeast(1),
+                                                    srcH = crop.height().coerceAtLeast(1),
+                                                    maxDim = maxDim,
+                                                    rotationDegrees = rotationDegrees,
+                                                )
+                                            val targetBuf = acquireGifBuffer(outW * outH)
+                                            val (pixels, w, h) =
+                                                yuvImageToScaledArgbPixels(
+                                                    image = image,
+                                                    maxDim = maxDim,
+                                                    rotationDegrees = rotationDegrees,
+                                                    targetBuffer = targetBuf,
+                                                )
+                                            onGifFrame(extractedFrames, pixels, w, h)
                                             extractedFrames++
-                                        } finally {
-                                            bmp.recycle()
+                                        } else {
+                                            val (bmp, buf) =
+                                                yuvImageToScaledBitmap(
+                                                    image = image,
+                                                    maxDim = maxDim,
+                                                    rotationDegrees = rotationDegrees,
+                                                    reusablePixels = reusableYuvPixels,
+                                                )
+                                            reusableYuvPixels = buf
+                                            try {
+                                                onWebPFrame(extractedFrames, bmp)
+                                                extractedFrames++
+                                            } finally {
+                                                bmp.recycle()
+                                            }
                                         }
                                     } finally {
                                         image.close()
@@ -507,6 +680,83 @@ class AndroidAnimatedStickerConverter
             return -1
         }
 
+        /**
+         * Converts, scales, and rotates a `YUV_420_888` [Image] directly into a packed
+         * ARGB `IntArray` with zero intermediate `Bitmap` allocations.
+         */
+        internal fun yuvImageToScaledArgbPixels(
+            image: Image,
+            maxDim: Int,
+            rotationDegrees: Int,
+            targetBuffer: IntArray?,
+        ): Triple<IntArray, Int, Int> {
+            if (image.format != ImageFormat.YUV_420_888) {
+                throw IllegalStateException("Unsupported codec image format: ${image.format}")
+            }
+            val crop = image.cropRect
+            val srcW = crop.width().coerceAtLeast(1)
+            val srcH = crop.height().coerceAtLeast(1)
+            val ratio = minOf(1f, maxDim.toFloat() / maxOf(srcW, srcH))
+            val scaledW = (srcW * ratio).toInt().coerceAtLeast(1)
+            val scaledH = (srcH * ratio).toInt().coerceAtLeast(1)
+            val rot = normalizeRotation(rotationDegrees)
+            val outW = if (rot == 90 || rot == 270) scaledH else scaledW
+            val outH = if (rot == 90 || rot == 270) scaledW else scaledH
+
+            val needed = outW * outH
+            val pixels = targetBuffer?.takeIf { it.size == needed } ?: IntArray(needed)
+
+            val yPlane = image.planes[0]
+            val uPlane = image.planes[1]
+            val vPlane = image.planes[2]
+            val yBuf = yPlane.buffer
+            val uBuf = uPlane.buffer
+            val vBuf = vPlane.buffer
+            val yRowStride = yPlane.rowStride
+            val yPixStride = yPlane.pixelStride
+            val uRowStride = uPlane.rowStride
+            val uPixStride = uPlane.pixelStride
+            val vRowStride = vPlane.rowStride
+            val vPixStride = vPlane.pixelStride
+
+            for (oy in 0 until outH) {
+                val outRowOffset = oy * outW
+                for (ox in 0 until outW) {
+                    val ux =
+                        when (rot) {
+                            90 -> oy
+                            180 -> scaledW - 1 - ox
+                            270 -> scaledW - 1 - oy
+                            else -> ox
+                        }
+                    val uy =
+                        when (rot) {
+                            90 -> scaledH - 1 - ox
+                            180 -> scaledH - 1 - oy
+                            270 -> ox
+                            else -> oy
+                        }
+                    val sy = crop.top + (uy * srcH) / scaledH
+                    val sx = crop.left + (ux * srcW) / scaledW
+                    val uvRow = sy shr 1
+                    val uvCol = sx shr 1
+                    val y = (yBuf.get(sy * yRowStride + sx * yPixStride).toInt() and 0xFF) - 16
+                    val u =
+                        (uBuf.get(uvRow * uRowStride + uvCol * uPixStride).toInt() and 0xFF) - 128
+                    val v =
+                        (vBuf.get(uvRow * vRowStride + uvCol * vPixStride).toInt() and 0xFF) - 128
+                    val y1192 = 1192 * maxOf(0, y)
+                    val r = (y1192 + 1634 * v).shr(10).coerceIn(0, 255)
+                    val g = (y1192 - 833 * v - 400 * u).shr(10).coerceIn(0, 255)
+                    val b = (y1192 + 2066 * u).shr(10).coerceIn(0, 255)
+                    pixels[outRowOffset + ox] =
+                        (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+                }
+            }
+
+            return Triple(pixels, outW, outH)
+        }
+
         private fun yuvImageToScaledBitmap(
             image: Image,
             maxDim: Int,
@@ -563,7 +813,7 @@ class AndroidAnimatedStickerConverter
             }
 
             val base = Bitmap.createBitmap(pixels, outW, outH, Bitmap.Config.ARGB_8888)
-            val normalizedRot = ((rotationDegrees % 360) + 360) % 360
+            val normalizedRot = normalizeRotation(rotationDegrees)
             if (normalizedRot == 0) {
                 return base to pixels
             }
@@ -593,13 +843,112 @@ class AndroidAnimatedStickerConverter
         ) : RuntimeException(cause)
 
         companion object {
+            private const val LOG_TAG = "FluxBoardGif"
             private const val FORMAT_GIF = "image/gif"
             private const val FORMAT_WEBP = "image/webp"
             private const val MIN_FRAMES = 2
+            private const val GIF_BATCH_SIZE = 8
             private const val IO_BUFFER_SIZE = 65_536
-            private const val CODEC_TIMEOUT_US = 10_000L
-            private const val MAX_STALL_ITERATIONS = 50
+            private const val CODEC_TIMEOUT_US = 5_000L
+            private const val MAX_STALL_ITERATIONS = 150
             private const val DEFAULT_WEBP_QUALITY = 80
+
+            internal fun normalizeRotation(rotationDegrees: Int): Int {
+                val mod = ((rotationDegrees % 360) + 360) % 360
+                return when (mod) {
+                    90, 180, 270 -> mod
+                    else -> 0
+                }
+            }
+
+            internal fun computeRotatedOutputDims(
+                srcW: Int,
+                srcH: Int,
+                maxDim: Int,
+                rotationDegrees: Int,
+            ): Pair<Int, Int> {
+                val safeW = srcW.coerceAtLeast(1)
+                val safeH = srcH.coerceAtLeast(1)
+                val safeMax = maxDim.coerceAtLeast(1)
+                val ratio = minOf(1f, safeMax.toFloat() / maxOf(safeW, safeH))
+                val scaledW = (safeW * ratio).toInt().coerceAtLeast(1)
+                val scaledH = (safeH * ratio).toInt().coerceAtLeast(1)
+                val rot = normalizeRotation(rotationDegrees)
+                return if (rot == 90 || rot == 270) scaledH to scaledW else scaledW to scaledH
+            }
+
+            /**
+             * Pure-JVM helper for scaling and rotating (`0`/`90`/`180`/`270` clockwise) a
+             * packed ARGB frame into [targetBuffer] when its size matches the output canvas.
+             */
+            internal fun copyScaledRotatedArgb(
+                srcArgb: IntArray,
+                srcWidth: Int,
+                srcHeight: Int,
+                maxDim: Int,
+                rotationDegrees: Int,
+                targetBuffer: IntArray? = null,
+            ): Triple<IntArray, Int, Int> {
+                require(srcWidth > 0 && srcHeight > 0) {
+                    "Source dimensions must be positive: ${srcWidth}x$srcHeight"
+                }
+                require(srcArgb.size.toLong() == srcWidth.toLong() * srcHeight.toLong()) {
+                    "srcArgb length ${srcArgb.size} != ${srcWidth}x$srcHeight"
+                }
+                val safeMax = maxDim.coerceAtLeast(1)
+                val ratio = minOf(1f, safeMax.toFloat() / maxOf(srcWidth, srcHeight))
+                val scaledW = (srcWidth * ratio).toInt().coerceAtLeast(1)
+                val scaledH = (srcHeight * ratio).toInt().coerceAtLeast(1)
+                val rot = normalizeRotation(rotationDegrees)
+                val outW = if (rot == 90 || rot == 270) scaledH else scaledW
+                val outH = if (rot == 90 || rot == 270) scaledW else scaledH
+
+                val needed = outW * outH
+                val out = targetBuffer?.takeIf { it.size == needed } ?: IntArray(needed)
+
+                for (oy in 0 until outH) {
+                    val outRow = oy * outW
+                    for (ox in 0 until outW) {
+                        val ux =
+                            when (rot) {
+                                90 -> oy
+                                180 -> scaledW - 1 - ox
+                                270 -> scaledW - 1 - oy
+                                else -> ox
+                            }
+                        val uy =
+                            when (rot) {
+                                90 -> scaledH - 1 - ox
+                                180 -> scaledH - 1 - oy
+                                270 -> ox
+                                else -> oy
+                            }
+                        val sy = (uy * srcHeight) / scaledH
+                        val sx = (ux * srcWidth) / scaledW
+                        out[outRow + ox] = srcArgb[sy * srcWidth + sx]
+                    }
+                }
+                return Triple(out, outW, outH)
+            }
+
+            private fun scaleArgbNearest(
+                src: IntArray,
+                srcWidth: Int,
+                srcHeight: Int,
+                dst: IntArray,
+                dstWidth: Int,
+                dstHeight: Int,
+            ) {
+                for (oy in 0 until dstHeight) {
+                    val sy = (oy * srcHeight) / dstHeight
+                    val srcRow = sy * srcWidth
+                    val dstRow = oy * dstWidth
+                    for (ox in 0 until dstWidth) {
+                        val sx = (ox * srcWidth) / dstWidth
+                        dst[dstRow + ox] = src[srcRow + sx]
+                    }
+                }
+            }
 
             private fun encodeWebPFrame(
                 bitmap: Bitmap,

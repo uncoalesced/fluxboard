@@ -2105,6 +2105,9 @@ class TypingViewModel
             currentWord = ""
             _suggestions.value = emptyList()
             _emojiSuggestions.value = emptyList()
+            if (!incognitoState.active.value && !_fieldKind.value.isSensitive) {
+                keyboardPreferences.recordEmojiUse(glyph, freezeOrder = false)
+            }
             if (replacedWord.isNotBlank() &&
                 !incognitoState.active.value &&
                 !_fieldKind.value.isSensitive &&

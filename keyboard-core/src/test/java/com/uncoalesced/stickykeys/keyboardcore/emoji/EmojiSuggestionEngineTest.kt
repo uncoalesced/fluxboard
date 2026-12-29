@@ -15,6 +15,7 @@ import com.uncoalesced.stickykeys.keyboardcore.theme.ThemeManager
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,6 +40,9 @@ class EmojiSuggestionEngineTest {
     private val heartGlyph = "\u2764\uFE0F"
     private val grinGlyph = "\uD83D\uDE00"
     private val smileGlyph = "\uD83D\uDE0A"
+    private val hundredGlyph = String(Character.toChars(0x1F4AF))
+    private val eighteenGlyph = String(Character.toChars(0x1F51E))
+    private val numbersGlyph = String(Character.toChars(0x1F522))
 
     private val sampleEngine =
         EmojiSuggestionEngine(
@@ -55,6 +59,12 @@ class EmojiSuggestionEngineTest {
                             ),
                             Emoji(smileGlyph, "0.6", "smiling face", listOf("happy", "warm")),
                             Emoji(heartGlyph, "1.1", "red heart", listOf("heart", "love")),
+                            Emoji(
+                                hundredGlyph,
+                                "0.6",
+                                "hundred points",
+                                listOf("100", "perfect", "facts"),
+                            ),
                         ),
                 ),
                 EmojiGroup(
@@ -69,6 +79,24 @@ class EmojiSuggestionEngineTest {
                     emoji =
                         listOf(
                             Emoji(pizzaGlyph, "0.6", "pizza", listOf("slice", "cheese")),
+                        ),
+                ),
+                EmojiGroup(
+                    name = "Symbols",
+                    emoji =
+                        listOf(
+                            Emoji(
+                                eighteenGlyph,
+                                "0.6",
+                                "no one under eighteen",
+                                listOf("18", "age", "eighteen"),
+                            ),
+                            Emoji(
+                                numbersGlyph,
+                                "0.6",
+                                "input numbers",
+                                listOf("1234", "input", "numbers"),
+                            ),
                         ),
                 ),
             ),
@@ -94,8 +122,16 @@ class EmojiSuggestionEngineTest {
     }
 
     @Test
-    fun `ignores single character and non-letter queries`() {
+    fun `matches numeric queries such as 100 18 and 1234`() {
+        assertEquals(listOf(hundredGlyph), sampleEngine.suggestFor("100"))
+        assertEquals(listOf(eighteenGlyph), sampleEngine.suggestFor("18"))
+        assertEquals(listOf(numbersGlyph), sampleEngine.suggestFor("1234"))
+    }
+
+    @Test
+    fun `ignores single character and non-alphanumeric queries`() {
         assertTrue(sampleEngine.suggestFor("f").isEmpty())
+        assertTrue(sampleEngine.suggestFor("1").isEmpty())
         assertTrue(sampleEngine.suggestFor("").isEmpty())
         assertTrue(sampleEngine.suggestFor("123").isEmpty())
         assertTrue(sampleEngine.suggestFor("a@b").isEmpty())
@@ -111,6 +147,7 @@ class EmojiSuggestionEngineTest {
         suggestEmojisFlow: MutableStateFlow<Boolean>,
         autoCorrectFlow: MutableStateFlow<Boolean> = MutableStateFlow(true),
         privateModeFlow: MutableStateFlow<Boolean> = MutableStateFlow(false),
+        prefsOut: MutableList<KeyboardPreferences>? = null,
     ): TypingViewModel {
         val predictionEngine = mockk<PredictionEngine>(relaxed = true)
         coEvery { predictionEngine.getSuggestions(any(), any()) } returns
@@ -124,6 +161,7 @@ class EmojiSuggestionEngineTest {
         every { prefs.bloomTypeBiomechanicalLearning } returns MutableStateFlow(false)
         every { prefs.personalizedLearningEnabled } returns MutableStateFlow(true)
         every { prefs.englishVariantOverride } returns MutableStateFlow("auto")
+        prefsOut?.add(prefs)
         val vm =
             TypingViewModel(
                 predictionEngine = predictionEngine,
@@ -198,5 +236,50 @@ class EmojiSuggestionEngineTest {
             "fire".forEach { vm.onKeyPressed(it.toString()) }
             advanceUntilIdle()
             assertTrue(vm.emojiSuggestions.value.isEmpty())
+        }
+
+    @Test
+    fun `inline emoji suggestion tap records recent emoji immediately outside incognito`() =
+        runTest(testDispatcher) {
+            val prefsHolder = mutableListOf<KeyboardPreferences>()
+            val vm =
+                buildViewModel(
+                    suggestEmojisFlow = MutableStateFlow(true),
+                    prefsOut = prefsHolder,
+                )
+            val prefs = prefsHolder.single()
+
+            vm.onInputStarted(initialCapsMode = 0)
+            "fire".forEach { vm.onKeyPressed(it.toString()) }
+            advanceUntilIdle()
+            vm.onEmojiSuggestionSelected(fireGlyph)
+
+            verify(exactly = 1) { prefs.recordEmojiUse(fireGlyph, freezeOrder = false) }
+        }
+
+    @Test
+    fun `inline emoji suggestion tap is suppressed in incognito and sensitive fields`() =
+        runTest(testDispatcher) {
+            val prefsHolder = mutableListOf<KeyboardPreferences>()
+            val vm =
+                buildViewModel(
+                    suggestEmojisFlow = MutableStateFlow(true),
+                    prefsOut = prefsHolder,
+                )
+            val prefs = prefsHolder.single()
+
+            // Incognito field
+            vm.onInputStarted(initialCapsMode = 0, noPersonalizedLearning = true)
+            vm.onEmojiSuggestionSelected(fireGlyph)
+
+            // Password field
+            vm.onInputStarted(initialCapsMode = 0, fieldKind = FieldKind.PASSWORD)
+            vm.onEmojiSuggestionSelected(fireGlyph)
+
+            // Manual private mode
+            vm.onInputStarted(initialCapsMode = 0, fieldKind = FieldKind.PRIVATE)
+            vm.onEmojiSuggestionSelected(fireGlyph)
+
+            verify(exactly = 0) { prefs.recordEmojiUse(any(), any()) }
         }
 }

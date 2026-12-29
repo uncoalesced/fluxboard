@@ -9,8 +9,10 @@ import com.uncoalesced.stickykeys.stickercore.domain.repository.StickerRepositor
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -60,14 +62,20 @@ class EmojiSearchTest {
         Dispatchers.resetMain()
     }
 
-    private fun viewModel(): EmojiPickerViewModel {
+    private fun viewModel(
+        incognitoState: IncognitoState? = null,
+        recentFlow: MutableStateFlow<List<String>> = MutableStateFlow(emptyList()),
+        prefsOut: MutableList<KeyboardPreferences>? = null,
+    ): EmojiPickerViewModel {
         val stickers = mockk<StickerRepository>()
         every { stickers.getAllStickers() } returns flowOf(emptyList())
         val emoji = mockk<EmojiRepository>()
         coEvery { emoji.groups() } returns groups
         val prefs = mockk<KeyboardPreferences>(relaxed = true)
-        every { prefs.recentEmoji() } returns emptyList()
-        return EmojiPickerViewModel(stickers, emoji, prefs)
+        every { prefs.recentEmoji() } answers { recentFlow.value }
+        every { prefs.recentEmojiFlow } returns recentFlow
+        prefsOut?.add(prefs)
+        return EmojiPickerViewModel(stickers, emoji, prefs, incognitoState)
     }
 
     @Test
@@ -161,5 +169,32 @@ class EmojiSearchTest {
 
             assertEquals("", vm.searchQuery.value)
             assertEquals(groups, vm.filteredEmojiGroups.value)
+        }
+
+    @Test
+    fun `onEmojiUsed suppresses recording when incognito is active`() =
+        runTest(dispatcher) {
+            val incognito = IncognitoState().apply { set(true) }
+            val prefsHolder = mutableListOf<KeyboardPreferences>()
+            val vm = viewModel(incognitoState = incognito, prefsOut = prefsHolder)
+            val prefs = prefsHolder.single()
+
+            vm.onEmojiUsed(cat.glyph)
+            verify(exactly = 0) { prefs.recordEmojiUse(any(), any()) }
+
+            incognito.set(false)
+            vm.onEmojiUsed(cat.glyph)
+            verify(exactly = 1) { prefs.recordEmojiUse(cat.glyph) }
+        }
+
+    @Test
+    fun `recentEmoji mirrors live updates from recentEmojiFlow`() =
+        runTest(dispatcher) {
+            val recentFlow = MutableStateFlow(emptyList<String>())
+            val vm = viewModel(recentFlow = recentFlow)
+
+            recentFlow.value = listOf(cat.glyph, grinning.glyph)
+
+            assertEquals(listOf(cat.glyph, grinning.glyph), vm.recentEmoji.value)
         }
 }

@@ -124,4 +124,23 @@ class RecentEmojiOrderTest {
         p.recordEmojiUse(grinning)
         assertEquals(listOf(grinning), prefs().recentEmoji())
     }
+
+    @Test
+    fun `unfrozen record updates recentEmoji and recentEmojiFlow immediately`() {
+        val p = prefs()
+        var now = 1_000L
+        p.clock = { now }
+
+        p.recordEmojiUse(grinning)
+        now += KeyboardPreferences.EMOJI_PROMOTION_DELAY_MS
+        assertEquals(listOf(grinning), p.recentEmoji())
+
+        // Start a burst freeze, then simulate an inline suggestion tap with freezeOrder = false.
+        p.recordEmojiUse(beaming, freezeOrder = true)
+        assertEquals(listOf(grinning), p.recentEmoji())
+
+        p.recordEmojiUse(laughing, freezeOrder = false)
+        assertEquals(listOf(laughing, beaming, grinning), p.recentEmoji())
+        assertEquals(listOf(laughing, beaming, grinning), p.recentEmojiFlow.value)
+    }
 }

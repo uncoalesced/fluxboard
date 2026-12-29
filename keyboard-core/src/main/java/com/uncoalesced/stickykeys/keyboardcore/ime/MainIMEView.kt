@@ -99,6 +99,14 @@ internal fun rememberInterceptingController(
                 extend: Boolean,
             ) = delegate.moveCursor(move, extend)
 
+            override val hasSelection: StateFlow<Boolean>
+                get() = delegate.hasSelection
+
+            override val hasClipboardContent: StateFlow<Boolean>
+                get() = delegate.hasClipboardContent
+
+            override fun refreshEditState() = delegate.refreshEditState()
+
             override fun performEditAction(actionId: Int) = delegate.performEditAction(actionId)
 
             override fun showInputMethodPicker() = delegate.showInputMethodPicker()
@@ -397,6 +405,12 @@ fun MainIMEView(
                                         interceptingController.switchMode(AppMode.TYPING)
                                     },
                                     modifier = Modifier.height(rememberImePanelHeight()),
+                                    backgroundImagePath = activeTheme?.backgroundImagePath,
+                                    backgroundImageOpacity =
+                                        (activeTheme?.keyStyle ?: KeyStyle.Default)
+                                            .backgroundImageOpacity,
+                                    imageOverlayOpacity =
+                                        activeTheme?.imageOverlayOpacity ?: 0.4f,
                                 )
                             }
                             AppMode.CLIPBOARD -> {

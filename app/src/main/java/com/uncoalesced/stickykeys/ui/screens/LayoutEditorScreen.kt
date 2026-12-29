@@ -54,6 +54,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.uncoalesced.stickykeys.R
 import com.uncoalesced.stickykeys.keyboardcore.layout.KeyGlyph
+import com.uncoalesced.stickykeys.keyboardcore.layout.LayoutManager
 import com.uncoalesced.stickykeys.keyboardcore.layout.REMAPPABLE_ACTIONS
 import com.uncoalesced.stickykeys.keyboardcore.layout.keyGlyph
 import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysTheme
@@ -154,16 +155,26 @@ fun LayoutEditorScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(
-                    text =
-                        stringResource(
-                            R.string.label_editing_layout,
-                            editingLayout.name,
-                        ),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f),
-                )
-                if (!editingLayout.id.startsWith("preset_")) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text =
+                            stringResource(
+                                R.string.label_editing_layout,
+                                editingLayout.name,
+                            ),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    if (editingLayout.description.isNotBlank()) {
+                        Text(
+                            text = editingLayout.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (editingLayout.id !in LayoutManager.BUILT_IN_PRESET_IDS &&
+                    !editingLayout.id.startsWith("preset_")
+                ) {
                     IconButton(onClick = { showDeleteDialog = true }) {
                         Icon(
                             imageVector = Icons.Default.Delete,

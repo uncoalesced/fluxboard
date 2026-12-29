@@ -54,6 +54,62 @@ class Gif89aWriter(
         frameCount++
     }
 
+    fun writeFramesBatch(frames: List<Pair<IntArray, Int>>) {
+        check(!finished) { "Gif89aWriter is already finished" }
+        if (frames.isEmpty()) return
+        val expected = width.toLong() * height.toLong()
+        for ((idx, frame) in frames.withIndex()) {
+            require(frame.first.size.toLong() == expected) {
+                "frame $idx argbPixels length ${frame.first.size} != ${width}x$height"
+            }
+        }
+        if (frames.size == 1) {
+            val (pixels, delayMs) = frames[0]
+            writeFrame(pixels, delayMs)
+            return
+        }
+
+        val framePixels = expected.toInt()
+        val delaysCs =
+            IntArray(frames.size) { ((frames[it].second + 5) / 10).coerceIn(2, MAX_GIF_DIM) }
+
+        val nativeChunks =
+            if (expected <= Int.MAX_VALUE.toLong() / frames.size.toLong()) {
+                val packed = IntArray(framePixels * frames.size)
+                var offset = 0
+                for ((pixels, _) in frames) {
+                    System.arraycopy(pixels, 0, packed, offset, framePixels)
+                    offset += framePixels
+                }
+                GifEncoderNative.encodeFramesBatch(
+                    packedArgb = packed,
+                    frameCount = frames.size,
+                    width = width,
+                    height = height,
+                    delaysCs = delaysCs,
+                )
+            } else {
+                null
+            }
+
+        if (nativeChunks != null && nativeChunks.size == frames.size) {
+            for (chunk in nativeChunks) {
+                out.write(chunk)
+                frameCount++
+            }
+        } else {
+            for (i in frames.indices) {
+                val pixels = frames[i].first
+                val delayCs = delaysCs[i]
+                val encoded =
+                    GifEncoderNative.encodeFrame(pixels, width, height, delayCs)
+                        ?: fallbackCoder.encode(pixels, delayCs)
+                out.write(encoded)
+                frameCount++
+            }
+        }
+    }
+
     fun finish() {
         if (finished) return
         finished = true

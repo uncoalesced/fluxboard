@@ -19,11 +19,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -88,11 +90,13 @@ internal fun EmojiSearchOverlay(
             }
         }
 
+    val toolbarBg = StickyKeysTheme.roleColors.toolbarSurface ?: StickyKeysTheme.colors.surface
+
     Column(
         modifier =
             modifier
                 .fillMaxWidth()
-                .background(StickyKeysTheme.colors.surface),
+                .background(toolbarBg),
     ) {
         // Row 1: Back to Emoji Picker + live emoji results strip
         Row(
@@ -106,9 +110,10 @@ internal fun EmojiSearchOverlay(
             Box(
                 modifier =
                     Modifier
-                        .size(34.dp)
+                        .size(36.dp)
                         .minimumInteractiveComponentSize()
                         .clip(CircleShape)
+                        .background(StickyKeysTheme.colors.surfaceVariant)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = indication,
@@ -125,6 +130,15 @@ internal fun EmojiSearchOverlay(
                 )
             }
 
+            Box(
+                modifier =
+                    Modifier
+                        .padding(horizontal = 6.dp)
+                        .width(1.dp)
+                        .height(22.dp)
+                        .background(StickyKeysTheme.colors.outline.copy(alpha = 0.25f)),
+            )
+
             if (stripGlyphs.isEmpty() && query.isNotBlank()) {
                 Box(
                     modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
@@ -139,7 +153,14 @@ internal fun EmojiSearchOverlay(
                     )
                 }
             } else {
+                val listState = rememberLazyListState()
+                LaunchedEffect(query, stripGlyphs.firstOrNull()) {
+                    if (stripGlyphs.isNotEmpty()) {
+                        listState.scrollToItem(0)
+                    }
+                }
                 LazyRow(
+                    state = listState,
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(horizontal = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -171,6 +192,15 @@ internal fun EmojiSearchOverlay(
             }
         }
 
+        // Subtle divider separating live results strip from search pill row.
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(StickyKeysTheme.colors.outline.copy(alpha = 0.14f)),
+        )
+
         // Row 2: Pill search input + Done (->) button
         Row(
             modifier =
@@ -194,7 +224,7 @@ internal fun EmojiSearchOverlay(
                                 if (query.isNotEmpty()) {
                                     StickyKeysTheme.colors.primary.copy(alpha = 0.7f)
                                 } else {
-                                    StickyKeysTheme.colors.outline
+                                    StickyKeysTheme.colors.outline.copy(alpha = 0.35f)
                                 },
                             shape = CircleShape,
                         ).padding(horizontal = 12.dp)
@@ -275,5 +305,13 @@ internal fun EmojiSearchOverlay(
                 )
             }
         }
+
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(StickyKeysTheme.colors.outline.copy(alpha = 0.18f)),
+        )
     }
 }

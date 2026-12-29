@@ -15,6 +15,7 @@ class EmojiSuggestionEngine(
         val versionRank: Double,
         val keywordPosition: Int,
         val isPrimaryName: Boolean,
+        val nameLength: Int,
     )
 
     private val exactIndex: Map<String, List<IndexedEntry>>
@@ -39,6 +40,7 @@ class EmojiSuggestionEngine(
                                     versionRank = versionRank,
                                     keywordPosition = idx,
                                     isPrimaryName = true,
+                                    nameLength = emoji.name.length,
                                 ),
                             )
                         }
@@ -54,6 +56,7 @@ class EmojiSuggestionEngine(
                                 versionRank = versionRank,
                                 keywordPosition = idx,
                                 isPrimaryName = false,
+                                nameLength = emoji.name.length,
                             ),
                         )
                     }
@@ -65,6 +68,7 @@ class EmojiSuggestionEngine(
             compareBy<IndexedEntry>(
                 { it.keywordPosition },
                 { if (it.isPrimaryName) 0 else 1 },
+                { it.nameLength },
                 { it.versionRank },
             )
         exactIndex = map.mapValues { (_, list) -> list.sortedWith(comparator) }
@@ -74,7 +78,7 @@ class EmojiSuggestionEngine(
     /**
      * Returns up to [limit] distinct emoji glyphs matching [word].
      *
-     * Queries shorter than 2 characters or containing non-letter characters (other than
+     * Queries shorter than 2 characters or containing non-alphanumeric characters (other than
      * apostrophe) return an empty list. Prefix fallback only runs for queries of length >= 4
      * when no exact keyword matches exist.
      */
@@ -85,7 +89,7 @@ class EmojiSuggestionEngine(
         if (limit <= 0) return emptyList()
         val normalized = word.trim().lowercase()
         if (normalized.length < MIN_QUERY_LENGTH) return emptyList()
-        if (!normalized.all { it.isLetter() || it == '\'' }) return emptyList()
+        if (!normalized.all { it.isLetterOrDigit() || it == '\'' }) return emptyList()
 
         val result = ArrayList<String>(limit)
         val seen = HashSet<String>(limit * 2)

@@ -236,4 +236,28 @@ class LayoutEditorViewModelTest {
 
             coVerify { layoutManager.deleteCustomLayout("custom_dvorak") }
         }
+
+    @Test
+    fun `saving an edited OEM preset forks it into a custom layout preserving symbol layers`() =
+        runTest(dispatcher) {
+            val samsung =
+                LayoutManager.buildPresetLayouts().first {
+                    it.id == LayoutManager.SAMSUNG_LAYOUT_ID
+                }
+            activeLayout.value = samsung
+            val saved = slot<KeyboardLayoutConfig>()
+            coEvery { layoutManager.saveCustomLayout(capture(saved)) } returns
+                LayoutValidationResult.Valid
+            val vm = viewModel()
+            advanceUntilIdle()
+
+            vm.saveLayout()
+            advanceUntilIdle()
+
+            assertTrue(saved.captured.id.startsWith("custom_"))
+            assertEquals("Custom Samsung", saved.captured.name)
+            assertEquals(samsung.symbolRows, saved.captured.symbolRows)
+            assertEquals(samsung.symbolShiftedRows, saved.captured.symbolShiftedRows)
+            assertTrue(vm.saveSuccess.value)
+        }
 }

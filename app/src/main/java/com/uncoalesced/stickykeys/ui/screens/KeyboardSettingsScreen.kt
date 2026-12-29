@@ -67,11 +67,13 @@ import com.uncoalesced.stickykeys.keyboardcore.data.local.OneHandedMode
 import com.uncoalesced.stickykeys.keyboardcore.diagnostics.TypingStatsSnapshot
 import com.uncoalesced.stickykeys.keyboardcore.haptics.LocalHapticsManager
 import com.uncoalesced.stickykeys.keyboardcore.ime.EnglishVariant
+import com.uncoalesced.stickykeys.keyboardcore.layout.LayoutManager
 import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysTheme
 import com.uncoalesced.stickykeys.ui.components.DefaultKeyboardPrompt
 import com.uncoalesced.stickykeys.ui.components.KeyboardSetupCard
 import com.uncoalesced.stickykeys.ui.components.LoadingScreen
 import com.uncoalesced.stickykeys.ui.components.MiniKeyboardPreviewCard
+import com.uncoalesced.stickykeys.ui.components.MiniLayoutPreviewCard
 import com.uncoalesced.stickykeys.ui.components.ScreenHeading
 import com.uncoalesced.stickykeys.ui.components.SettingsGroup
 import com.uncoalesced.stickykeys.ui.components.brandSliderColors
@@ -780,15 +782,14 @@ private fun AppearanceSection(
         icon = themeIcon,
     ) {
         val haptics = LocalHapticsManager.current
-        var layoutDropdownExpanded by remember { mutableStateOf(false) }
+        val activeThemeId by viewModel.activeThemeId.collectAsStateWithLifecycle()
+        val availableThemes by
+            viewModel.themeManager.availableThemes.collectAsStateWithLifecycle()
+        val currentTheme =
+            availableThemes.find { it.id == activeThemeId }
+                ?: availableThemes.firstOrNull()
 
         if (matchesQuery(searchQuery, labelTheme)) {
-            val activeThemeId by viewModel.activeThemeId.collectAsStateWithLifecycle()
-            val availableThemes by
-                viewModel.themeManager.availableThemes.collectAsStateWithLifecycle()
-            val currentTheme =
-                availableThemes.find { it.id == activeThemeId }
-                    ?: availableThemes.firstOrNull()
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -872,8 +873,10 @@ private fun AppearanceSection(
             val activeLayoutId by viewModel.activeLayoutId.collectAsStateWithLifecycle()
             val availableLayouts by
                 viewModel.layoutManager.availableLayouts.collectAsStateWithLifecycle()
-            val currentLayoutName =
-                availableLayouts.find { it.id == activeLayoutId }?.name ?: "QWERTY"
+            val currentLayout =
+                availableLayouts.find { it.id == activeLayoutId }
+                    ?: availableLayouts.find { it.id == LayoutManager.DEFAULT_LAYOUT_ID }
+                    ?: remember { LayoutManager.buildDefaultLayout() }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -884,42 +887,41 @@ private fun AppearanceSection(
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(onClick = {
+                    haptics?.performKeyPressHaptic()
                     viewModel.onCustomizerOpened()
                     onNavigateToLayoutEditor()
                 }) {
                     Text(stringResource(R.string.text_customize_layout))
                 }
             }
-            ExposedDropdownMenuBox(
-                expanded = layoutDropdownExpanded,
-                onExpandedChange = {
-                    layoutDropdownExpanded = !layoutDropdownExpanded
+            MiniLayoutPreviewCard(
+                layout = currentLayout,
+                theme = currentTheme,
+                isSelected = true,
+                onSelect = {
+                    viewModel.onCustomizerOpened()
+                    onNavigateToLayoutEditor()
                 },
+                previewHeight = 96.dp,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            )
+            LazyRow(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                OutlinedTextField(
-                    value = currentLayoutName,
-                    onValueChange = {},
-                    readOnly = true,
-                    trailingIcon = {
-                        ExposedDropdownMenuDefaults.TrailingIcon(
-                            expanded = layoutDropdownExpanded,
-                        )
-                    },
-                    modifier = Modifier.fillMaxWidth().menuAnchor(),
-                )
-                ExposedDropdownMenu(
-                    expanded = layoutDropdownExpanded,
-                    onDismissRequest = { layoutDropdownExpanded = false },
-                ) {
-                    availableLayouts.forEach { layout ->
-                        DropdownMenuItem(
-                            text = { Text(layout.name) },
-                            onClick = {
-                                viewModel.setActiveLayout(layout.id)
-                                layoutDropdownExpanded = false
-                            },
-                        )
-                    }
+                items(
+                    items = availableLayouts,
+                    key = { it.id },
+                ) { layout ->
+                    MiniLayoutPreviewCard(
+                        layout = layout,
+                        theme = currentTheme,
+                        isSelected = layout.id == currentLayout.id,
+                        onSelect = { viewModel.setActiveLayout(layout.id) },
+                        previewHeight = 64.dp,
+                        compact = true,
+                        modifier = Modifier.width(168.dp),
+                    )
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))

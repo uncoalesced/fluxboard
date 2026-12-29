@@ -7,6 +7,7 @@ import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
+import android.util.Log
 import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -288,8 +289,44 @@ class GifMakerViewModel
 
                     val thumbBytes =
                         withContext(ioDispatcher) {
-                            buildThumbnail(appContext, videoUri, snapshot.startMs)
-                                ?: buildThumbnailFromEncodedBytes(encodedBytes)
+                            val thumbStartNs = System.nanoTime()
+                            var thumbSource = "encoded"
+                            val encodedThumb = buildThumbnailFromEncodedBytes(encodedBytes)
+                            val resolved =
+                                when {
+                                    encodedThumb.isNotEmpty() -> encodedThumb
+                                    snapshot.startMs == 0L &&
+                                        snapshot.fallbackPreviewFrame != null &&
+                                        !snapshot.fallbackPreviewFrame.isRecycled -> {
+                                        thumbSource = "preview"
+                                        runCatching {
+                                            encodeStickerThumbnail(snapshot.fallbackPreviewFrame)
+                                        }.getOrNull()?.takeIf { it.isNotEmpty() }
+                                            ?: run {
+                                                thumbSource = "retriever"
+                                                buildThumbnail(
+                                                    appContext,
+                                                    videoUri,
+                                                    snapshot.startMs,
+                                                ) ?: encodedThumb
+                                            }
+                                    }
+
+                                    else -> {
+                                        thumbSource = "retriever"
+                                        buildThumbnail(appContext, videoUri, snapshot.startMs)
+                                            ?: encodedThumb
+                                    }
+                                }
+                            val thumbMs = (System.nanoTime() - thumbStartNs) / 1_000_000L
+                            runCatching {
+                                Log.i(
+                                    "FluxBoardGif",
+                                    "thumbnail source=$thumbSource ms=$thumbMs " +
+                                        "bytes=${resolved.size}",
+                                )
+                            }
+                            resolved
                         }
 
                     val sticker =

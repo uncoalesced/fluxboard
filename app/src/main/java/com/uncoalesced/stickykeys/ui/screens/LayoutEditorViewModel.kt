@@ -188,7 +188,9 @@ class LayoutEditorViewModel
                 val layout = _editingLayout.value
                 // If editing a preset, save as a new custom layout
                 val toSave =
-                    if (layout.id.startsWith("preset_")) {
+                    if (layout.id in LayoutManager.BUILT_IN_PRESET_IDS ||
+                        layout.id.startsWith("preset_")
+                    ) {
                         layout.copy(
                             id = "custom_" + UUID.randomUUID().toString().take(8),
                             name = "Custom ${layout.name}",

@@ -52,6 +52,7 @@ internal class ImeViewModelFactory(
                 repository,
                 emojiRepository,
                 keyboardPreferences,
+                incognitoState,
             ) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class")

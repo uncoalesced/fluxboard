@@ -37,11 +37,13 @@ tofu box, so the runtime filters by version rather than showing broken glyphs.
 
 Output format, one record per line, tab-separated:
 
-    <emoji>\t<emoji version>\t<name>
+    <emoji>\t<emoji version>\t<name>[\t<comma-separated keywords>]
 
 with group headers on their own line as `#<group name>`. Deliberately not JSON:
 this is parsed on the IME's startup path, and a line split is markedly cheaper
-than instantiating a JSON tree for ~1,900 records.
+than instantiating a JSON tree for ~1,900 records. Existing column-4 keywords
+already in OUTPUT are preserved keyed by glyph so regenerating from a newer
+emoji-test.txt does not wipe search metadata.
 """
 
 import os
@@ -101,10 +103,27 @@ def parse_lines(lines):
         yield group, match.group("glyph"), match.group("version"), match.group("name")
 
 
+def load_existing_keywords(path):
+    """Return {glyph: keywords_str} preserved from an existing emoji_data.txt."""
+    if not os.path.isfile(path):
+        return {}
+    preserved = {}
+    with open(path, encoding="utf-8") as handle:
+        for raw in handle:
+            line = raw.rstrip("\n")
+            if not line or (line.startswith("#") and "\t" not in line):
+                continue
+            parts = line.split("\t")
+            if len(parts) >= 4 and parts[3].strip():
+                preserved[parts[0]] = parts[3].strip()
+    return preserved
+
+
 def main():
     if not os.path.isfile(SOURCE):
         sys.exit(f"{SOURCE} not found -- run this from the repo root.")
 
+    existing_keywords = load_existing_keywords(OUTPUT)
     by_group = {}
     order = []
     for group, glyph, version, name in parse(SOURCE):
@@ -114,18 +133,25 @@ def main():
         by_group[group].append((glyph, version, name))
 
     total = 0
+    preserved_count = 0
     os.makedirs(os.path.dirname(OUTPUT), exist_ok=True)
     with open(OUTPUT, "w", encoding="utf-8", newline="\n") as out:
         for group in order:
             out.write(f"#{group}\n")
             for glyph, version, name in by_group[group]:
-                out.write(f"{glyph}\t{version}\t{name}\n")
+                keywords = existing_keywords.get(glyph)
+                if keywords:
+                    out.write(f"{glyph}\t{version}\t{name}\t{keywords}\n")
+                    preserved_count += 1
+                else:
+                    out.write(f"{glyph}\t{version}\t{name}\n")
                 total += 1
 
     print(f"wrote {OUTPUT}")
     for group in order:
         print(f"  {group:<20} {len(by_group[group]):>5}")
     print(f"  {'TOTAL':<20} {total:>5}")
+    print(f"  {'KEYWORDS PRESERVED':<20} {preserved_count:>5}")
     print(f"  size {os.path.getsize(OUTPUT) / 1024:.1f} KB")
 
 

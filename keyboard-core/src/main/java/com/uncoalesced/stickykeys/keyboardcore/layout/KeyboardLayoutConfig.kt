@@ -140,11 +140,16 @@ data class KeyboardLayoutConfig(
     val symbolRows: List<List<KeyDefinition>> = KeyboardLayouts.symbolsPrimaryRows,
     /** Symbols page 2, reached by the `SYMBOLS_SHIFT` key. Same defaulting as [symbolRows]. */
     val symbolShiftedRows: List<List<KeyDefinition>> = KeyboardLayouts.symbolsShiftedRows,
+    /** Short human-readable summary shown in the layout picker. */
+    val description: String = "",
 ) {
     fun toJson(): JSONObject {
         val json = JSONObject()
         json.put("id", id)
         json.put("name", name)
+        if (description.isNotEmpty()) {
+            json.put("description", description)
+        }
         json.put("rows", rowsToJson(rows))
         // Written only when the user has actually changed them. Always writing would freeze
         // today's symbol pages into every custom layout, so a user who only reordered a couple
@@ -203,6 +208,7 @@ data class KeyboardLayoutConfig(
                 symbolShiftedRows =
                     json.optJSONArray("symbolShiftedRows")?.let { rowsFromJson(it) }
                         ?: KeyboardLayouts.symbolsShiftedRows,
+                description = json.optString("description", ""),
             )
         }
     }

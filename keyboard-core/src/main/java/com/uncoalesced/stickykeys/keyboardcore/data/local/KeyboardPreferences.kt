@@ -341,6 +341,13 @@ class KeyboardPreferences
             _hapticsEnabled.value = enabled
         }
 
+        private val _recentEmojiFlow = MutableStateFlow(storedRecentEmoji())
+
+        /**
+         * Live view of [recentEmoji] so inline suggestion taps reflect immediately in the picker.
+         */
+        val recentEmojiFlow: StateFlow<List<String>> = _recentEmojiFlow.asStateFlow()
+
         /**
          * The emoji the user has actually sent, most recent first.
          *
@@ -348,14 +355,12 @@ class KeyboardPreferences
          * whole-value list that is rewritten on every use -- a table with one row per glyph
          * would be a migration and a DAO for something that is always read in full.
          *
-         * Not gated on incognito: an emoji is not text the user typed, it is a picker choice,
-         * and the same reasoning that keeps clipboard capture out of a password field does not
-         * apply to tapping a smiley. Flagged here rather than assumed -- say so if that is
-         * the wrong call.
+         * Callers suppress recording during Incognito and sensitive fields for both inline
+         * emoji suggestions and picker/search selections.
          *
          * The order returned is deliberately held still for [EMOJI_PROMOTION_DELAY_MS] after a
-         * use. Promoting on every tap moved the grid out from under the finger mid-burst, and
-         * a burst is the common case -- reacting with three emoji in a row meant the second
+         * picker tap. Promoting on every tap moved the grid out from under the finger mid-burst,
+         * and a burst is the common case -- reacting with three emoji in a row meant the second
          * and third taps landed on a strip that had just reflowed. Only the *read* is held
          * back; see [recordEmojiUse] for why the write is not.
          */
@@ -363,7 +368,7 @@ class KeyboardPreferences
             val frozen = frozenRecentOrder ?: return storedRecentEmoji()
             if (clock() - frozenRecentAt >= EMOJI_PROMOTION_DELAY_MS) {
                 frozenRecentOrder = null
-                return storedRecentEmoji()
+                return storedRecentEmoji().also { _recentEmojiFlow.value = it }
             }
             // A glyph used during the freeze is already stored and appears the moment the
             // freeze lifts. It is deliberately not spliced in here: inserting it would move
@@ -372,7 +377,7 @@ class KeyboardPreferences
         }
 
         /**
-         * Records a use immediately, and freezes the order [recentEmoji] reports.
+         * Records a use immediately, and optionally freezes the order [recentEmoji] reports.
          *
          * The write is not deferred, which is a deliberate departure from the original sketch
          * for this feature -- that one held the promotion in memory and applied it after the
@@ -380,24 +385,41 @@ class KeyboardPreferences
          * emoji flow is tap-emoji-then-send, which closes the keyboard within a second, so a
          * deferred write would have dropped most emoji out of Recents altogether. Freezing the
          * read gives the same steady grid with nothing at risk.
+         *
+         * Pass [freezeOrder] = `false` for non-burst surfaces (such as an inline suggestion chip)
+         * so the updated order is published immediately via [recentEmojiFlow].
          */
-        fun recordEmojiUse(glyph: String) {
+        fun recordEmojiUse(
+            glyph: String,
+            freezeOrder: Boolean = true,
+        ) {
             if (glyph.isEmpty()) return
-            val now = clock()
-            // Snapshot once per burst, before the write, so the held order is the one the
-            // finger was aiming at rather than one a previous tap had already moved.
-            if (frozenRecentOrder == null || now - frozenRecentAt >= EMOJI_PROMOTION_DELAY_MS) {
-                frozenRecentOrder = storedRecentEmoji()
-            }
-            // Each further tap restarts the window, so a burst settles once, after it ends.
-            frozenRecentAt = now
             val updated =
                 (listOf(glyph) + storedRecentEmoji().filterNot { it == glyph })
                     .take(MAX_RECENT_EMOJI)
-            prefs
-                .edit()
-                .putString(KEY_RECENT_EMOJI, updated.joinToString(EMOJI_SEPARATOR))
-                .apply()
+            if (freezeOrder) {
+                val now = clock()
+                // Snapshot once per burst, before the write, so the held order is the one the
+                // finger was aiming at rather than one a previous tap had already moved.
+                if (frozenRecentOrder == null || now - frozenRecentAt >= EMOJI_PROMOTION_DELAY_MS) {
+                    val snapshot = storedRecentEmoji()
+                    frozenRecentOrder = snapshot
+                    _recentEmojiFlow.value = snapshot
+                }
+                // Each further tap restarts the window, so a burst settles once, after it ends.
+                frozenRecentAt = now
+                prefs
+                    .edit()
+                    .putString(KEY_RECENT_EMOJI, updated.joinToString(EMOJI_SEPARATOR))
+                    .apply()
+            } else {
+                prefs
+                    .edit()
+                    .putString(KEY_RECENT_EMOJI, updated.joinToString(EMOJI_SEPARATOR))
+                    .apply()
+                frozenRecentOrder = null
+                _recentEmojiFlow.value = updated
+            }
         }
 
         /**
@@ -416,6 +438,7 @@ class KeyboardPreferences
          */
         fun settleRecentEmoji() {
             frozenRecentOrder = null
+            _recentEmojiFlow.value = storedRecentEmoji()
         }
 
         private var frozenRecentOrder: List<String>? = null

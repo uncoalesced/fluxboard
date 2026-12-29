@@ -2,6 +2,10 @@
 package com.uncoalesced.stickykeys.keyboardcore.ime
 
 import com.uncoalesced.stickykeys.keyboardcore.domain.policy.PhantomSpaceController
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+private val DefaultFalseFlow: StateFlow<Boolean> = MutableStateFlow(false)
 
 interface KeyboardController {
     /**
@@ -103,6 +107,17 @@ interface KeyboardController {
      * paste all keep working.
      */
     fun performEditAction(actionId: Int)
+
+    /** Whether the host editor currently has a non-empty text selection. */
+    val hasSelection: StateFlow<Boolean>
+        get() = DefaultFalseFlow
+
+    /** Whether the system clipboard currently holds non-empty pasteable content. */
+    val hasClipboardContent: StateFlow<Boolean>
+        get() = DefaultFalseFlow
+
+    /** Refreshes selection and clipboard availability state for editing controls. */
+    fun refreshEditState() {}
 
     /**
      * Opens the system input-method picker.

@@ -4,7 +4,11 @@ package com.uncoalesced.stickykeys.stickercore.animation
 import android.content.Context
 import android.net.Uri
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.mock
@@ -168,5 +172,80 @@ class AndroidAnimatedStickerConverterTest {
             )
         val bytes = riffWebP(badChunk)
         assertFalse(AndroidAnimatedStickerConverter.isValidAnimatedWebP(bytes))
+    }
+
+    // --- Pure ARGB scaling and rotation math ---
+
+    @Test
+    fun `copyScaledRotatedArgb handles 0 90 180 270 rotations`() {
+        // 2x3 image:
+        //   1 2
+        //   3 4
+        //   5 6
+        val src = intArrayOf(1, 2, 3, 4, 5, 6)
+
+        val (r0, w0, h0) =
+            AndroidAnimatedStickerConverter.copyScaledRotatedArgb(src, 2, 3, 10, 0)
+        assertEquals(2, w0)
+        assertEquals(3, h0)
+        assertArrayEquals(intArrayOf(1, 2, 3, 4, 5, 6), r0)
+
+        // 90 deg clockwise -> 3x2:
+        //   5 3 1
+        //   6 4 2
+        val (r90, w90, h90) =
+            AndroidAnimatedStickerConverter.copyScaledRotatedArgb(src, 2, 3, 10, 90)
+        assertEquals(3, w90)
+        assertEquals(2, h90)
+        assertArrayEquals(intArrayOf(5, 3, 1, 6, 4, 2), r90)
+
+        // 180 deg -> 2x3:
+        //   6 5
+        //   4 3
+        //   2 1
+        val (r180, w180, h180) =
+            AndroidAnimatedStickerConverter.copyScaledRotatedArgb(src, 2, 3, 10, 180)
+        assertEquals(2, w180)
+        assertEquals(3, h180)
+        assertArrayEquals(intArrayOf(6, 5, 4, 3, 2, 1), r180)
+
+        // 270 deg clockwise (-90) -> 3x2:
+        //   2 4 6
+        //   1 3 5
+        val (r270, w270, h270) =
+            AndroidAnimatedStickerConverter.copyScaledRotatedArgb(src, 2, 3, 10, 270)
+        assertEquals(3, w270)
+        assertEquals(2, h270)
+        assertArrayEquals(intArrayOf(2, 4, 6, 1, 3, 5), r270)
+
+        val (rNeg90, wNeg90, hNeg90) =
+            AndroidAnimatedStickerConverter.copyScaledRotatedArgb(src, 2, 3, 10, -90)
+        assertEquals(w270, wNeg90)
+        assertEquals(h270, hNeg90)
+        assertArrayEquals(r270, rNeg90)
+    }
+
+    @Test
+    fun `copyScaledRotatedArgb downscales and reuses matching targetBuffer`() {
+        val src = IntArray(4 * 4) { it }
+        val reusable = IntArray(4)
+        val (out, outW, outH) =
+            AndroidAnimatedStickerConverter.copyScaledRotatedArgb(
+                srcArgb = src,
+                srcWidth = 4,
+                srcHeight = 4,
+                maxDim = 2,
+                rotationDegrees = 90,
+                targetBuffer = reusable,
+            )
+        assertSame(reusable, out)
+        assertEquals(2, outW)
+        assertEquals(2, outH)
+        // Downsampled (0,0)=0, (2,0)=2, (0,2)=8, (2,2)=10 -> rotated 90 CW: 8,0,10,2
+        assertArrayEquals(intArrayOf(8, 0, 10, 2), out)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            AndroidAnimatedStickerConverter.copyScaledRotatedArgb(IntArray(3), 2, 2, 4, 0)
+        }
     }
 }

@@ -147,6 +147,52 @@ class Gif89aEncoderTest {
     }
 
     @Test
+    fun `writer writeFramesBatch produces valid multi-frame gif89a`() {
+        val w = 24
+        val h = 16
+        val batch =
+            listOf(
+                gradientFrame(w, h, 0) to 100,
+                gradientFrame(w, h, 3) to 100,
+                gradientFrame(w, h, 6) to 100,
+                gradientFrame(w, h, 9) to 100,
+            )
+        val out = ByteArrayOutputStream()
+        Gif89aWriter(out, width = w, height = h, loopForever = true).use { writer ->
+            writer.writeFramesBatch(emptyList())
+            assertEquals(0, writer.frameCount)
+            writer.writeFramesBatch(batch)
+            assertEquals(4, writer.frameCount)
+            writer.writeFramesBatch(listOf(gradientFrame(w, h, 12) to 80))
+            assertEquals(5, writer.frameCount)
+            writer.finish()
+        }
+
+        val inspection = Gif89aInspector.inspect(out.toByteArray())
+        assertTrue(inspection.isValidAnimatedGif)
+        assertEquals(w, inspection.width)
+        assertEquals(h, inspection.height)
+        assertEquals(5, inspection.frameCount)
+        assertTrue(inspection.hasLoopExtension)
+        assertTrue(inspection.hasTrailer)
+    }
+
+    @Test
+    fun `writer writeFramesBatch rejects mismatched frame buffer`() {
+        val out = ByteArrayOutputStream()
+        Gif89aWriter(out, width = 8, height = 8, loopForever = false).use { writer ->
+            assertThrows(IllegalArgumentException::class.java) {
+                writer.writeFramesBatch(
+                    listOf(
+                        IntArray(64) to 50,
+                        IntArray(32) to 50,
+                    ),
+                )
+            }
+        }
+    }
+
+    @Test
     fun `kotlin frame coder rejects non-positive and overflowing dimensions`() {
         assertThrows(IllegalArgumentException::class.java) {
             KotlinGifFrameCoder(width = 0, height = 16)

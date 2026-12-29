@@ -35,6 +35,7 @@ class EmojiPickerViewModel
         private val stickerRepository: StickerRepository,
         private val emojiRepository: EmojiRepository,
         private val keyboardPreferences: KeyboardPreferences,
+        private val incognitoState: IncognitoState? = null,
     ) : ViewModel() {
         private val _recentEmoji = MutableStateFlow(keyboardPreferences.recentEmoji())
 
@@ -76,6 +77,12 @@ class EmojiPickerViewModel
             viewModelScope.launch {
                 _emojiGroups.value = emojiRepository.groups()
             }
+            // Mirror inline suggestion taps into Recent immediately without requiring reopen.
+            viewModelScope.launch {
+                keyboardPreferences.recentEmojiFlow.collect { latest ->
+                    _recentEmoji.value = latest
+                }
+            }
         }
 
         private val _searchQuery = MutableStateFlow("")
@@ -85,9 +92,9 @@ class EmojiPickerViewModel
          * Search results as a single synthetic group, or the real groups when the query is
          * blank.
          *
-         * Multi-tier ranking across both [Emoji.name] and CLDR [Emoji.keywords]:
-         * exact match > starts-with > word-prefix > name substring > keyword substring
-         * > multi-word all-token match, with ties broken by recent-emoji frequency.
+         * 9-tier ranking across both [Emoji.name] and CLDR [Emoji.keywords], with canonical
+         * aliases for numeric queries (`"100"`, `"18"`, `"1234"`, `"0"`..`"10"`), trailing
+         * punctuation fallback (`"100%"`, `"18+"`), and ties broken by recency then sub-rank.
          */
         val filteredEmojiGroups: StateFlow<List<EmojiGroup>> =
             combine(_emojiGroups, _searchQuery, _recentEmoji) { groups, query, recents ->
@@ -95,7 +102,8 @@ class EmojiPickerViewModel
                 if (trimmed.isEmpty()) {
                     groups
                 } else {
-                    val tokens = trimmed.split(WHITESPACE_REGEX).filter { it.isNotEmpty() }
+                    val norm = trimmed.trimEnd('%', '+', '!', '?').ifEmpty { trimmed }
+                    val tokens = norm.split(WHITESPACE_REGEX).filter { it.isNotEmpty() }
                     val recentOrder =
                         recents.withIndex().associate { (index, glyph) -> glyph to index }
                     val matches =
@@ -104,18 +112,20 @@ class EmojiPickerViewModel
                             .flatMap { it.emoji.asSequence() }
                             .distinctBy { it.glyph }
                             .mapNotNull { emoji ->
-                                val score =
+                                val ranked =
                                     rankEmojiMatch(
                                         emoji = emoji,
                                         trimmed = trimmed,
+                                        norm = norm,
                                         tokens = tokens,
                                     ) ?: return@mapNotNull null
                                 val recency = recentOrder[emoji.glyph] ?: Int.MAX_VALUE
-                                Triple(score, recency, emoji)
+                                RankedResult(ranked.first, recency, ranked.second, emoji)
                             }.sortedWith(
-                                compareBy<Triple<Int, Int, Emoji>> { it.first }
-                                    .thenBy { it.second },
-                            ).map { it.third }
+                                compareBy<RankedResult> { it.score }
+                                    .thenBy { it.recency }
+                                    .thenBy { it.subRank },
+                            ).map { it.emoji }
                             .toList()
                     listOf(EmojiGroup(SEARCH_RESULTS_GROUP, matches))
                 }
@@ -125,24 +135,38 @@ class EmojiPickerViewModel
             _searchQuery.value = ""
         }
 
+        private data class RankedResult(
+            val score: Int,
+            val recency: Int,
+            val subRank: Int,
+            val emoji: Emoji,
+        )
+
         private fun rankEmojiMatch(
             emoji: Emoji,
             trimmed: String,
+            norm: String,
             tokens: List<String>,
-        ): Int? {
+        ): Pair<Int, Int>? {
             val lowerName = emoji.name.lowercase()
             val nameWords = lowerName.split(WORD_SPLIT_REGEX).filter { it.isNotEmpty() }
+            val exactKwIdx =
+                emoji.keywords.indexOfFirst { it == trimmed || it == norm }
             return when {
-                lowerName == trimmed || emoji.keywords.any { it == trimmed } -> 0
-                lowerName.startsWith(trimmed) ||
-                    emoji.keywords.any { it.startsWith(trimmed) } -> 1
-                nameWords.any { it.startsWith(trimmed) } -> 2
-                lowerName.contains(trimmed) -> 3
-                emoji.keywords.any { it.contains(trimmed) } -> 4
+                lowerName == trimmed || CANONICAL_ALIASES[norm] == lowerName -> 0 to 0
+                lowerName == norm -> 1 to 0
+                norm.length >= 2 && nameWords.size <= 2 && norm in nameWords -> 1 to 1
+                emoji.keywords.firstOrNull() == norm && nameWords.size <= 2 -> 1 to 2
+                exactKwIdx >= 0 -> 2 to exactKwIdx
+                lowerName.startsWith(norm) -> 3 to lowerName.length
+                nameWords.any { it.startsWith(norm) } -> 4 to lowerName.length
+                emoji.keywords.any { it.startsWith(norm) } -> 5 to 0
+                lowerName.contains(norm) -> 6 to lowerName.length
+                emoji.keywords.any { it.contains(norm) } -> 7 to 0
                 tokens.size > 1 &&
                     tokens.all { tok ->
                         lowerName.contains(tok) || emoji.keywords.any { it.contains(tok) }
-                    } -> 5
+                    } -> 8 to 0
                 else -> null
             }
         }
@@ -187,6 +211,7 @@ class EmojiPickerViewModel
         }
 
         fun onEmojiUsed(glyph: String) {
+            if (incognitoState?.active?.value == true) return
             keyboardPreferences.recordEmojiUse(glyph)
             _recentEmoji.value = keyboardPreferences.recentEmoji()
         }
@@ -240,6 +265,25 @@ class EmojiPickerViewModel
             const val SEARCH_RESULTS_GROUP = "Search results"
 
             private val WHITESPACE_REGEX = Regex("\\s+")
-            private val WORD_SPLIT_REGEX = Regex("[\\s_-]+")
+            private val WORD_SPLIT_REGEX = Regex("[\\s_:/-]+")
+
+            private val CANONICAL_ALIASES: Map<String, String> =
+                mapOf(
+                    "100" to "hundred points",
+                    "18" to "no one under eighteen",
+                    "1234" to "input numbers",
+                    "0" to "keycap: 0",
+                    "1" to "keycap: 1",
+                    "2" to "keycap: 2",
+                    "3" to "keycap: 3",
+                    "4" to "keycap: 4",
+                    "5" to "keycap: 5",
+                    "6" to "keycap: 6",
+                    "7" to "keycap: 7",
+                    "8" to "keycap: 8",
+                    "9" to "keycap: 9",
+                    "10" to "keycap: 10",
+                    "heart" to "red heart",
+                )
         }
     }

@@ -74,8 +74,8 @@ class LayoutManager
         private suspend fun loadLayouts() {
             val layouts = mutableListOf<KeyboardLayoutConfig>()
 
-            // Built-in default
-            layouts.add(buildDefaultLayout())
+            // Built-in presets seeded before custom disk files so user overrides win.
+            layouts.addAll(buildPresetLayouts())
 
             withContext(Dispatchers.IO) {
                 if (!customLayoutsDir.exists()) {
@@ -162,7 +162,7 @@ class LayoutManager
         }
 
         suspend fun deleteCustomLayout(layoutId: String) {
-            if (layoutId == DEFAULT_LAYOUT_ID) return // never delete the built-in
+            if (layoutId in BUILT_IN_PRESET_IDS || layoutId.startsWith("preset_")) return
             withContext(Dispatchers.IO) {
                 val file = File(customLayoutsDir, "$layoutId.json")
                 if (file.exists()) {
@@ -195,9 +195,24 @@ class LayoutManager
 
         companion object {
             const val DEFAULT_LAYOUT_ID = "preset_qwerty"
+            const val ANDROID_PIXEL_LAYOUT_ID = "preset_android_pixel"
+            const val SAMSUNG_LAYOUT_ID = "preset_samsung"
+            const val REDMI_LAYOUT_ID = "preset_redmi"
+            const val OPPO_LAYOUT_ID = "preset_oppo"
+            const val APPLE_LAYOUT_ID = "preset_apple"
+
+            val BUILT_IN_PRESET_IDS: Set<String> =
+                setOf(
+                    DEFAULT_LAYOUT_ID,
+                    ANDROID_PIXEL_LAYOUT_ID,
+                    SAMSUNG_LAYOUT_ID,
+                    REDMI_LAYOUT_ID,
+                    OPPO_LAYOUT_ID,
+                    APPLE_LAYOUT_ID,
+                )
 
             /**
-             * The built-in layout, lower case and without the digit row.
+             * The built-in default layout, lower case and without the digit row.
              *
              * Case and the digit row are both applied at render time, not baked in here:
              * this config is what gets persisted and diffed against custom layouts, and a
@@ -207,8 +222,67 @@ class LayoutManager
             fun buildDefaultLayout(): KeyboardLayoutConfig =
                 KeyboardLayoutConfig(
                     id = DEFAULT_LAYOUT_ID,
-                    name = "QWERTY",
+                    name = "FluxBoard",
                     rows = KeyboardLayouts.letterRows(upper = false, showNumberRow = false),
+                    description =
+                        "Default FluxBoard QWERTY with corner symbol hints and balanced " +
+                            "action row.",
+                )
+
+            /** All built-in OEM-style keyboard layout presets in display order. */
+            fun buildPresetLayouts(): List<KeyboardLayoutConfig> =
+                listOf(
+                    buildDefaultLayout(),
+                    KeyboardLayoutConfig(
+                        id = ANDROID_PIXEL_LAYOUT_ID,
+                        name = "Android / Pixel",
+                        rows = KeyboardLayouts.androidPixelLetterRows,
+                        symbolRows = KeyboardLayouts.androidPixelSymbolRows,
+                        symbolShiftedRows = KeyboardLayouts.androidPixelSymbolShiftedRows,
+                        description =
+                            "AOSP and Pixel-style QWERTY with 1-0 top hints, ?123 switch, " +
+                                "and Gboard symbol layers.",
+                    ),
+                    KeyboardLayoutConfig(
+                        id = SAMSUNG_LAYOUT_ID,
+                        name = "Samsung",
+                        rows = KeyboardLayouts.samsungLetterRows,
+                        symbolRows = KeyboardLayouts.samsungSymbolRows,
+                        symbolShiftedRows = KeyboardLayouts.samsungSymbolShiftedRows,
+                        description =
+                            "One UI-style layout with !#1 symbol pages, alternative character " +
+                                "hints, and wider spacebar.",
+                    ),
+                    KeyboardLayoutConfig(
+                        id = REDMI_LAYOUT_ID,
+                        name = "Redmi",
+                        rows = KeyboardLayouts.redmiLetterRows,
+                        symbolRows = KeyboardLayouts.redmiSymbolRows,
+                        symbolShiftedRows = KeyboardLayouts.redmiSymbolShiftedRows,
+                        description =
+                            "MIUI and HyperOS-style QWERTY with compact punctuation flanking " +
+                                "a wide spacebar.",
+                    ),
+                    KeyboardLayoutConfig(
+                        id = OPPO_LAYOUT_ID,
+                        name = "Oppo",
+                        rows = KeyboardLayouts.oppoLetterRows,
+                        symbolRows = KeyboardLayouts.oppoSymbolRows,
+                        symbolShiftedRows = KeyboardLayouts.oppoSymbolShiftedRows,
+                        description =
+                            "ColorOS-style QWERTY with comma/period beside the spacebar and " +
+                                "trailing emoji shortcut.",
+                    ),
+                    KeyboardLayoutConfig(
+                        id = APPLE_LAYOUT_ID,
+                        name = "Apple",
+                        rows = KeyboardLayouts.appleLetterRows,
+                        symbolRows = KeyboardLayouts.appleSymbolRows,
+                        symbolShiftedRows = KeyboardLayouts.appleSymbolShiftedRows,
+                        description =
+                            "iOS-style QWERTY with clean spacebar (no comma/period), 123 and " +
+                                "#+= layers.",
+                    ),
                 )
         }
     }

@@ -15,6 +15,9 @@ import com.uncoalesced.stickykeys.keyboardcore.ime.backspaceLengthFor
 import com.uncoalesced.stickykeys.keyboardcore.ime.cursorTargetFor
 import com.uncoalesced.stickykeys.keyboardcore.ime.enterInsertsNewline
 import com.uncoalesced.stickykeys.keyboardcore.ime.textAroundSelectionEnd
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Single testable owner of active composing state, [PhantomSpaceController], caret prediction
@@ -69,6 +72,11 @@ class InputConnectionController(
     var composingRuntimeFallbackCount: Int = 0
         private set
 
+    private val _hasSelection = MutableStateFlow(false)
+
+    /** Whether the host editor currently has a non-empty selection. */
+    val hasSelection: StateFlow<Boolean> = _hasSelection.asStateFlow()
+
     private var composingStart: Int = -1
     private val pendingCarets = ArrayDeque<Pair<Int, Int>>()
     private var caretMoveRefused = false
@@ -122,6 +130,7 @@ class InputConnectionController(
         phantomSpace.onEditorSwitched()
         selStart = (editorInfo?.initialSelStart ?: 0).coerceAtLeast(0)
         selEnd = (editorInfo?.initialSelEnd ?: 0).coerceAtLeast(selStart)
+        _hasSelection.value = selStart != selEnd
         recordSessionInfo(editorInfo)
     }
 
@@ -146,6 +155,7 @@ class InputConnectionController(
         pendingCarets.clear()
         caretMoveRefused = false
         hasStartedSession = false
+        _hasSelection.value = false
     }
 
     /**
@@ -178,6 +188,7 @@ class InputConnectionController(
             selStart = newSelStart
             selEnd = newSelEnd
         }
+        _hasSelection.value = selStart != selEnd
         if (external) {
             phantomSpace.onCaretMoved()
             clearComposingState()
@@ -290,6 +301,9 @@ class InputConnectionController(
                 clearComposingState()
             }
             result.predictedCaret?.let(::predictCaret)
+            if (result.predictedCaret == null && selStart != selEnd) {
+                _hasSelection.value = false
+            }
             if (result.armedPhantomSpace) {
                 phantomSpace.arm()
             } else {
@@ -362,6 +376,9 @@ class InputConnectionController(
         if (selStart != selEnd) {
             val ok = ic.commitText("", 1)
             clearComposingState()
+            if (ok) {
+                predictCaret(minOf(selStart, selEnd).coerceAtLeast(0))
+            }
             return ok
         }
         val before = ic.getTextBeforeCursor(2, 0)?.toString() ?: ""
@@ -390,6 +407,9 @@ class InputConnectionController(
         if (selStart != selEnd) {
             val ok = ic.commitText("", 1)
             clearComposingState()
+            if (ok) {
+                predictCaret(minOf(selStart, selEnd).coerceAtLeast(0))
+            }
             return ok
         }
         val ok = ic.deleteSurroundingText(charCount, 0)
@@ -493,6 +513,9 @@ class InputConnectionController(
                         KeyEvent.KEYCODE_DPAD_DOWN
                     }
                 if (sendDpadVertical(ic, keyCode, extend)) {
+                    if (!extend) {
+                        _hasSelection.value = false
+                    }
                     return true
                 }
             }
@@ -532,7 +555,38 @@ class InputConnectionController(
     ): Boolean {
         if (ic == null) return false
         phantomSpace.onCaretMoved()
-        return ic.performContextMenuAction(actionId)
+        val handled = ic.performContextMenuAction(actionId)
+        if (handled) {
+            when (actionId) {
+                android.R.id.selectAll -> {
+                    val hasSelectedText =
+                        runCatching { ic.getSelectedText(0)?.isNotEmpty() == true }
+                            .getOrDefault(false)
+                    val hasText =
+                        hasSelectedText ||
+                            runCatching {
+                                ic.getTextBeforeCursor(1, 0)?.isNotEmpty() == true ||
+                                    ic.getTextAfterCursor(1, 0)?.isNotEmpty() == true
+                            }.getOrDefault(false)
+                    _hasSelection.value = hasText
+                }
+                android.R.id.cut -> {
+                    _hasSelection.value = false
+                }
+            }
+        }
+        return handled
+    }
+
+    /** Re-syncs [hasSelection] from the live [InputConnection] and cached selection bounds. */
+    fun refreshSelection(ic: InputConnection?) {
+        if (ic == null) {
+            _hasSelection.value = false
+            return
+        }
+        val hasSelectedText =
+            runCatching { ic.getSelectedText(0)?.isNotEmpty() == true }.getOrDefault(false)
+        _hasSelection.value = hasSelectedText || (selStart != selEnd)
     }
 
     private fun commitComposingFallback(
@@ -755,6 +809,7 @@ class InputConnectionController(
         pendingCarets.addLast(start to end)
         selStart = start
         selEnd = end
+        _hasSelection.value = start != end
     }
 
     private fun runtime(): StrategyRuntime =

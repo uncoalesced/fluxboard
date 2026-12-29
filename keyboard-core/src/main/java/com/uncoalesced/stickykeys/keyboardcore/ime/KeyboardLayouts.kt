@@ -21,11 +21,14 @@ object KeyboardLayouts {
         output: String,
         hint: String? = null,
         weight: Float = 1f,
+        displayLabel: String? = null,
         alternates: List<String>? = null,
         alternatesDefaultIndex: Int = 0,
+        id: String? = null,
     ) = KeyDefinition(
-        id = "key_${output.lowercase().replace(" ", "_")}",
+        id = id ?: "key_${output.lowercase().replace(" ", "_")}",
         output = output,
+        displayLabel = displayLabel,
         weight = weight,
         hint = hint,
         alternates = alternates,
@@ -349,4 +352,479 @@ object KeyboardLayouts {
             KeyboardMode.SYMBOLS_SHIFTED -> config.symbolShiftedRows
             else -> config.symbolRows
         }
+
+    private fun currencyKey() =
+        key(
+            "$",
+            alternates = CURRENCY_ALTERNATES,
+            alternatesDefaultIndex = CURRENCY_DEFAULT_INDEX,
+        )
+
+    private val digitRowBare: List<KeyDefinition> =
+        listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0").map { key(it) }
+
+    // --- OEM preset: Android / Pixel (AOSP LatinIME / Gboard style) ---
+
+    val androidPixelLetterRows: List<List<KeyDefinition>> =
+        listOf(
+            listOf(
+                key("q", "1"),
+                key("w", "2"),
+                key("e", "3"),
+                key("r", "4"),
+                key("t", "5"),
+                key("y", "6"),
+                key("u", "7"),
+                key("i", "8"),
+                key("o", "9"),
+                key("p", "0"),
+            ),
+            listOf(spacer("android_home_left", 0.5f)) +
+                listOf(
+                    key("a", "@"),
+                    key("s", "#"),
+                    key("d", "$"),
+                    key("f", "_"),
+                    key("g", "&"),
+                    key("h", "-"),
+                    key("j", "+"),
+                    key("k", "("),
+                    key("l", ")"),
+                ) +
+                listOf(spacer("android_home_right", 0.5f)),
+            listOf(key("SHIFT", weight = 1.5f)) +
+                listOf(
+                    key("z", "*"),
+                    key("x", "\""),
+                    key("c", "'"),
+                    key("v", ":"),
+                    key("b", ";"),
+                    key("n", "!"),
+                    key("m", "?"),
+                ) +
+                listOf(key("DEL", weight = 1.5f)),
+            listOf(
+                key("SYMBOLS", weight = 1.5f, displayLabel = "?123"),
+                key(",", weight = 1f),
+                key("EMOJI", weight = 1f),
+                key("SPACE", weight = 4f),
+                key(".", hint = "?!", weight = 1f),
+                key("ENTER", weight = 1.5f),
+            ),
+        )
+
+    private val androidPixelSymbolActionRow: List<KeyDefinition> =
+        listOf(
+            key("ABC", weight = 1.5f),
+            key(",", weight = 1f),
+            key("NUMPAD", weight = 1f),
+            key("SPACE", weight = 4f),
+            key(".", weight = 1f),
+            key("ENTER", weight = 1.5f),
+        )
+
+    val androidPixelSymbolRows: List<List<KeyDefinition>> =
+        listOf(
+            digitRowBare,
+            listOf(
+                key("@"),
+                key("#"),
+                currencyKey(),
+                key("_"),
+                key("&"),
+                key("-"),
+                key("+"),
+                key("("),
+                key(")"),
+                key("/"),
+            ),
+            listOf(key("SYMBOLS_SHIFT", weight = 1.5f, displayLabel = "=\\<")) +
+                listOf("*", "\"", "'", ":", ";", "!", "?").map { key(it) } +
+                listOf(key("DEL", weight = 1.5f)),
+            androidPixelSymbolActionRow,
+        )
+
+    val androidPixelSymbolShiftedRows: List<List<KeyDefinition>> =
+        listOf(
+            listOf(
+                "~",
+                "`",
+                "|",
+                "\u2022",
+                "\u221A",
+                "\u03C0",
+                "\u00F7",
+                "\u00D7",
+                "\u00A7",
+                "\u0394",
+            ).map { key(it) },
+            listOf("\u00A3", "\u00A2", "\u20AC", "\u00A5", "^", "\u00B0", "=", "{", "}", "\\")
+                .map { key(it) },
+            listOf(key("SYMBOLS_SHIFT", weight = 1.5f, displayLabel = "?123")) +
+                listOf("%", "\u00A9", "\u00AE", "\u2122", "\u2713", "[", "]").map { key(it) } +
+                listOf(key("DEL", weight = 1.5f)),
+            androidPixelSymbolActionRow,
+        )
+
+    // --- OEM preset: Samsung (One UI style) ---
+
+    val samsungLetterRows: List<List<KeyDefinition>> =
+        listOf(
+            listOf(
+                key("q", "+"),
+                key("w", "\u00D7"),
+                key("e", "\u00F7"),
+                key("r", "="),
+                key("t", "/"),
+                key("y", "_"),
+                key("u", "<"),
+                key("i", ">"),
+                key("o", "["),
+                key("p", "]"),
+            ),
+            listOf(spacer("samsung_home_left", 0.5f)) +
+                listOf(
+                    key("a", "!"),
+                    key("s", "@"),
+                    key("d", "#"),
+                    key("f", "$"),
+                    key("g", "%"),
+                    key("h", "^"),
+                    key("j", "&"),
+                    key("k", "*"),
+                    key("l", "("),
+                ) +
+                listOf(spacer("samsung_home_right", 0.5f)),
+            listOf(key("SHIFT", weight = 1.5f)) +
+                listOf(
+                    key("z", "-"),
+                    key("x", "'"),
+                    key("c", "\""),
+                    key("v", ":"),
+                    key("b", ";"),
+                    key("n", ","),
+                    key("m", "?"),
+                ) +
+                listOf(key("DEL", weight = 1.5f)),
+            listOf(
+                key("SYMBOLS", weight = 1.4f, displayLabel = "!#1"),
+                key(",", weight = 0.95f),
+                key("SPACE", weight = 4.25f),
+                key(".", weight = 0.95f),
+                key("EMOJI", weight = 0.95f),
+                key("ENTER", weight = 1.5f),
+            ),
+        )
+
+    private val samsungSymbolActionRow: List<KeyDefinition> =
+        listOf(
+            key("ABC", weight = 1.4f),
+            key(",", weight = 0.95f),
+            key("SPACE", weight = 4.25f),
+            key(".", weight = 0.95f),
+            key("NUMPAD", weight = 0.95f),
+            key("ENTER", weight = 1.5f),
+        )
+
+    val samsungSymbolRows: List<List<KeyDefinition>> =
+        listOf(
+            digitRowBare,
+            listOf(
+                key("!"),
+                key("@"),
+                key("#"),
+                currencyKey(),
+                key("%"),
+                key("^"),
+                key("&"),
+                key("*"),
+                key("("),
+                key(")"),
+            ),
+            listOf(key("SYMBOLS_SHIFT", weight = 1.5f, displayLabel = "1/2")) +
+                listOf(
+                    key("-"),
+                    key("'"),
+                    key("\""),
+                    key(":"),
+                    key(";"),
+                    key(",", id = "key_sym_comma"),
+                    key("?"),
+                ) +
+                listOf(key("DEL", weight = 1.5f)),
+            samsungSymbolActionRow,
+        )
+
+    val samsungSymbolShiftedRows: List<List<KeyDefinition>> =
+        listOf(
+            digitRowBare,
+            listOf("+", "\u00D7", "\u00F7", "=", "/", "_", "<", ">", "[", "]").map { key(it) },
+            listOf(key("SYMBOLS_SHIFT", weight = 1.5f, displayLabel = "2/2")) +
+                listOf("`", "~", "\\", "|", "{", "}", "\u20AC").map { key(it) } +
+                listOf(key("DEL", weight = 1.5f)),
+            samsungSymbolActionRow,
+        )
+
+    // --- OEM preset: Redmi (MIUI / HyperOS & Mint style) ---
+
+    val redmiLetterRows: List<List<KeyDefinition>> =
+        listOf(
+            listOf(
+                key("q", "1"),
+                key("w", "2"),
+                key("e", "3"),
+                key("r", "4"),
+                key("t", "5"),
+                key("y", "6"),
+                key("u", "7"),
+                key("i", "8"),
+                key("o", "9"),
+                key("p", "0"),
+            ),
+            listOf(spacer("redmi_home_left", 0.5f)) +
+                listOf(
+                    key("a", "@"),
+                    key("s", "#"),
+                    key("d", "%"),
+                    key("f", "&"),
+                    key("g", "-"),
+                    key("h", "+"),
+                    key("j", "("),
+                    key("k", ")"),
+                    key("l", "/"),
+                ) +
+                listOf(spacer("redmi_home_right", 0.5f)),
+            listOf(key("SHIFT", weight = 1.35f), spacer("redmi_r3_left", 0.15f)) +
+                listOf(
+                    key("z", "*"),
+                    key("x", "\""),
+                    key("c", "'"),
+                    key("v", ":"),
+                    key("b", ";"),
+                    key("n", "!"),
+                    key("m", "?"),
+                ) +
+                listOf(spacer("redmi_r3_right", 0.15f), key("DEL", weight = 1.35f)),
+            listOf(
+                key("SYMBOLS", weight = 1.35f, displayLabel = "?123"),
+                key("EMOJI", weight = 1f),
+                key(",", weight = 0.9f),
+                key("SPACE", weight = 4.35f),
+                key(".", weight = 0.9f),
+                key("ENTER", weight = 1.5f),
+            ),
+        )
+
+    private val redmiSymbolActionRow: List<KeyDefinition> =
+        listOf(
+            key("ABC", weight = 1.35f),
+            key("NUMPAD", weight = 1f),
+            key(",", weight = 0.9f),
+            key("SPACE", weight = 4.35f),
+            key(".", weight = 0.9f),
+            key("ENTER", weight = 1.5f),
+        )
+
+    val redmiSymbolRows: List<List<KeyDefinition>> =
+        listOf(
+            digitRowBare,
+            listOf(
+                key("-"),
+                key("/"),
+                key(":"),
+                key(";"),
+                key("("),
+                key(")"),
+                currencyKey(),
+                key("&"),
+                key("@"),
+                key("\""),
+            ),
+            listOf(key("SYMBOLS_SHIFT", weight = 1.5f, displayLabel = "=\\<")) +
+                listOf(
+                    key(".", id = "key_sym_period"),
+                    key(",", id = "key_sym_comma"),
+                    key("?"),
+                    key("!"),
+                    key("'"),
+                    key("#"),
+                    key("%"),
+                ) +
+                listOf(key("DEL", weight = 1.5f)),
+            redmiSymbolActionRow,
+        )
+
+    val redmiSymbolShiftedRows: List<List<KeyDefinition>> =
+        listOf(
+            listOf("[", "]", "{", "}", "#", "%", "^", "*", "+", "=").map { key(it) },
+            listOf("_", "\\", "|", "~", "<", ">", "\u20AC", "\u00A3", "\u00A5", "\u20B9")
+                .map { key(it) },
+            listOf(key("SYMBOLS_SHIFT", weight = 1.5f, displayLabel = "?123")) +
+                listOf("`", "\u00F7", "\u00D7", "\u00A9", "\u00AE", "\u2122", "\u00B0")
+                    .map { key(it) } +
+                listOf(key("DEL", weight = 1.5f)),
+            redmiSymbolActionRow,
+        )
+
+    // --- OEM preset: Oppo (ColorOS style) ---
+
+    val oppoLetterRows: List<List<KeyDefinition>> =
+        listOf(
+            listOf(
+                key("q", "1"),
+                key("w", "2"),
+                key("e", "3"),
+                key("r", "4"),
+                key("t", "5"),
+                key("y", "6"),
+                key("u", "7"),
+                key("i", "8"),
+                key("o", "9"),
+                key("p", "0"),
+            ),
+            listOf(spacer("oppo_home_left", 0.5f)) +
+                listOf(
+                    key("a", "~"),
+                    key("s", "!"),
+                    key("d", "@"),
+                    key("f", "#"),
+                    key("g", "%"),
+                    key("h", "&"),
+                    key("j", "*"),
+                    key("k", "("),
+                    key("l", ")"),
+                ) +
+                listOf(spacer("oppo_home_right", 0.5f)),
+            listOf(key("SHIFT", weight = 1.5f)) +
+                listOf(
+                    key("z", "-"),
+                    key("x", "_"),
+                    key("c", "="),
+                    key("v", "+"),
+                    key("b", "/"),
+                    key("n", ";"),
+                    key("m", "?"),
+                ) +
+                listOf(key("DEL", weight = 1.5f)),
+            listOf(
+                key("SYMBOLS", weight = 1.45f, displayLabel = "?123"),
+                key(",", weight = 1f),
+                key("SPACE", weight = 4.3f),
+                key(".", weight = 1f),
+                key("EMOJI", weight = 0.95f),
+                key("ENTER", weight = 1.3f),
+            ),
+        )
+
+    private val oppoSymbolActionRow: List<KeyDefinition> =
+        listOf(
+            key("ABC", weight = 1.45f),
+            key(",", weight = 1f),
+            key("SPACE", weight = 4.3f),
+            key(".", weight = 1f),
+            key("NUMPAD", weight = 0.95f),
+            key("ENTER", weight = 1.3f),
+        )
+
+    val oppoSymbolRows: List<List<KeyDefinition>> =
+        listOf(
+            digitRowBare,
+            listOf(
+                key("@"),
+                key("#"),
+                currencyKey(),
+                key("%"),
+                key("&"),
+                key("-"),
+                key("+"),
+                key("("),
+                key(")"),
+                key("/"),
+            ),
+            listOf(key("SYMBOLS_SHIFT", weight = 1.5f, displayLabel = "=\\<")) +
+                listOf("*", "\"", "'", ":", ";", "!", "?").map { key(it) } +
+                listOf(key("DEL", weight = 1.5f)),
+            oppoSymbolActionRow,
+        )
+
+    val oppoSymbolShiftedRows: List<List<KeyDefinition>> =
+        listOf(
+            listOf(
+                "~",
+                "`",
+                "|",
+                "\u2022",
+                "\u221A",
+                "\u03C0",
+                "\u00F7",
+                "\u00D7",
+                "{",
+                "}",
+            ).map { key(it) },
+            listOf("\u00A3", "\u00A2", "\u20AC", "\u00A5", "^", "\u00B0", "=", "[", "]", "\\")
+                .map { key(it) },
+            listOf(key("SYMBOLS_SHIFT", weight = 1.5f, displayLabel = "?123")) +
+                listOf("_", "<", ">", "\u00A9", "\u00AE", "\u2122", "\u00B6").map { key(it) } +
+                listOf(key("DEL", weight = 1.5f)),
+            oppoSymbolActionRow,
+        )
+
+    // --- OEM preset: Apple (iOS style) ---
+
+    val appleLetterRows: List<List<KeyDefinition>> =
+        listOf(
+            listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p").map { key(it) },
+            listOf(spacer("apple_home_left", 0.5f)) +
+                listOf("a", "s", "d", "f", "g", "h", "j", "k", "l").map { key(it) } +
+                listOf(spacer("apple_home_right", 0.5f)),
+            listOf(key("SHIFT", weight = 1.3f), spacer("apple_r3_left", 0.2f)) +
+                listOf("z", "x", "c", "v", "b", "n", "m").map { key(it) } +
+                listOf(spacer("apple_r3_right", 0.2f), key("DEL", weight = 1.3f)),
+            listOf(
+                key("SYMBOLS", weight = 1.5f, displayLabel = "123"),
+                key("EMOJI", weight = 1.25f),
+                key("SPACE", weight = 5f),
+                key("ENTER", weight = 2.25f),
+            ),
+        )
+
+    private val appleSymbolActionRow: List<KeyDefinition> =
+        listOf(
+            key("ABC", weight = 1.5f),
+            key("EMOJI", weight = 1.25f),
+            key("SPACE", weight = 5f),
+            key("ENTER", weight = 2.25f),
+        )
+
+    val appleSymbolRows: List<List<KeyDefinition>> =
+        listOf(
+            digitRowBare,
+            listOf(
+                key("-"),
+                key("/"),
+                key(":"),
+                key(";"),
+                key("("),
+                key(")"),
+                currencyKey(),
+                key("&"),
+                key("@"),
+                key("\""),
+            ),
+            listOf(key("SYMBOLS_SHIFT", weight = 1.5f, displayLabel = "#+=")) +
+                listOf(".", ",", "?", "!", "'").map { key(it, weight = 1.4f) } +
+                listOf(key("DEL", weight = 1.5f)),
+            appleSymbolActionRow,
+        )
+
+    val appleSymbolShiftedRows: List<List<KeyDefinition>> =
+        listOf(
+            listOf("[", "]", "{", "}", "#", "%", "^", "*", "+", "=").map { key(it) },
+            listOf("_", "\\", "|", "~", "<", ">", "\u20AC", "\u00A3", "\u00A5", "\u2022")
+                .map { key(it) },
+            listOf(key("SYMBOLS_SHIFT", weight = 1.5f, displayLabel = "123")) +
+                listOf(".", ",", "?", "!", "'").map { key(it, weight = 1.4f) } +
+                listOf(key("DEL", weight = 1.5f)),
+            appleSymbolActionRow,
+        )
 }

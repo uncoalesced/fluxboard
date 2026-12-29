@@ -45,6 +45,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -124,6 +125,30 @@ class StickyKeysIME :
     override val allowsAutoSpace: Boolean
         get() = inputConnectionController.allowsAutoSpace
 
+    private val _hasClipboardContent = MutableStateFlow(false)
+    private var primaryClipListener:
+        android.content.ClipboardManager.OnPrimaryClipChangedListener? = null
+
+    override val hasSelection: StateFlow<Boolean>
+        get() = inputConnectionController.hasSelection
+
+    override val hasClipboardContent: StateFlow<Boolean>
+        get() = _hasClipboardContent.asStateFlow()
+
+    override fun refreshEditState() {
+        inputConnectionController.refreshSelection(currentInputConnection)
+        _hasClipboardContent.value = readHasClipboardContent()
+    }
+
+    private fun readHasClipboardContent(): Boolean =
+        runCatching {
+            val cm =
+                getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                    as? android.content.ClipboardManager
+            cm?.hasPrimaryClip() == true &&
+                (cm.primaryClipDescription?.mimeTypeCount ?: 0) > 0
+        }.getOrDefault(false)
+
     private val lifecycleRegistry = LifecycleRegistry(this)
     private val store = ViewModelStore()
     private val savedStateRegistryController = SavedStateRegistryController.create(this)
@@ -172,6 +197,18 @@ class StickyKeysIME :
         rustDecoderEngine = nativeEngine
         typingViewModel().attachNativeDecoderEngine(nativeEngine)
         clipboardHistoryManager.startListening()
+        _hasClipboardContent.value = readHasClipboardContent()
+        runCatching {
+            val cm =
+                getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                    as? android.content.ClipboardManager
+            val listener =
+                android.content.ClipboardManager.OnPrimaryClipChangedListener {
+                    _hasClipboardContent.value = readHasClipboardContent()
+                }
+            cm?.addPrimaryClipChangedListener(listener)
+            primaryClipListener = listener
+        }
         refreshEnglishVariant()
         lifecycleScope.launch {
             keyboardPreferences.englishVariantOverride.collect {
@@ -518,6 +555,15 @@ class StickyKeysIME :
         rustDecoderEngine = null
         predictionEngine.flushPendingSaves()
         clipboardHistoryManager.stopListening()
+        primaryClipListener?.let { listener ->
+            runCatching {
+                val cm =
+                    getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                        as? android.content.ClipboardManager
+                cm?.removePrimaryClipChangedListener(listener)
+            }
+            primaryClipListener = null
+        }
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         store.clear()
     }
@@ -800,6 +846,18 @@ class StickyKeysIME :
             clipChipTracker.onPasted()
         }
         inputConnectionController.performContextMenuAction(currentInputConnection, actionId)
+        if (actionId == android.R.id.copy ||
+            actionId == android.R.id.cut ||
+            actionId == android.R.id.paste
+        ) {
+            _hasClipboardContent.value = readHasClipboardContent()
+            if (actionId == android.R.id.copy || actionId == android.R.id.cut) {
+                lifecycleScope.launch {
+                    kotlinx.coroutines.delay(150L)
+                    _hasClipboardContent.value = readHasClipboardContent()
+                }
+            }
+        }
     }
 
     override fun showInputMethodPicker() {
