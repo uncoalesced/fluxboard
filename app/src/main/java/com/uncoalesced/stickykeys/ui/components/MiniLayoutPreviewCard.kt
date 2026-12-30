@@ -181,9 +181,10 @@ fun MiniLayoutPreviewCard(
                 modifier =
                     Modifier
                         .fillMaxWidth()
+                        .then(if (compact) Modifier.height(30.dp) else Modifier)
                         .padding(
                             horizontal = if (compact) 8.dp else 12.dp,
-                            vertical = if (compact) 6.dp else 8.dp,
+                            vertical = if (compact) 0.dp else 8.dp,
                         ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -215,6 +216,7 @@ fun MiniLayoutPreviewCard(
                                 text = "DEFAULT",
                                 fontFamily = FluxMono,
                                 fontSize = if (compact) 8.sp else 9.sp,
+                                lineHeight = 10.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = StickyKeysTheme.colors.primary,
                                 maxLines = 1,
@@ -223,7 +225,10 @@ fun MiniLayoutPreviewCard(
                                         .background(
                                             StickyKeysTheme.colors.primary.copy(alpha = 0.12f),
                                             RoundedCornerShape(4.dp),
-                                        ).padding(horizontal = 4.dp, vertical = 1.dp),
+                                        ).padding(
+                                            horizontal = 4.dp,
+                                            vertical = if (compact) 0.dp else 1.dp,
+                                        ),
                             )
                         }
                     }

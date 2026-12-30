@@ -96,6 +96,7 @@ class DecodeCoordinatorTest {
                     DecodeRequest(mode = DecodeMode.TAP, typedText = "second"),
                 )
             firstCancelled.await()
+            firstJob.join()
 
             assertEquals("second", secondResult.candidates.single().text)
             assertTrue(firstJob.isCancelled)

@@ -145,6 +145,8 @@ internal fun KeyboardKey(
     // a latched shift, whose accent has to stay distinct from every other key, and for any
     // fill or legend colour the user chose themselves: an explicit override outranks a preset.
     val isLatched = accentForKey(keyOutput, mode) != KeyAccent.None
+    val hasLabeledSpace =
+        keyOutput == "SPACE" && glyph is KeyGlyph.Label && glyph.text.isNotBlank()
     val isBorderlessSideMod =
         styleProfile.borderlessSideModifiers &&
             !isLatched &&
@@ -716,7 +718,7 @@ internal fun KeyboardKey(
                                 }
                             }
                         }
-                        if (decorationId != null) {
+                        if (decorationId != null && !hasLabeledSpace) {
                             ThemeDecorations.drawKeyOverlay(
                                 scope = this,
                                 decorationId = decorationId,
@@ -864,18 +866,16 @@ internal fun KeyboardKey(
                     LocalImePanelMetrics.current.showKeyHints &&
                     glyph is KeyGlyph.Label &&
                     glyph.text.length == 1
-            val isLabeledSpace =
-                keyOutput == "SPACE" && glyph is KeyGlyph.Label && glyph.text.isNotBlank()
             val isLabeledEnter =
                 keyOutput == "ENTER" && glyph is KeyGlyph.Label && glyph.text.isNotBlank()
             val primaryStyle =
                 when {
-                    isLabeledSpace -> StickyKeysTheme.typography.labelMedium
+                    hasLabeledSpace -> StickyKeysTheme.typography.labelMedium
                     isLabeledEnter -> StickyKeysTheme.typography.labelLarge
                     else -> StickyKeysTheme.typography.keyboardKey
                 }
             val primaryTint =
-                if (isLabeledSpace) {
+                if (hasLabeledSpace) {
                     animatedForeground.copy(alpha = 0.72f)
                 } else {
                     animatedForeground

@@ -239,8 +239,8 @@ class LayoutManager
                         symbolRows = KeyboardLayouts.androidPixelSymbolRows,
                         symbolShiftedRows = KeyboardLayouts.androidPixelSymbolShiftedRows,
                         description =
-                            "AOSP and Pixel-style QWERTY with 1-0 top-right hints, ?123 " +
-                                "switch, and pill Enter key.",
+                            "AOSP and Pixel-style QWERTY with 1-0 top-right hints, pill " +
+                                "Enter, and ?123 layers.",
                         styleProfile =
                             LayoutStyleProfile(
                                 hintPlacement = HintPlacement.TOP_END,
