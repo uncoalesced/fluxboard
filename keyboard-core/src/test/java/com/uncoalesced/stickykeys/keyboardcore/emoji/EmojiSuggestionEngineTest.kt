@@ -10,6 +10,7 @@ import com.uncoalesced.stickykeys.keyboardcore.haptics.HapticsManager
 import com.uncoalesced.stickykeys.keyboardcore.ime.FieldKind
 import com.uncoalesced.stickykeys.keyboardcore.ime.IncognitoState
 import com.uncoalesced.stickykeys.keyboardcore.ime.TypingViewModel
+import com.uncoalesced.stickykeys.keyboardcore.ime.emojiSuggestionSpan
 import com.uncoalesced.stickykeys.keyboardcore.layout.LayoutManager
 import com.uncoalesced.stickykeys.keyboardcore.theme.ThemeManager
 import io.mockk.coEvery
@@ -282,4 +283,125 @@ class EmojiSuggestionEngineTest {
 
             verify(exactly = 0) { prefs.recordEmojiUse(any(), any()) }
         }
+
+    @Test
+    fun `typing 100 via onSymbolCommitted surfaces U+1F4AF without learning or word suggestions`() =
+        runTest(testDispatcher) {
+            val prefsHolder = mutableListOf<KeyboardPreferences>()
+            val predictionEngine = mockk<PredictionEngine>(relaxed = true)
+            val prefs = mockk<KeyboardPreferences>(relaxed = true)
+            every { prefs.autoCapitalizeEnabled } returns MutableStateFlow(false)
+            every { prefs.autoCorrectEnabled } returns MutableStateFlow(true)
+            every { prefs.privateModeEnabled } returns MutableStateFlow(false)
+            every { prefs.suggestEmojisEnabled } returns MutableStateFlow(true)
+            every { prefs.bloomTypeBiomechanicalLearning } returns MutableStateFlow(false)
+            every { prefs.personalizedLearningEnabled } returns MutableStateFlow(true)
+            every { prefs.englishVariantOverride } returns MutableStateFlow("auto")
+            prefsHolder.add(prefs)
+            val vm =
+                TypingViewModel(
+                    predictionEngine = predictionEngine,
+                    keyboardPreferences = prefs,
+                    themeManager = mockk<ThemeManager>(relaxed = true),
+                    layoutManager = mockk<LayoutManager>(relaxed = true),
+                    hapticsManager = mockk<HapticsManager>(relaxed = true),
+                    incognitoState = IncognitoState(),
+                    usageLog = mockk<UsageRecorder>(relaxed = true),
+                    typingStats = mockk<TypingStatsStore>(relaxed = true),
+                    clipChipTracker = ClipChipTracker(),
+                )
+            vm.attachEmojiSuggestionEngine(sampleEngine)
+
+            vm.onInputStarted(initialCapsMode = 0)
+            vm.onSymbolCommitted("1")
+            advanceUntilIdle()
+            assertTrue(vm.emojiSuggestions.value.isEmpty())
+
+            vm.onSymbolCommitted("0")
+            advanceUntilIdle()
+            assertTrue(vm.suggestions.value.isEmpty())
+
+            vm.onSymbolCommitted("0")
+            advanceUntilIdle()
+            assertEquals(
+                listOf(hundredGlyph),
+                kotlinx.coroutines.withTimeout(2_000L) {
+                    var value = vm.emojiSuggestions.value
+                    while (value.isEmpty()) {
+                        kotlinx.coroutines.yield()
+                        Thread.sleep(5)
+                        value = vm.emojiSuggestions.value
+                    }
+                    value
+                },
+            )
+            assertTrue(vm.suggestions.value.isEmpty())
+
+            vm.onEmojiSuggestionSelected(hundredGlyph)
+            advanceUntilIdle()
+            assertTrue(vm.emojiSuggestions.value.isEmpty())
+            verify(exactly = 1) { prefs.recordEmojiUse(hundredGlyph, freezeOrder = false) }
+            io.mockk.coVerify(exactly = 0) { predictionEngine.learnEmojiAffinity(any(), any()) }
+            io.mockk.coVerify(exactly = 0) { predictionEngine.learnWord(any()) }
+        }
+
+    @Test
+    fun `emojiSuggestionSpan handles numeric tokens words and punctuation boundaries`() {
+        assertEquals(3, emojiSuggestionSpan("100"))
+        assertEquals(3, emojiSuggestionSpan("score 100"))
+        assertEquals(5, emojiSuggestionSpan("hello"))
+        assertEquals(0, emojiSuggestionSpan("100."))
+        assertEquals(0, emojiSuggestionSpan("100 "))
+    }
+
+    @Test
+    fun `backspace and punctuation update or clear numeric emoji suggestions`() =
+        runTest(testDispatcher) {
+            val vm = buildViewModel(suggestEmojisFlow = MutableStateFlow(true))
+            vm.onInputStarted(initialCapsMode = 0)
+
+            vm.onSymbolCommitted("1")
+            vm.onSymbolCommitted("0")
+            vm.onSymbolCommitted("0")
+            advanceUntilIdle()
+            assertEquals(
+                listOf(hundredGlyph),
+                awaitEmojiSuggestions(vm),
+            )
+
+            vm.onDelete("100")
+            advanceUntilIdle()
+            assertTrue(vm.emojiSuggestions.value.isEmpty())
+
+            vm.onDelete("10")
+            advanceUntilIdle()
+            assertTrue(vm.emojiSuggestions.value.isEmpty())
+
+            vm.onDelete("1")
+            advanceUntilIdle()
+            assertTrue(vm.emojiSuggestions.value.isEmpty())
+
+            vm.onSymbolCommitted("1")
+            vm.onSymbolCommitted("8")
+            advanceUntilIdle()
+            assertEquals(
+                listOf(eighteenGlyph),
+                awaitEmojiSuggestions(vm),
+            )
+
+            vm.onSymbolCommitted(".")
+            advanceUntilIdle()
+            assertTrue(vm.emojiSuggestions.value.isEmpty())
+        }
+
+    private fun awaitEmojiSuggestions(
+        vm: TypingViewModel,
+        timeoutMs: Long = 2_000L,
+    ): List<String> {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (vm.emojiSuggestions.value.isEmpty() && System.currentTimeMillis() < deadline) {
+            Thread.sleep(5)
+        }
+        return vm.emojiSuggestions.value
+    }
 }

@@ -458,6 +458,7 @@ class TypingViewModel
         private var suggestionJob: Job? = null
         private var emojiSuggestionJob: Job? = null
         private var currentWord = ""
+        private var currentNumericToken = ""
         private val currentWordTouches = mutableListOf<TouchPoint>()
         private val continuationScoreScratch = FloatArray(2)
 
@@ -672,6 +673,7 @@ class TypingViewModel
             this.literalField = literalField
             backspacedWord = null
             currentWord = ""
+            currentNumericToken = ""
             // A different field is a different sentence, in a different app. Carrying the last
             // word over would rank the first suggestion of a new message off whatever the user
             // happened to be writing somewhere else.
@@ -1250,6 +1252,7 @@ class TypingViewModel
             // put a word the user has moved on from at the front of the strip.
             backspacedWord = null
             currentWord += char
+            currentNumericToken = ""
             if (char.length == 1) {
                 synchronized(currentWordTouches) {
                     currentWordTouches.add(touchPoint ?: TouchPoint(char[0], 0f, 0f))
@@ -1313,13 +1316,22 @@ class TypingViewModel
                 currentWordTouches.clear()
             }
             _suggestions.value = emptyList()
-            _emojiSuggestions.value = emptyList()
             clearUndoState()
             // A terminator opens a sentence only once a space follows it: "google.com", "3.5".
             appendTail(text)
             atSentenceStart = capitalAfter(textTail)
             publishAutoCapitalize()
-            return ++generation
+            val token = ++generation
+            if (text.length == 1 && text[0].isDigit()) {
+                if (currentNumericToken.length < MAX_NUMERIC_EMOJI_TOKEN_LENGTH) {
+                    currentNumericToken += text
+                }
+                requestEmojiSuggestions(currentNumericToken, token)
+            } else {
+                currentNumericToken = ""
+                _emojiSuggestions.value = emptyList()
+            }
+            return token
         }
 
         /**
@@ -1387,6 +1399,7 @@ class TypingViewModel
             val glided = consumeGlideCommit()
             generation++
             if (glided != null) {
+                currentNumericToken = ""
                 val remaining = textBeforeCursor.dropLast(glided.length + 1)
                 val prior = if (textBeforeCursor.isNotEmpty()) precedingWord(remaining) else null
                 predictionEngine.revertGlideWord(glided)
@@ -1410,6 +1423,7 @@ class TypingViewModel
                 return glided.length + 1
             }
             if (currentWord.isNotEmpty()) {
+                currentNumericToken = ""
                 // The first backspace of a run is the only moment the whole word is still
                 // known. Later presses must not overwrite it with the shrinking remainder.
                 // Never in a sensitive field: the strip would show the deleted password.
@@ -1480,13 +1494,21 @@ class TypingViewModel
             val remaining = textBeforeCursor.dropLast(deleteLen)
             if (textBeforeCursor.isNotEmpty()) {
                 currentWord = wordUnderCaret(remaining)
+                currentNumericToken =
+                    if (currentWord.isEmpty()) numericTokenUnderCaret(remaining) else ""
                 previousWord = precedingWord(remaining)
+            } else if (currentNumericToken.isNotEmpty()) {
+                currentNumericToken = currentNumericToken.dropLast(1)
             }
             setTail(remaining)
             atSentenceStart = capitalAfter(remaining)
             publishAutoCapitalize()
             if (currentWord.isNotEmpty()) {
                 updateSuggestions()
+            } else if (currentNumericToken.isNotEmpty()) {
+                _suggestions.value = emptyList()
+                _emojiSuggestions.value = emptyList()
+                requestEmojiSuggestions(currentNumericToken, generation)
             } else if (previousWord == null || pastSentenceEnd()) {
                 _suggestions.value = emptyList()
                 _emojiSuggestions.value = emptyList()
@@ -1504,6 +1526,7 @@ class TypingViewModel
         fun onSpacePressed(): Int {
             backspacedWord = null
             currentWord = ""
+            currentNumericToken = ""
             _suggestions.value = emptyList()
             _emojiSuggestions.value = emptyList()
             _undoState.value =
@@ -1529,6 +1552,7 @@ class TypingViewModel
          */
         fun onSentenceStarted(): Int {
             currentWord = ""
+            currentNumericToken = ""
             synchronized(currentWordTouches) {
                 currentWordTouches.clear()
             }
@@ -1784,6 +1808,7 @@ class TypingViewModel
                 suffix = suffix,
             )
             currentWord = ""
+            currentNumericToken = ""
             _suggestions.value = emptyList()
             _emojiSuggestions.value = emptyList()
             if (!incognitoState.active.value) {
@@ -1855,6 +1880,7 @@ class TypingViewModel
             val undoneAction = consumeUndoState()
             backspacedWord = null
             currentWord = original
+            currentNumericToken = ""
             if (undoneAction != null) {
                 previousWord = undoneAction.priorWord
             }
@@ -1943,6 +1969,7 @@ class TypingViewModel
          */
         fun onWordFinished(word: String) {
             currentWord = ""
+            currentNumericToken = ""
             _suggestions.value = emptyList()
             _emojiSuggestions.value = emptyList()
             if (word.isNotBlank()) {
@@ -1964,6 +1991,7 @@ class TypingViewModel
          */
         fun onWordAbandoned() {
             currentWord = ""
+            currentNumericToken = ""
             synchronized(currentWordTouches) {
                 currentWordTouches.clear()
             }
@@ -1976,6 +2004,12 @@ class TypingViewModel
          */
         fun onWordDeleted(remainingTextBeforeCursor: String) {
             currentWord = wordUnderCaret(remainingTextBeforeCursor)
+            currentNumericToken =
+                if (currentWord.isEmpty()) {
+                    numericTokenUnderCaret(remainingTextBeforeCursor)
+                } else {
+                    ""
+                }
             previousWord = precedingWord(remainingTextBeforeCursor)
             synchronized(currentWordTouches) {
                 currentWordTouches.clear()
@@ -2007,6 +2041,7 @@ class TypingViewModel
                 // about where the caret is, so capitalization keeps what it had; reading it as
                 // an empty field armed shift in the middle of a sentence. The word is unknown.
                 currentWord = ""
+                currentNumericToken = ""
                 twoWordsBack = null
                 previousWord = null
                 generation++
@@ -2015,6 +2050,8 @@ class TypingViewModel
                 return
             }
             currentWord = wordUnderCaret(textBeforeCursor)
+            currentNumericToken =
+                if (currentWord.isEmpty()) numericTokenUnderCaret(textBeforeCursor) else ""
             // Re-derived from the editor for the same reason [currentWord] is: after a caret
             // tap or a paste, whatever this keyboard last learned describes a sentence the
             // caret is no longer in, and ranking the next word off it is worse than having no
@@ -2076,6 +2113,7 @@ class TypingViewModel
                 }
             }
             currentWord = ""
+            currentNumericToken = ""
             _suggestions.value = emptyList()
             _emojiSuggestions.value = emptyList()
             // The tap replaced the word under the caret with the suggestion and a space, so it
@@ -2103,6 +2141,7 @@ class TypingViewModel
             clearOfferedCorrections()
             lastConsumedGlide = null
             currentWord = ""
+            currentNumericToken = ""
             _suggestions.value = emptyList()
             _emojiSuggestions.value = emptyList()
             if (!incognitoState.active.value && !_fieldKind.value.isSensitive) {
@@ -2243,7 +2282,21 @@ class TypingViewModel
                         _emojiSuggestions.value = emptyList()
                     }
                 }
-            if (prefix.isNotBlank() && isEmojiSuggestionsEnabled()) {
+            val emojiPrefix = currentWord.ifBlank { currentNumericToken }
+            requestEmojiSuggestions(emojiPrefix, token)
+        }
+
+        private fun requestEmojiSuggestions(
+            prefix: String,
+            token: Int,
+        ) {
+            emojiSuggestionJob?.cancel()
+            if (_fieldKind.value.isSensitive || literalField || !isEmojiSuggestionsEnabled()) {
+                emojiSuggestionJob = null
+                _emojiSuggestions.value = emptyList()
+                return
+            }
+            if (prefix.isNotBlank()) {
                 emojiSuggestionJob =
                     viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
                         val emojiResults =
@@ -2264,6 +2317,7 @@ class TypingViewModel
                         }
                     }
             } else {
+                emojiSuggestionJob = null
                 _emojiSuggestions.value = emptyList()
             }
         }
@@ -2271,6 +2325,9 @@ class TypingViewModel
 
 /** How many losing glide readings the suggestion strip holds. */
 private const val MAX_STRIP_SUGGESTIONS = 3
+
+/** Maximum length of a trailing digit run sent to inline emoji lookup (e.g. "100", "1234"). */
+private const val MAX_NUMERIC_EMOJI_TOKEN_LENGTH = 8
 
 /**
  * How much of the text before the caret [TypingViewModel] keeps for capitalization. Enough to

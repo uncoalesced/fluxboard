@@ -124,6 +124,112 @@ val CONTROL_OUTPUTS =
  */
 val REMAPPABLE_ACTIONS = listOf("EMOJI", "STICKERS", "CLIPBOARD")
 
+/** Where secondary corner hints are positioned on keycaps. */
+@Immutable
+enum class HintPlacement {
+    TOP_START,
+    TOP_END,
+    TOP_CENTER,
+    NONE,
+}
+
+/**
+ * Layout-level visual geometry and chrome hints owned by each [KeyboardLayoutConfig] preset.
+ * Always inherits the active FluxBoard theme's colors and palette while letting OEM presets
+ * match their reference key proportions, gaps, corner radii, hints, and modifier styling.
+ */
+@Immutable
+data class LayoutStyleProfile(
+    val hintPlacement: HintPlacement = HintPlacement.TOP_START,
+    val horizontalGapScale: Float = 1.0f,
+    val verticalGapScale: Float = 1.0f,
+    val cornerRadiusOverrideDp: Float? = null,
+    val enterCornerRadiusDp: Float? = null,
+    val borderlessSideModifiers: Boolean = false,
+    val accentEnterKey: Boolean = false,
+    val bottomEdgeLip: Boolean = false,
+    val showSpacebarLabel: Boolean = false,
+) {
+    fun toJson(): JSONObject {
+        val json = JSONObject()
+        json.put("hintPlacement", hintPlacement.name)
+        json.put("horizontalGapScale", horizontalGapScale.toDouble())
+        json.put("verticalGapScale", verticalGapScale.toDouble())
+        if (cornerRadiusOverrideDp != null) {
+            json.put("cornerRadiusOverrideDp", cornerRadiusOverrideDp.toDouble())
+        }
+        if (enterCornerRadiusDp != null) {
+            json.put("enterCornerRadiusDp", enterCornerRadiusDp.toDouble())
+        }
+        if (borderlessSideModifiers) {
+            json.put("borderlessSideModifiers", true)
+        }
+        if (accentEnterKey) {
+            json.put("accentEnterKey", true)
+        }
+        if (bottomEdgeLip) {
+            json.put("bottomEdgeLip", true)
+        }
+        if (showSpacebarLabel) {
+            json.put("showSpacebarLabel", true)
+        }
+        return json
+    }
+
+    companion object {
+        val Default = LayoutStyleProfile()
+
+        /** Side/bottom modifier outputs rendered borderless when [borderlessSideModifiers] is on. */
+        val BORDERLESS_SIDE_MODIFIERS: Set<String> =
+            setOf(
+                "SHIFT",
+                "DEL",
+                "SYMBOLS",
+                "SYMBOLS_SHIFT",
+                "ABC",
+                "NUMPAD",
+                "EMOJI",
+                "STICKERS",
+                "CLIPBOARD",
+                "MIC",
+                ",",
+                ".",
+            )
+
+        fun fromJson(json: JSONObject): LayoutStyleProfile {
+            val placement =
+                runCatching {
+                    HintPlacement.valueOf(
+                        json.optString("hintPlacement", HintPlacement.TOP_START.name),
+                    )
+                }.getOrDefault(HintPlacement.TOP_START)
+            val corner =
+                if (json.has("cornerRadiusOverrideDp") && !json.isNull("cornerRadiusOverrideDp")) {
+                    json.getDouble("cornerRadiusOverrideDp").toFloat()
+                } else {
+                    null
+                }
+            val enterCorner =
+                if (json.has("enterCornerRadiusDp") && !json.isNull("enterCornerRadiusDp")) {
+                    json.getDouble("enterCornerRadiusDp").toFloat()
+                } else {
+                    null
+                }
+            return LayoutStyleProfile(
+                hintPlacement = placement,
+                horizontalGapScale = json.optDouble("horizontalGapScale", 1.0).toFloat(),
+                verticalGapScale = json.optDouble("verticalGapScale", 1.0).toFloat(),
+                cornerRadiusOverrideDp = corner,
+                enterCornerRadiusDp = enterCorner,
+                borderlessSideModifiers = json.optBoolean("borderlessSideModifiers", false),
+                accentEnterKey = json.optBoolean("accentEnterKey", false),
+                bottomEdgeLip = json.optBoolean("bottomEdgeLip", false),
+                showSpacebarLabel = json.optBoolean("showSpacebarLabel", false),
+            )
+        }
+    }
+}
+
 /**
  * A full keyboard layout configuration: an ordered list of rows,
  * each containing an ordered list of key definitions.
@@ -142,6 +248,8 @@ data class KeyboardLayoutConfig(
     val symbolShiftedRows: List<List<KeyDefinition>> = KeyboardLayouts.symbolsShiftedRows,
     /** Short human-readable summary shown in the layout picker. */
     val description: String = "",
+    /** Visual proportions and hint placement profile for this layout preset. */
+    val styleProfile: LayoutStyleProfile = LayoutStyleProfile.Default,
 ) {
     fun toJson(): JSONObject {
         val json = JSONObject()
@@ -149,6 +257,9 @@ data class KeyboardLayoutConfig(
         json.put("name", name)
         if (description.isNotEmpty()) {
             json.put("description", description)
+        }
+        if (styleProfile != LayoutStyleProfile.Default) {
+            json.put("styleProfile", styleProfile.toJson())
         }
         json.put("rows", rowsToJson(rows))
         // Written only when the user has actually changed them. Always writing would freeze
@@ -209,6 +320,9 @@ data class KeyboardLayoutConfig(
                     json.optJSONArray("symbolShiftedRows")?.let { rowsFromJson(it) }
                         ?: KeyboardLayouts.symbolsShiftedRows,
                 description = json.optString("description", ""),
+                styleProfile =
+                    json.optJSONObject("styleProfile")?.let { LayoutStyleProfile.fromJson(it) }
+                        ?: LayoutStyleProfile.Default,
             )
         }
     }

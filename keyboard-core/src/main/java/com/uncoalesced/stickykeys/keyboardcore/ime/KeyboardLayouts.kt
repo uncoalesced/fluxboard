@@ -466,7 +466,7 @@ object KeyboardLayouts {
             androidPixelSymbolActionRow,
         )
 
-    // --- OEM preset: Samsung (One UI style) ---
+    // --- OEM preset: Samsung (One UI style, matched to reference screenshots) ---
 
     val samsungLetterRows: List<List<KeyDefinition>> =
         listOf(
@@ -508,22 +508,20 @@ object KeyboardLayouts {
                 listOf(key("DEL", weight = 1.5f)),
             listOf(
                 key("SYMBOLS", weight = 1.4f, displayLabel = "!#1"),
-                key(",", weight = 0.95f),
-                key("SPACE", weight = 4.25f),
-                key(".", weight = 0.95f),
-                key("EMOJI", weight = 0.95f),
-                key("ENTER", weight = 1.5f),
+                key(",", weight = 1.0f),
+                key("SPACE", weight = 5.2f, displayLabel = "<  English (US)  >"),
+                key(".", weight = 1.0f),
+                key("ENTER", weight = 1.4f),
             ),
         )
 
     private val samsungSymbolActionRow: List<KeyDefinition> =
         listOf(
             key("ABC", weight = 1.4f),
-            key(",", weight = 0.95f),
-            key("SPACE", weight = 4.25f),
-            key(".", weight = 0.95f),
-            key("NUMPAD", weight = 0.95f),
-            key("ENTER", weight = 1.5f),
+            key(",", weight = 1.0f),
+            key("SPACE", weight = 5.2f, displayLabel = "<  English (US)  >"),
+            key(".", weight = 1.0f),
+            key("ENTER", weight = 1.4f),
         )
 
     val samsungSymbolRows: List<List<KeyDefinition>> =
@@ -565,108 +563,7 @@ object KeyboardLayouts {
             samsungSymbolActionRow,
         )
 
-    // --- OEM preset: Redmi (MIUI / HyperOS & Mint style) ---
-
-    val redmiLetterRows: List<List<KeyDefinition>> =
-        listOf(
-            listOf(
-                key("q", "1"),
-                key("w", "2"),
-                key("e", "3"),
-                key("r", "4"),
-                key("t", "5"),
-                key("y", "6"),
-                key("u", "7"),
-                key("i", "8"),
-                key("o", "9"),
-                key("p", "0"),
-            ),
-            listOf(spacer("redmi_home_left", 0.5f)) +
-                listOf(
-                    key("a", "@"),
-                    key("s", "#"),
-                    key("d", "%"),
-                    key("f", "&"),
-                    key("g", "-"),
-                    key("h", "+"),
-                    key("j", "("),
-                    key("k", ")"),
-                    key("l", "/"),
-                ) +
-                listOf(spacer("redmi_home_right", 0.5f)),
-            listOf(key("SHIFT", weight = 1.35f), spacer("redmi_r3_left", 0.15f)) +
-                listOf(
-                    key("z", "*"),
-                    key("x", "\""),
-                    key("c", "'"),
-                    key("v", ":"),
-                    key("b", ";"),
-                    key("n", "!"),
-                    key("m", "?"),
-                ) +
-                listOf(spacer("redmi_r3_right", 0.15f), key("DEL", weight = 1.35f)),
-            listOf(
-                key("SYMBOLS", weight = 1.35f, displayLabel = "?123"),
-                key("EMOJI", weight = 1f),
-                key(",", weight = 0.9f),
-                key("SPACE", weight = 4.35f),
-                key(".", weight = 0.9f),
-                key("ENTER", weight = 1.5f),
-            ),
-        )
-
-    private val redmiSymbolActionRow: List<KeyDefinition> =
-        listOf(
-            key("ABC", weight = 1.35f),
-            key("NUMPAD", weight = 1f),
-            key(",", weight = 0.9f),
-            key("SPACE", weight = 4.35f),
-            key(".", weight = 0.9f),
-            key("ENTER", weight = 1.5f),
-        )
-
-    val redmiSymbolRows: List<List<KeyDefinition>> =
-        listOf(
-            digitRowBare,
-            listOf(
-                key("-"),
-                key("/"),
-                key(":"),
-                key(";"),
-                key("("),
-                key(")"),
-                currencyKey(),
-                key("&"),
-                key("@"),
-                key("\""),
-            ),
-            listOf(key("SYMBOLS_SHIFT", weight = 1.5f, displayLabel = "=\\<")) +
-                listOf(
-                    key(".", id = "key_sym_period"),
-                    key(",", id = "key_sym_comma"),
-                    key("?"),
-                    key("!"),
-                    key("'"),
-                    key("#"),
-                    key("%"),
-                ) +
-                listOf(key("DEL", weight = 1.5f)),
-            redmiSymbolActionRow,
-        )
-
-    val redmiSymbolShiftedRows: List<List<KeyDefinition>> =
-        listOf(
-            listOf("[", "]", "{", "}", "#", "%", "^", "*", "+", "=").map { key(it) },
-            listOf("_", "\\", "|", "~", "<", ">", "\u20AC", "\u00A3", "\u00A5", "\u20B9")
-                .map { key(it) },
-            listOf(key("SYMBOLS_SHIFT", weight = 1.5f, displayLabel = "?123")) +
-                listOf("`", "\u00F7", "\u00D7", "\u00A9", "\u00AE", "\u2122", "\u00B0")
-                    .map { key(it) } +
-                listOf(key("DEL", weight = 1.5f)),
-            redmiSymbolActionRow,
-        )
-
-    // --- OEM preset: Oppo (ColorOS style) ---
+    // --- OEM preset: Oppo (ColorOS style, matched to reference screenshot) ---
 
     val oppoLetterRows: List<List<KeyDefinition>> =
         listOf(
@@ -684,46 +581,46 @@ object KeyboardLayouts {
             ),
             listOf(spacer("oppo_home_left", 0.5f)) +
                 listOf(
-                    key("a", "~"),
-                    key("s", "!"),
-                    key("d", "@"),
-                    key("f", "#"),
-                    key("g", "%"),
-                    key("h", "&"),
-                    key("j", "*"),
+                    key("a", "@"),
+                    key("s", "#"),
+                    key("d", "&"),
+                    key("f", "*"),
+                    key("g", "-"),
+                    key("h", "+"),
+                    key("j", "="),
                     key("k", "("),
                     key("l", ")"),
                 ) +
                 listOf(spacer("oppo_home_right", 0.5f)),
             listOf(key("SHIFT", weight = 1.5f)) +
                 listOf(
-                    key("z", "-"),
-                    key("x", "_"),
-                    key("c", "="),
-                    key("v", "+"),
-                    key("b", "/"),
+                    key("z", "_"),
+                    key("x", "$"),
+                    key("c", "\""),
+                    key("v", "'"),
+                    key("b", ":"),
                     key("n", ";"),
-                    key("m", "?"),
+                    key("m", "/"),
                 ) +
                 listOf(key("DEL", weight = 1.5f)),
             listOf(
-                key("SYMBOLS", weight = 1.45f, displayLabel = "?123"),
-                key(",", weight = 1f),
-                key("SPACE", weight = 4.3f),
-                key(".", weight = 1f),
-                key("EMOJI", weight = 0.95f),
-                key("ENTER", weight = 1.3f),
+                key("SYMBOLS", weight = 1.25f, displayLabel = "123"),
+                key("EMOJI", weight = 1.0f),
+                key(",", weight = 0.95f),
+                key("SPACE", weight = 4.2f),
+                key(".", hint = ",!?", weight = 1.0f),
+                key("ENTER", weight = 1.6f),
             ),
         )
 
     private val oppoSymbolActionRow: List<KeyDefinition> =
         listOf(
-            key("ABC", weight = 1.45f),
-            key(",", weight = 1f),
-            key("SPACE", weight = 4.3f),
-            key(".", weight = 1f),
-            key("NUMPAD", weight = 0.95f),
-            key("ENTER", weight = 1.3f),
+            key("ABC", weight = 1.25f),
+            key("NUMPAD", weight = 1.0f),
+            key(",", weight = 0.95f),
+            key("SPACE", weight = 4.2f),
+            key(".", weight = 1.0f),
+            key("ENTER", weight = 1.6f),
         )
 
     val oppoSymbolRows: List<List<KeyDefinition>> =
@@ -769,7 +666,7 @@ object KeyboardLayouts {
             oppoSymbolActionRow,
         )
 
-    // --- OEM preset: Apple (iOS style) ---
+    // --- OEM preset: Apple (iOS style, matched to reference screenshot) ---
 
     val appleLetterRows: List<List<KeyDefinition>> =
         listOf(
@@ -781,19 +678,19 @@ object KeyboardLayouts {
                 listOf("z", "x", "c", "v", "b", "n", "m").map { key(it) } +
                 listOf(spacer("apple_r3_right", 0.2f), key("DEL", weight = 1.3f)),
             listOf(
-                key("SYMBOLS", weight = 1.5f, displayLabel = "123"),
+                key("SYMBOLS", weight = 1.4f, displayLabel = "123"),
                 key("EMOJI", weight = 1.25f),
-                key("SPACE", weight = 5f),
-                key("ENTER", weight = 2.25f),
+                key("SPACE", weight = 5.0f, displayLabel = "space"),
+                key("ENTER", weight = 2.35f, displayLabel = "return"),
             ),
         )
 
     private val appleSymbolActionRow: List<KeyDefinition> =
         listOf(
-            key("ABC", weight = 1.5f),
+            key("ABC", weight = 1.4f),
             key("EMOJI", weight = 1.25f),
-            key("SPACE", weight = 5f),
-            key("ENTER", weight = 2.25f),
+            key("SPACE", weight = 5.0f, displayLabel = "space"),
+            key("ENTER", weight = 2.35f, displayLabel = "return"),
         )
 
     val appleSymbolRows: List<List<KeyDefinition>> =

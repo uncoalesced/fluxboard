@@ -52,7 +52,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.TouchPoint
 import com.uncoalesced.stickykeys.keyboardcore.haptics.LocalHapticsManager
+import com.uncoalesced.stickykeys.keyboardcore.layout.HintPlacement
 import com.uncoalesced.stickykeys.keyboardcore.layout.KeyGlyph
+import com.uncoalesced.stickykeys.keyboardcore.layout.LayoutStyleProfile
 import com.uncoalesced.stickykeys.keyboardcore.layout.keyGlyph
 import com.uncoalesced.stickykeys.keyboardcore.theme.CeramicPip
 import com.uncoalesced.stickykeys.keyboardcore.theme.FluxMono
@@ -108,6 +110,7 @@ internal fun KeyboardKey(
     rowCount: Int = 0,
     colIndex: Int = 0,
     colCount: Int = 0,
+    styleProfile: LayoutStyleProfile = LayoutStyleProfile.Default,
 ) {
     val spokenLabel = accessibleKeyLabel(keyOutput)
     val spokenState = accessibleKeyState(keyOutput, mode)
@@ -142,6 +145,10 @@ internal fun KeyboardKey(
     // a latched shift, whose accent has to stay distinct from every other key, and for any
     // fill or legend colour the user chose themselves: an explicit override outranks a preset.
     val isLatched = accentForKey(keyOutput, mode) != KeyAccent.None
+    val isBorderlessSideMod =
+        styleProfile.borderlessSideModifiers &&
+            !isLatched &&
+            keyOutput in LayoutStyleProfile.BORDERLESS_SIDE_MODIFIERS
     val decoratedFill =
         if (decorationId == null || isLatched || keyStyle.fillColor != null) {
             null
@@ -277,6 +284,14 @@ internal fun KeyboardKey(
         when (keyStyle.capStyle) {
             KeyCapStyle.FLAT -> 3f
             KeyCapStyle.GLASS_PILL -> keyStyle.cornerRadiusDp.coerceAtLeast(14f)
+            KeyCapStyle.ROUNDED ->
+                when {
+                    keyOutput == "ENTER" && styleProfile.enterCornerRadiusDp != null ->
+                        styleProfile.enterCornerRadiusDp
+                    styleProfile.cornerRadiusOverrideDp != null ->
+                        styleProfile.cornerRadiusOverrideDp
+                    else -> keyStyle.cornerRadiusDp
+                }
             else -> keyStyle.cornerRadiusDp
         }
     val shape =
@@ -294,11 +309,16 @@ internal fun KeyboardKey(
     val hintTopPadding = (2f + cornerExtraDp + neonInsetDp).dp
     val dotEndPadding = (4f + cornerExtraDp + neonInsetDp).dp
     val dotTopPadding = (4f + cornerExtraDp + neonInsetDp).dp
+    val useBottomEdgeLip =
+        styleProfile.bottomEdgeLip &&
+            keyStyle.capStyle == KeyCapStyle.ROUNDED &&
+            !isBorderlessSideMod
     val bevelBottomPadding =
-        if (keyStyle.capStyle == KeyCapStyle.BEVEL_3D) {
-            (if (keyStyle.bevelDepthDp > 0f) keyStyle.bevelDepthDp else 3.5f).dp
-        } else {
-            0.dp
+        when {
+            keyStyle.capStyle == KeyCapStyle.BEVEL_3D ->
+                (if (keyStyle.bevelDepthDp > 0f) keyStyle.bevelDepthDp else 3.5f).dp
+            useBottomEdgeLip -> 1.2.dp
+            else -> 0.dp
         }
     val glyphHorizontalPadding =
         if (keyStyle.capStyle == KeyCapStyle.NEON_OUTLINE || effectiveCornerDp >= 12f) {
@@ -311,6 +331,8 @@ internal fun KeyboardKey(
     // constant: the cell is fixed by the row layout, so the only way to make a key bigger
     // inside it is to make the gap smaller. See keyPaddingFor for the inversion.
     val keyPadding = keyPaddingFor(LocalImePanelMetrics.current.keyScale, KEY_BASE_PADDING)
+    val horizontalKeyPadding = keyPadding * styleProfile.horizontalGapScale
+    val verticalKeyPadding = keyPadding * styleProfile.verticalGapScale
 
     Box(
         modifier =
@@ -389,12 +411,15 @@ internal fun KeyboardKey(
                 // there types the key instead of nothing (roadmap 4R.1); the key is still
                 // painted where it always was.
                 .drawInset(drawInset)
-                .padding(keyPadding)
+                .padding(horizontal = horizontalKeyPadding, vertical = verticalKeyPadding)
                 // Haze before the fill so it reads as glow behind the key rather than a
                 // wash over it. Deferred into graphicsLayer so press elevation animates in
                 // the draw phase without recomposing the key per frame.
                 .then(
-                    if (effectiveHaze != null && pressElevationState != null) {
+                    if (effectiveHaze != null &&
+                        pressElevationState != null &&
+                        !isBorderlessSideMod
+                    ) {
                         Modifier.graphicsLayer {
                             shadowElevation = pressElevationState.value.dp.toPx()
                             this.shape = shape
@@ -487,8 +512,20 @@ internal fun KeyboardKey(
                             null
                         }
 
+                    val lipDp = 1.2.dp.toPx()
+                    val lipColorFactor = if (isLightTheme) 0.72f else 0.45f
+
                     onDrawBehind {
                         val fill = animatedBackgroundState.value
+                        if (isBorderlessSideMod) {
+                            if (pressed.value) {
+                                drawRoundRect(
+                                    color = accent.copy(alpha = 0.22f),
+                                    cornerRadius = cornerRadius,
+                                )
+                            }
+                            return@onDrawBehind
+                        }
                         when (keyStyle.capStyle) {
                             KeyCapStyle.BORDERLESS -> {
                                 if (pressed.value) {
@@ -609,6 +646,28 @@ internal fun KeyboardKey(
                                 }
                             }
                             KeyCapStyle.ROUNDED, KeyCapStyle.FLAT -> {
+                                val drawLip = useBottomEdgeLip && !pressed.value
+                                val roundedSize =
+                                    if (drawLip) {
+                                        Size(size.width, (size.height - lipDp).coerceAtLeast(1f))
+                                    } else {
+                                        size
+                                    }
+                                if (drawLip) {
+                                    val lipColor =
+                                        Color(
+                                            red = (fill.red * lipColorFactor).coerceIn(0f, 1f),
+                                            green = (fill.green * lipColorFactor).coerceIn(0f, 1f),
+                                            blue = (fill.blue * lipColorFactor).coerceIn(0f, 1f),
+                                            alpha = fill.alpha,
+                                        )
+                                    drawRoundRect(
+                                        color = lipColor,
+                                        topLeft = Offset(0f, lipDp),
+                                        size = roundedSize,
+                                        cornerRadius = cornerRadius,
+                                    )
+                                }
                                 if (gradientEndColor != null) {
                                     val brush =
                                         if (cachedBrush != null && cachedBrushFill == fill) {
@@ -624,28 +683,33 @@ internal fun KeyboardKey(
                                         }
                                     drawRoundRect(
                                         brush = brush,
+                                        size = roundedSize,
                                         cornerRadius = cornerRadius,
                                     )
                                 } else if (decoratedGradientBrush != null) {
                                     drawRoundRect(
                                         brush = decoratedGradientBrush,
+                                        size = roundedSize,
                                         cornerRadius = cornerRadius,
                                     )
                                     if (dishBrush != null && !pressed.value) {
                                         drawRoundRect(
                                             brush = dishBrush,
+                                            size = roundedSize,
                                             cornerRadius = cornerRadius,
                                         )
                                     }
                                 } else {
                                     drawRoundRect(
                                         color = fill,
+                                        size = roundedSize,
                                         cornerRadius = cornerRadius,
                                     )
                                     // Left off while pressed so the key's press tint still reads.
                                     if (dishBrush != null && !pressed.value) {
                                         drawRoundRect(
                                             brush = dishBrush,
+                                            size = roundedSize,
                                             cornerRadius = cornerRadius,
                                         )
                                     }
@@ -668,9 +732,12 @@ internal fun KeyboardKey(
                         }
                     }
                 }.then(
-                    effectiveBorder?.takeIf { keyStyle.capStyle != KeyCapStyle.NEON_OUTLINE }?.let {
-                        Modifier.border(keyStyle.borderWidth, it, shape)
-                    } ?: Modifier,
+                    effectiveBorder
+                        ?.takeIf {
+                            keyStyle.capStyle != KeyCapStyle.NEON_OUTLINE && !isBorderlessSideMod
+                        }?.let {
+                            Modifier.border(keyStyle.borderWidth, it, shape)
+                        } ?: Modifier,
                 )
                 // pointerInput replaces `clickable`, which also supplied the button role and
                 // the click action. Both are restated here rather than lost: a screen reader
@@ -718,20 +785,35 @@ internal fun KeyboardKey(
         // mark for another on every letter -- the opposite of the quieter board it was asked
         // for. Keys that never had a hint keep their dot exactly as before.
         if (hint != null) {
-            if (LocalImePanelMetrics.current.showKeyHints) {
+            if (LocalImePanelMetrics.current.showKeyHints &&
+                styleProfile.hintPlacement != HintPlacement.NONE
+            ) {
+                val hintAlignModifier =
+                    when (styleProfile.hintPlacement) {
+                        HintPlacement.TOP_END ->
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(end = hintStartPadding, top = hintTopPadding)
+                        HintPlacement.TOP_CENTER ->
+                            Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = hintTopPadding)
+                        HintPlacement.TOP_START, HintPlacement.NONE ->
+                            Modifier
+                                .align(Alignment.TopStart)
+                                .padding(start = hintStartPadding, top = hintTopPadding)
+                    }
                 KeyGlyphContent(
                     glyph = keyGlyph(hint),
                     tint = animatedForeground.copy(alpha = HINT_ALPHA),
                     style = StickyKeysTheme.typography.labelMedium,
                     iconSize = HINT_ICON_SIZE,
-                    modifier =
-                        Modifier
-                            .align(Alignment.TopStart)
-                            .padding(start = hintStartPadding, top = hintTopPadding)
-                            .clearAndSetSemantics { },
+                    modifier = hintAlignModifier.clearAndSetSemantics { },
                 )
             }
-        } else if (longPress is LongPress.Alternates) {
+        } else if (longPress is LongPress.Alternates &&
+            styleProfile.hintPlacement != HintPlacement.NONE
+        ) {
             // A key can carry alternates without carrying a hint glyph -- the punctuation keys
             // do, from PUNCTUATION_ALTERNATES rather than from the layout. Those had a hold
             // behaviour with nothing on screen to suggest it, so it was only ever found by
@@ -776,16 +858,40 @@ internal fun KeyboardKey(
                 )
             }
         } else {
+            val isCenterHintedAlpha =
+                hint != null &&
+                    styleProfile.hintPlacement == HintPlacement.TOP_CENTER &&
+                    LocalImePanelMetrics.current.showKeyHints &&
+                    glyph is KeyGlyph.Label &&
+                    glyph.text.length == 1
+            val isLabeledSpace =
+                keyOutput == "SPACE" && glyph is KeyGlyph.Label && glyph.text.isNotBlank()
+            val isLabeledEnter =
+                keyOutput == "ENTER" && glyph is KeyGlyph.Label && glyph.text.isNotBlank()
+            val primaryStyle =
+                when {
+                    isLabeledSpace -> StickyKeysTheme.typography.labelMedium
+                    isLabeledEnter -> StickyKeysTheme.typography.labelLarge
+                    else -> StickyKeysTheme.typography.keyboardKey
+                }
+            val primaryTint =
+                if (isLabeledSpace) {
+                    animatedForeground.copy(alpha = 0.72f)
+                } else {
+                    animatedForeground
+                }
             KeyGlyphContent(
                 glyph = glyph,
-                tint = animatedForeground,
-                style = StickyKeysTheme.typography.keyboardKey,
+                tint = primaryTint,
+                style = primaryStyle,
                 iconSize = KEY_ICON_SIZE,
                 modifier =
                     Modifier
                         .padding(horizontal = glyphHorizontalPadding)
-                        .padding(bottom = bevelBottomPadding)
-                        .clearAndSetSemantics { },
+                        .padding(
+                            top = if (isCenterHintedAlpha) 5.dp else 0.dp,
+                            bottom = bevelBottomPadding,
+                        ).clearAndSetSemantics { },
             )
         }
         if (isCeramicDecorated) {

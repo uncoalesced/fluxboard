@@ -66,10 +66,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.uncoalesced.stickykeys.keyboardcore.haptics.LocalHapticsManager
 import com.uncoalesced.stickykeys.keyboardcore.ime.KeyboardLayouts
+import com.uncoalesced.stickykeys.keyboardcore.layout.HintPlacement
 import com.uncoalesced.stickykeys.keyboardcore.layout.KeyDefinition
 import com.uncoalesced.stickykeys.keyboardcore.layout.KeyGlyph
 import com.uncoalesced.stickykeys.keyboardcore.layout.KeyboardLayoutConfig
 import com.uncoalesced.stickykeys.keyboardcore.layout.LayoutManager
+import com.uncoalesced.stickykeys.keyboardcore.layout.LayoutStyleProfile
 import com.uncoalesced.stickykeys.keyboardcore.layout.keyGlyph
 import com.uncoalesced.stickykeys.keyboardcore.theme.FluxMono
 import com.uncoalesced.stickykeys.keyboardcore.theme.KeyCapStyle
@@ -149,7 +151,9 @@ fun MiniLayoutPreviewCard(
                 MiniLayoutCanvas(
                     layout = layout,
                     theme = theme,
-                    showHints = !compact,
+                    showHints =
+                        layout.styleProfile.hintPlacement != HintPlacement.NONE,
+                    compact = compact,
                     modifier = Modifier.fillMaxSize(),
                 )
                 if (isSelected) {
@@ -252,11 +256,94 @@ fun MiniLayoutPreviewCard(
     }
 }
 
+private data class OemPreviewPalette(
+    val bg: Color,
+    val keyFill: Color,
+    val modFill: Color,
+    val shiftFill: Color,
+    val delFill: Color,
+    val spaceFill: Color,
+    val enterFill: Color,
+    val keyText: Color,
+    val modText: Color,
+    val enterText: Color,
+    val lipColor: Color,
+    val isLight: Boolean,
+    val includeNumberRow: Boolean = false,
+)
+
+private fun previewPaletteFor(layoutId: String): OemPreviewPalette? =
+    when (layoutId) {
+        LayoutManager.ANDROID_PIXEL_LAYOUT_ID ->
+            OemPreviewPalette(
+                bg = Color(0xFFE8EDF4),
+                keyFill = Color(0xFFFFFFFF),
+                modFill = Color(0xFFCFD8E6),
+                shiftFill = Color(0xFFCFD8E6),
+                delFill = Color(0xFFCFD8E6),
+                spaceFill = Color(0xFFFFFFFF),
+                enterFill = Color(0xFFA8C7FA),
+                keyText = Color(0xFF1F1F1F),
+                modText = Color(0xFF1F2937),
+                enterText = Color(0xFF062E6F),
+                lipColor = Color(0xFFC5CDD8),
+                isLight = true,
+            )
+        LayoutManager.SAMSUNG_LAYOUT_ID ->
+            OemPreviewPalette(
+                bg = Color(0xFF121212),
+                keyFill = Color(0xFF2D2D2F),
+                modFill = Color(0xFF1E1E20),
+                shiftFill = Color(0xFF1E1E20),
+                delFill = Color(0xFF1E1E20),
+                spaceFill = Color(0xFF2D2D2F),
+                enterFill = Color(0xFF1E1E20),
+                keyText = Color(0xFFFFFFFF),
+                modText = Color(0xFFE5E7EB),
+                enterText = Color(0xFFE5E7EB),
+                lipColor = Color(0xFF0A0A0A),
+                isLight = false,
+                includeNumberRow = true,
+            )
+        LayoutManager.OPPO_LAYOUT_ID ->
+            OemPreviewPalette(
+                bg = Color(0xFFF3F5F8),
+                keyFill = Color(0xFFFFFFFF),
+                modFill = Color.Transparent,
+                shiftFill = Color.Transparent,
+                delFill = Color.Transparent,
+                spaceFill = Color(0xFFFFFFFF),
+                enterFill = Color(0xFFAED4F7),
+                keyText = Color(0xFF14171A),
+                modText = Color(0xFF1F2937),
+                enterText = Color(0xFF18344E),
+                lipColor = Color(0xFFE0E4E8),
+                isLight = true,
+            )
+        LayoutManager.APPLE_LAYOUT_ID ->
+            OemPreviewPalette(
+                bg = Color(0xFFD1D5DB),
+                keyFill = Color(0xFFFFFFFF),
+                modFill = Color(0xFFADB3BC),
+                shiftFill = Color(0xFFADB3BC),
+                delFill = Color(0xFFADB3BC),
+                spaceFill = Color(0xFFFFFFFF),
+                enterFill = Color(0xFFADB3BC),
+                keyText = Color(0xFF111111),
+                modText = Color(0xFF111111),
+                enterText = Color(0xFF111111),
+                lipColor = Color(0xFF8A8E96),
+                isLight = true,
+            )
+        else -> null
+    }
+
 @Composable
 private fun MiniLayoutCanvas(
     layout: KeyboardLayoutConfig,
     theme: KeyboardTheme?,
     showHints: Boolean,
+    compact: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val fallbackBg = MaterialTheme.colorScheme.surfaceVariant
@@ -272,13 +359,28 @@ private fun MiniLayoutCanvas(
             modifier.drawWithCache {
                 val w = size.width
                 val h = size.height
-                val rows = layout.rows
+                val profile = layout.styleProfile
+                val oemPalette = previewPaletteFor(layout.id)
+                val rows =
+                    if (oemPalette?.includeNumberRow == true && layout.rows.size == 4) {
+                        listOf(
+                            listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
+                                .map { d -> KeyDefinition(id = "prev_$d", output = d) },
+                        ) + layout.rows
+                    } else {
+                        layout.rows
+                    }
                 val rowCount = rows.size.coerceAtLeast(1)
 
-                val bgColor = theme?.colors?.background ?: fallbackBg
-                val bgGrad = theme?.backgroundGradientColors.orEmpty()
+                val bgColor = oemPalette?.bg ?: theme?.colors?.background ?: fallbackBg
+                val bgGrad =
+                    if (oemPalette == null) {
+                        theme?.backgroundGradientColors.orEmpty()
+                    } else {
+                        emptyList()
+                    }
                 val bgBrush =
-                    if (theme != null && bgGrad.size >= 2) {
+                    if (oemPalette == null && theme != null && bgGrad.size >= 2) {
                         val rad = Math.toRadians(theme.backgroundGradientAngle.toDouble())
                         val dx = cos(rad).toFloat() * w * 0.5f
                         val dy = sin(rad).toFloat() * h * 0.5f
@@ -292,82 +394,107 @@ private fun MiniLayoutCanvas(
                         null
                     }
 
-                val ks = theme?.keyStyle
-                val rc = theme?.roleColors
+                val ks = if (oemPalette == null) theme?.keyStyle else null
+                val rc = if (oemPalette == null) theme?.roleColors else null
                 val keyFill =
-                    if (theme != null && ks != null) {
-                        ks.resolveFill(theme.colors.surface)
-                    } else {
-                        fallbackKey
-                    }
+                    oemPalette?.keyFill
+                        ?: if (theme != null && ks != null) {
+                            ks.resolveFill(theme.colors.surface)
+                        } else {
+                            fallbackKey
+                        }
                 val modFill =
-                    if (theme != null && ks != null) {
-                        ks.resolveFill(rc?.modifierBg ?: theme.colors.surfaceVariant)
-                    } else {
-                        fallbackMod
-                    }
+                    oemPalette?.modFill
+                        ?: if (theme != null && ks != null) {
+                            ks.resolveFill(rc?.modifierBg ?: theme.colors.surfaceVariant)
+                        } else {
+                            fallbackMod
+                        }
                 val shiftFill =
-                    if (theme != null && ks != null) {
-                        ks.resolveFill(rc?.shiftBg ?: theme.colors.surfaceVariant)
-                    } else {
-                        fallbackMod
-                    }
+                    oemPalette?.shiftFill
+                        ?: if (theme != null && ks != null) {
+                            ks.resolveFill(rc?.shiftBg ?: theme.colors.surfaceVariant)
+                        } else {
+                            fallbackMod
+                        }
                 val delFill =
-                    if (theme != null && ks != null) {
-                        ks.resolveFill(
-                            rc?.backspaceBg ?: rc?.modifierBg ?: theme.colors.surfaceVariant,
-                        )
-                    } else {
-                        fallbackMod
-                    }
+                    oemPalette?.delFill
+                        ?: if (theme != null && ks != null) {
+                            ks.resolveFill(
+                                rc?.backspaceBg ?: rc?.modifierBg ?: theme.colors.surfaceVariant,
+                            )
+                        } else {
+                            fallbackMod
+                        }
                 val spaceFill =
-                    if (theme != null && ks != null) {
-                        ks.resolveFill(rc?.spacebarBg ?: theme.colors.surface)
-                    } else {
-                        fallbackKey
-                    }
-                val enterFill = rc?.enterBg ?: theme?.colors?.primary ?: fallbackEnter
+                    oemPalette?.spaceFill
+                        ?: if (theme != null && ks != null) {
+                            ks.resolveFill(rc?.spacebarBg ?: theme.colors.surface)
+                        } else {
+                            fallbackKey
+                        }
+                val enterFill =
+                    oemPalette?.enterFill
+                        ?: rc?.enterBg
+                        ?: theme?.colors?.primary
+                        ?: fallbackEnter
 
                 val keyText =
-                    if (theme != null && ks != null) {
-                        ks.resolveText(theme.colors.onSurface)
-                    } else {
-                        fallbackText
-                    }
+                    oemPalette?.keyText
+                        ?: if (theme != null && ks != null) {
+                            ks.resolveText(theme.colors.onSurface)
+                        } else {
+                            fallbackText
+                        }
                 val modText =
-                    if (theme != null && ks != null) {
-                        ks.resolveText(rc?.modifierFg ?: theme.colors.onSurfaceVariant)
-                    } else {
-                        fallbackModText
-                    }
+                    oemPalette?.modText
+                        ?: if (theme != null && ks != null) {
+                            ks.resolveText(rc?.modifierFg ?: theme.colors.onSurfaceVariant)
+                        } else {
+                            fallbackModText
+                        }
                 val shiftText =
-                    if (theme != null && ks != null) {
-                        ks.resolveText(rc?.shiftFg ?: theme.colors.onSurfaceVariant)
-                    } else {
-                        fallbackModText
-                    }
+                    oemPalette?.modText
+                        ?: if (theme != null && ks != null) {
+                            ks.resolveText(rc?.shiftFg ?: theme.colors.onSurfaceVariant)
+                        } else {
+                            fallbackModText
+                        }
                 val delText =
-                    if (theme != null && ks != null) {
-                        ks.resolveText(rc?.backspaceFg ?: theme.colors.onSurfaceVariant)
-                    } else {
-                        fallbackModText
-                    }
+                    oemPalette?.modText
+                        ?: if (theme != null && ks != null) {
+                            ks.resolveText(rc?.backspaceFg ?: theme.colors.onSurfaceVariant)
+                        } else {
+                            fallbackModText
+                        }
                 val enterText =
-                    if (theme != null && ks != null) {
-                        ks.resolveText(rc?.enterFg ?: theme.colors.onPrimary)
-                    } else {
-                        fallbackEnterText
-                    }
+                    oemPalette?.enterText
+                        ?: if (theme != null && ks != null) {
+                            ks.resolveText(rc?.enterFg ?: theme.colors.onPrimary)
+                        } else {
+                            fallbackEnterText
+                        }
 
                 val capStyle = ks?.capStyle ?: KeyCapStyle.ROUNDED
+                val cornerOverride = profile.cornerRadiusOverrideDp
                 val cornerPx =
-                    when (capStyle) {
-                        KeyCapStyle.FLAT -> 2.dp.toPx()
-                        KeyCapStyle.GLASS_PILL -> 6.dp.toPx()
+                    when {
+                        oemPalette != null && cornerOverride != null ->
+                            (cornerOverride * 0.42f).coerceIn(1.5f, 5.5f).dp.toPx()
+                        capStyle == KeyCapStyle.FLAT -> 2.dp.toPx()
+                        capStyle == KeyCapStyle.GLASS_PILL -> 6.dp.toPx()
                         else ->
-                            ((ks?.cornerRadiusDp ?: 8f) * 0.42f).coerceIn(1.5f, 5.5f).dp.toPx()
+                            ((cornerOverride ?: ks?.cornerRadiusDp ?: 8f) * 0.42f)
+                                .coerceIn(1.5f, 5.5f)
+                                .dp
+                                .toPx()
                     }
+                val enterCornerPx =
+                    profile.enterCornerRadiusDp
+                        ?.let { (it * 0.42f).coerceIn(2f, 12f).dp.toPx() }
+                        ?: cornerPx
                 val radius = CornerRadius(cornerPx, cornerPx)
+                val enterRadius = CornerRadius(enterCornerPx, enterCornerPx)
                 val borderStroke = Stroke(width = 0.8.dp.toPx())
                 val iconStroke =
                     Stroke(
@@ -375,7 +502,7 @@ private fun MiniLayoutCanvas(
                         cap = StrokeCap.Round,
                         join = StrokeJoin.Round,
                     )
-                val isLight = theme?.isLight ?: true
+                val isLight = oemPalette?.isLight ?: theme?.isLight ?: true
                 val lipFactor = if (isLight) 0.84f else 0.52f
                 val borderColor =
                     ks?.resolveBorder(keyText)
@@ -387,22 +514,25 @@ private fun MiniLayoutCanvas(
                         Color.White.copy(alpha = 0.25f)
                     }
 
-                val padX = w * 0.035f
-                val padY = h * 0.08f
-                val gap = (w * 0.014f).coerceAtLeast(1.5f)
+                val padX = w * 0.032f
+                val padY = h * 0.07f
+                val baseGap = (w * 0.013f).coerceAtLeast(1.4f)
+                val gapX = baseGap * profile.horizontalGapScale
+                val gapY = baseGap * profile.verticalGapScale
                 val usableW = (w - padX * 2f).coerceAtLeast(1f)
                 val usableH = (h - padY * 2f).coerceAtLeast(1f)
-                val rowH = (usableH - gap * (rowCount - 1)) / rowCount
+                val rowH = (usableH - gapY * (rowCount - 1)) / rowCount
                 val lip = (rowH * 0.14f).coerceAtLeast(1.2f)
+                val thinLip = if (profile.bottomEdgeLip) 1.0.dp.toPx() else 0f
 
                 val keySpecs =
                     buildList {
                         rows.forEachIndexed { rowIdx, row ->
                             val totalWeight = row.sumOf { it.weight.toDouble() }.toFloat()
                             if (totalWeight <= 0f) return@forEachIndexed
-                            val totalGap = gap * (row.size - 1).coerceAtLeast(0)
+                            val totalGap = gapX * (row.size - 1).coerceAtLeast(0)
                             val availW = (usableW - totalGap).coerceAtLeast(1f)
-                            val y = padY + rowIdx * (rowH + gap)
+                            val y = padY + rowIdx * (rowH + gapY)
                             var x = padX
                             row.forEach { keyDef ->
                                 val kw = availW * (keyDef.weight / totalWeight)
@@ -433,17 +563,23 @@ private fun MiniLayoutCanvas(
                                             height = rowH,
                                             fill = fill,
                                             textColor = fg,
+                                            isBorderless =
+                                                profile.borderlessSideModifiers &&
+                                                    keyDef.output in
+                                                    LayoutStyleProfile.BORDERLESS_SIDE_MODIFIERS,
                                         ),
                                     )
                                 }
-                                x += kw + gap
+                                x += kw + gapX
                             }
                         }
                     }
 
-                val letterTextSize = (rowH * 0.50f).coerceIn(6f, 16f)
-                val specialTextSize = (rowH * 0.36f).coerceIn(5.5f, 11.5f)
-                val hintTextSize = (rowH * 0.25f).coerceIn(4.5f, 7.5f)
+                val letterTextSize = (rowH * 0.48f).coerceIn(5.5f, 15.5f)
+                val specialTextSize = (rowH * 0.34f).coerceIn(5.0f, 11.0f)
+                val spaceTextSize = (rowH * 0.30f).coerceIn(4.5f, 9.0f)
+                val hintTextSize =
+                    (rowH * if (compact) 0.21f else 0.25f).coerceIn(3.6f, 7.5f)
                 val labelPaint =
                     Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         textAlign = Paint.Align.CENTER
@@ -451,7 +587,12 @@ private fun MiniLayoutCanvas(
                     }
                 val hintPaint =
                     Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        textAlign = Paint.Align.RIGHT
+                        textAlign =
+                            when (profile.hintPlacement) {
+                                HintPlacement.TOP_START -> Paint.Align.LEFT
+                                HintPlacement.TOP_CENTER -> Paint.Align.CENTER
+                                HintPlacement.TOP_END, HintPlacement.NONE -> Paint.Align.RIGHT
+                            }
                         textSize = hintTextSize
                         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
                     }
@@ -502,97 +643,144 @@ private fun MiniLayoutCanvas(
                         val kw = spec.width
                         val kh = spec.height
                         val fill = spec.fill
+                        val keyRadius = if (spec.key.output == "ENTER") enterRadius else radius
 
-                        when (capStyle) {
-                            KeyCapStyle.BORDERLESS -> {
-                                if (spec.key.output == "SPACE" || spec.key.output == "ENTER") {
+                        if (!spec.isBorderless) {
+                            when (capStyle) {
+                                KeyCapStyle.BORDERLESS -> {
+                                    if (spec.key.output == "SPACE" || spec.key.output == "ENTER") {
+                                        drawRoundRect(
+                                            color = fill.copy(alpha = 0.6f),
+                                            topLeft = Offset(x, y),
+                                            size = Size(kw, kh),
+                                            cornerRadius = keyRadius,
+                                        )
+                                    }
+                                }
+                                KeyCapStyle.BEVEL_3D -> {
                                     drawRoundRect(
-                                        color = fill.copy(alpha = 0.6f),
+                                        color =
+                                            Color(
+                                                red = (fill.red * lipFactor).coerceIn(0f, 1f),
+                                                green = (fill.green * lipFactor).coerceIn(0f, 1f),
+                                                blue = (fill.blue * lipFactor).coerceIn(0f, 1f),
+                                                alpha = fill.alpha,
+                                            ),
                                         topLeft = Offset(x, y),
                                         size = Size(kw, kh),
-                                        cornerRadius = radius,
+                                        cornerRadius = keyRadius,
+                                    )
+                                    drawRoundRect(
+                                        color = fill,
+                                        topLeft = Offset(x, y),
+                                        size = Size(kw, (kh - lip).coerceAtLeast(1f)),
+                                        cornerRadius = keyRadius,
                                     )
                                 }
-                            }
-                            KeyCapStyle.BEVEL_3D -> {
-                                drawRoundRect(
-                                    color =
-                                        Color(
-                                            red = (fill.red * lipFactor).coerceIn(0f, 1f),
-                                            green = (fill.green * lipFactor).coerceIn(0f, 1f),
-                                            blue = (fill.blue * lipFactor).coerceIn(0f, 1f),
-                                            alpha = fill.alpha,
-                                        ),
-                                    topLeft = Offset(x, y),
-                                    size = Size(kw, kh),
-                                    cornerRadius = radius,
-                                )
-                                drawRoundRect(
-                                    color = fill,
-                                    topLeft = Offset(x, y),
-                                    size = Size(kw, (kh - lip).coerceAtLeast(1f)),
-                                    cornerRadius = radius,
-                                )
-                            }
-                            KeyCapStyle.NEON_OUTLINE -> {
-                                drawRoundRect(
-                                    color = fill.copy(alpha = fill.alpha.coerceAtMost(0.7f)),
-                                    topLeft = Offset(x, y),
-                                    size = Size(kw, kh),
-                                    cornerRadius = radius,
-                                )
-                                drawRoundRect(
-                                    color = borderColor,
-                                    topLeft = Offset(x, y),
-                                    size = Size(kw, kh),
-                                    cornerRadius = radius,
-                                    style = borderStroke,
-                                )
-                            }
-                            KeyCapStyle.GLASS_PILL -> {
-                                drawRoundRect(
-                                    color =
-                                        fill.copy(
-                                            alpha =
-                                                fill.alpha.coerceAtMost(
-                                                    if (isLight) 0.80f else 0.60f,
-                                                ),
-                                        ),
-                                    topLeft = Offset(x, y),
-                                    size = Size(kw, kh),
-                                    cornerRadius = radius,
-                                )
-                                drawRoundRect(
-                                    color = glassStrokeColor,
-                                    topLeft = Offset(x, y),
-                                    size = Size(kw, kh),
-                                    cornerRadius = radius,
-                                    style = borderStroke,
-                                )
-                            }
-                            KeyCapStyle.ROUNDED, KeyCapStyle.FLAT -> {
-                                drawRoundRect(
-                                    color = fill,
-                                    topLeft = Offset(x, y),
-                                    size = Size(kw, kh),
-                                    cornerRadius = radius,
-                                )
+                                KeyCapStyle.NEON_OUTLINE -> {
+                                    drawRoundRect(
+                                        color = fill.copy(alpha = fill.alpha.coerceAtMost(0.7f)),
+                                        topLeft = Offset(x, y),
+                                        size = Size(kw, kh),
+                                        cornerRadius = keyRadius,
+                                    )
+                                    drawRoundRect(
+                                        color = borderColor,
+                                        topLeft = Offset(x, y),
+                                        size = Size(kw, kh),
+                                        cornerRadius = keyRadius,
+                                        style = borderStroke,
+                                    )
+                                }
+                                KeyCapStyle.GLASS_PILL -> {
+                                    drawRoundRect(
+                                        color =
+                                            fill.copy(
+                                                alpha =
+                                                    fill.alpha.coerceAtMost(
+                                                        if (isLight) 0.80f else 0.60f,
+                                                    ),
+                                            ),
+                                        topLeft = Offset(x, y),
+                                        size = Size(kw, kh),
+                                        cornerRadius = keyRadius,
+                                    )
+                                    drawRoundRect(
+                                        color = glassStrokeColor,
+                                        topLeft = Offset(x, y),
+                                        size = Size(kw, kh),
+                                        cornerRadius = keyRadius,
+                                        style = borderStroke,
+                                    )
+                                }
+                                KeyCapStyle.ROUNDED, KeyCapStyle.FLAT -> {
+                                    if (thinLip > 0f) {
+                                        val lipColor =
+                                            oemPalette?.lipColor
+                                                ?: Color(
+                                                    red =
+                                                        (fill.red * lipFactor)
+                                                            .coerceIn(0f, 1f),
+                                                    green =
+                                                        (fill.green * lipFactor)
+                                                            .coerceIn(0f, 1f),
+                                                    blue =
+                                                        (fill.blue * lipFactor)
+                                                            .coerceIn(0f, 1f),
+                                                    alpha = fill.alpha,
+                                                )
+                                        drawRoundRect(
+                                            color = lipColor,
+                                            topLeft = Offset(x, y + thinLip),
+                                            size = Size(kw, (kh - thinLip).coerceAtLeast(1f)),
+                                            cornerRadius = keyRadius,
+                                        )
+                                        drawRoundRect(
+                                            color = fill,
+                                            topLeft = Offset(x, y),
+                                            size = Size(kw, (kh - thinLip).coerceAtLeast(1f)),
+                                            cornerRadius = keyRadius,
+                                        )
+                                    } else {
+                                        drawRoundRect(
+                                            color = fill,
+                                            topLeft = Offset(x, y),
+                                            size = Size(kw, kh),
+                                            cornerRadius = keyRadius,
+                                        )
+                                    }
+                                }
                             }
                         }
 
                         val cx = x + kw * 0.5f
-                        val lipOffset = if (capStyle == KeyCapStyle.BEVEL_3D) lip * 0.4f else 0f
+                        val lipOffset =
+                            when {
+                                capStyle == KeyCapStyle.BEVEL_3D -> lip * 0.4f
+                                thinLip > 0f -> thinLip * 0.4f
+                                else -> 0f
+                            }
                         val cy = y + kh * 0.5f - lipOffset
                         when (spec.key.output) {
                             "SPACE" -> {
-                                val barW = kw * 0.36f
-                                drawLine(
-                                    color = spec.textColor.copy(alpha = 0.28f),
-                                    start = Offset(cx - barW * 0.5f, cy),
-                                    end = Offset(cx + barW * 0.5f, cy),
-                                    strokeWidth = (kh * 0.08f).coerceIn(1f, 2f),
-                                    cap = StrokeCap.Round,
-                                )
+                                val spaceLabel = spec.key.displayLabel
+                                if (profile.showSpacebarLabel && !spaceLabel.isNullOrBlank()) {
+                                    labelPaint.color =
+                                        spec.textColor.copy(alpha = 0.78f).toArgb()
+                                    labelPaint.textSize = spaceTextSize
+                                    val baseline =
+                                        cy - (labelPaint.descent() + labelPaint.ascent()) * 0.5f
+                                    nativeCanvas.drawText(spaceLabel, cx, baseline, labelPaint)
+                                } else {
+                                    val barW = kw * 0.36f
+                                    drawLine(
+                                        color = spec.textColor.copy(alpha = 0.28f),
+                                        start = Offset(cx - barW * 0.5f, cy),
+                                        end = Offset(cx + barW * 0.5f, cy),
+                                        strokeWidth = (kh * 0.08f).coerceIn(1f, 2f),
+                                        cap = StrokeCap.Round,
+                                    )
+                                }
                             }
                             "SHIFT" -> {
                                 translate(cx, cy) {
@@ -605,8 +793,21 @@ private fun MiniLayoutCanvas(
                                 }
                             }
                             "ENTER" -> {
-                                translate(cx, cy) {
-                                    drawPath(enterPath, color = spec.textColor, style = iconStroke)
+                                val enterLabel = spec.key.displayLabel
+                                if (!enterLabel.isNullOrBlank()) {
+                                    labelPaint.color = spec.textColor.toArgb()
+                                    labelPaint.textSize = specialTextSize
+                                    val baseline =
+                                        cy - (labelPaint.descent() + labelPaint.ascent()) * 0.5f
+                                    nativeCanvas.drawText(enterLabel, cx, baseline, labelPaint)
+                                } else {
+                                    translate(cx, cy) {
+                                        drawPath(
+                                            enterPath,
+                                            color = spec.textColor,
+                                            style = iconStroke,
+                                        )
+                                    }
                                 }
                             }
                             "EMOJI" -> {
@@ -638,6 +839,10 @@ private fun MiniLayoutCanvas(
                                 )
                             }
                             else -> {
+                                val hasCenterHint =
+                                    showHints &&
+                                        spec.key.hint != null &&
+                                        profile.hintPlacement == HintPlacement.TOP_CENTER
                                 val glyph = keyGlyph(spec.key.output, spec.key.displayLabel)
                                 val label =
                                     when (glyph) {
@@ -649,19 +854,28 @@ private fun MiniLayoutCanvas(
                                     labelPaint.color = spec.textColor.toArgb()
                                     labelPaint.textSize =
                                         if (isMulti) specialTextSize else letterTextSize
+                                    val labelCenterY = if (hasCenterHint) cy + kh * 0.12f else cy
                                     val baseline =
-                                        cy - (labelPaint.descent() + labelPaint.ascent()) * 0.5f
+                                        labelCenterY -
+                                            (labelPaint.descent() + labelPaint.ascent()) * 0.5f
                                     nativeCanvas.drawText(label, cx, baseline, labelPaint)
                                 }
                                 if (showHints && spec.key.hint != null) {
                                     val hint = spec.key.hint!!
                                     if (hint.length <= 2) {
                                         hintPaint.color =
-                                            spec.textColor.copy(alpha = 0.55f).toArgb()
+                                            spec.textColor.copy(alpha = 0.58f).toArgb()
+                                        val hintX =
+                                            when (profile.hintPlacement) {
+                                                HintPlacement.TOP_START -> x + 1.8.dp.toPx()
+                                                HintPlacement.TOP_CENTER -> cx
+                                                HintPlacement.TOP_END, HintPlacement.NONE ->
+                                                    x + kw - 1.8.dp.toPx()
+                                            }
                                         nativeCanvas.drawText(
                                             hint,
-                                            x + kw - 2.dp.toPx(),
-                                            y + hintTextSize + 1.dp.toPx(),
+                                            hintX,
+                                            y + hintTextSize + 0.8.dp.toPx(),
                                             hintPaint,
                                         )
                                     }
@@ -682,4 +896,5 @@ private data class MiniLayoutKeySpec(
     val height: Float,
     val fill: Color,
     val textColor: Color,
+    val isBorderless: Boolean = false,
 )

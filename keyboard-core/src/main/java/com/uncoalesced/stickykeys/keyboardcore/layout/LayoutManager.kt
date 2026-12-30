@@ -197,7 +197,6 @@ class LayoutManager
             const val DEFAULT_LAYOUT_ID = "preset_qwerty"
             const val ANDROID_PIXEL_LAYOUT_ID = "preset_android_pixel"
             const val SAMSUNG_LAYOUT_ID = "preset_samsung"
-            const val REDMI_LAYOUT_ID = "preset_redmi"
             const val OPPO_LAYOUT_ID = "preset_oppo"
             const val APPLE_LAYOUT_ID = "preset_apple"
 
@@ -206,7 +205,6 @@ class LayoutManager
                     DEFAULT_LAYOUT_ID,
                     ANDROID_PIXEL_LAYOUT_ID,
                     SAMSUNG_LAYOUT_ID,
-                    REDMI_LAYOUT_ID,
                     OPPO_LAYOUT_ID,
                     APPLE_LAYOUT_ID,
                 )
@@ -227,6 +225,7 @@ class LayoutManager
                     description =
                         "Default FluxBoard QWERTY with corner symbol hints and balanced " +
                             "action row.",
+                    styleProfile = LayoutStyleProfile.Default,
                 )
 
             /** All built-in OEM-style keyboard layout presets in display order. */
@@ -240,8 +239,16 @@ class LayoutManager
                         symbolRows = KeyboardLayouts.androidPixelSymbolRows,
                         symbolShiftedRows = KeyboardLayouts.androidPixelSymbolShiftedRows,
                         description =
-                            "AOSP and Pixel-style QWERTY with 1-0 top hints, ?123 switch, " +
-                                "and Gboard symbol layers.",
+                            "AOSP and Pixel-style QWERTY with 1-0 top-right hints, ?123 " +
+                                "switch, and pill Enter key.",
+                        styleProfile =
+                            LayoutStyleProfile(
+                                hintPlacement = HintPlacement.TOP_END,
+                                verticalGapScale = 1.2f,
+                                cornerRadiusOverrideDp = 6.5f,
+                                enterCornerRadiusDp = 24f,
+                                accentEnterKey = true,
+                            ),
                     ),
                     KeyboardLayoutConfig(
                         id = SAMSUNG_LAYOUT_ID,
@@ -250,18 +257,16 @@ class LayoutManager
                         symbolRows = KeyboardLayouts.samsungSymbolRows,
                         symbolShiftedRows = KeyboardLayouts.samsungSymbolShiftedRows,
                         description =
-                            "One UI-style layout with !#1 symbol pages, alternative character " +
-                                "hints, and wider spacebar.",
-                    ),
-                    KeyboardLayoutConfig(
-                        id = REDMI_LAYOUT_ID,
-                        name = "Redmi",
-                        rows = KeyboardLayouts.redmiLetterRows,
-                        symbolRows = KeyboardLayouts.redmiSymbolRows,
-                        symbolShiftedRows = KeyboardLayouts.redmiSymbolShiftedRows,
-                        description =
-                            "MIUI and HyperOS-style QWERTY with compact punctuation flanking " +
-                                "a wide spacebar.",
+                            "One UI 5-key bottom row with !#1 symbols, alternate hints, " +
+                                "and wide spacebar.",
+                        styleProfile =
+                            LayoutStyleProfile(
+                                hintPlacement = HintPlacement.TOP_END,
+                                horizontalGapScale = 0.9f,
+                                verticalGapScale = 1.05f,
+                                cornerRadiusOverrideDp = 7.5f,
+                                showSpacebarLabel = true,
+                            ),
                     ),
                     KeyboardLayoutConfig(
                         id = OPPO_LAYOUT_ID,
@@ -270,8 +275,18 @@ class LayoutManager
                         symbolRows = KeyboardLayouts.oppoSymbolRows,
                         symbolShiftedRows = KeyboardLayouts.oppoSymbolShiftedRows,
                         description =
-                            "ColorOS-style QWERTY with comma/period beside the spacebar and " +
-                                "trailing emoji shortcut.",
+                            "ColorOS-style QWERTY with centered hints, borderless side " +
+                                "modifiers, and accent squircle Enter.",
+                        styleProfile =
+                            LayoutStyleProfile(
+                                hintPlacement = HintPlacement.TOP_CENTER,
+                                horizontalGapScale = 0.85f,
+                                verticalGapScale = 1.15f,
+                                cornerRadiusOverrideDp = 9.5f,
+                                enterCornerRadiusDp = 14f,
+                                borderlessSideModifiers = true,
+                                accentEnterKey = true,
+                            ),
                     ),
                     KeyboardLayoutConfig(
                         id = APPLE_LAYOUT_ID,
@@ -280,8 +295,17 @@ class LayoutManager
                         symbolRows = KeyboardLayouts.appleSymbolRows,
                         symbolShiftedRows = KeyboardLayouts.appleSymbolShiftedRows,
                         description =
-                            "iOS-style QWERTY with clean spacebar (no comma/period), 123 and " +
-                                "#+= layers.",
+                            "iOS-style hint-free QWERTY with crisp bottom lip, clean " +
+                                "spacebar, and 123/#+= layers.",
+                        styleProfile =
+                            LayoutStyleProfile(
+                                hintPlacement = HintPlacement.NONE,
+                                horizontalGapScale = 1.35f,
+                                verticalGapScale = 1.55f,
+                                cornerRadiusOverrideDp = 5.5f,
+                                bottomEdgeLip = true,
+                                showSpacebarLabel = true,
+                            ),
                     ),
                 )
         }

@@ -395,7 +395,8 @@ fun TypingKeyboardView(
     val onEmojiSuggestionTap =
         remember(keyboardController, typingViewModel) {
             { glyph: String ->
-                val span = currentWordSpan(keyboardController)
+                val span =
+                    emojiSuggestionSpan(keyboardController.textBeforeCursor(WORD_CONTEXT_CHARS))
                 keyboardController.replaceTextBeforeCursor(span, "$glyph ")
                 if (keyboardController.allowsAutoSpace) {
                     keyboardController.phantomSpace?.arm()
@@ -682,6 +683,7 @@ fun TypingKeyboardView(
                                 edgeInset = contentPadding,
                                 startEdgeInset = if (numpad) 0.dp else contentPadding,
                                 onTouchPress = onTouchPress,
+                                styleProfile = activeLayoutConfig.styleProfile,
                             )
                             if (glideEnabled) {
                                 GlideTrailOverlay(glideTracker = glideTracker)

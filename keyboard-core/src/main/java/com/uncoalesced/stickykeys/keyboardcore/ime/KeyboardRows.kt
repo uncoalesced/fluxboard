@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.TouchPoint
 import com.uncoalesced.stickykeys.keyboardcore.layout.KeyDefinition
+import com.uncoalesced.stickykeys.keyboardcore.layout.LayoutStyleProfile
 import com.uncoalesced.stickykeys.keyboardcore.layout.ShiftRendering
 import com.uncoalesced.stickykeys.keyboardcore.layout.keyGlyph
 import com.uncoalesced.stickykeys.keyboardcore.theme.KeyRoleColors
@@ -89,15 +90,26 @@ internal fun resolveKeyColors(
     hasBackgroundImage: Boolean,
     keyStyle: KeyStyle = KeyStyle.Default,
     roleColors: KeyRoleColors = KeyRoleColors(),
+    styleProfile: LayoutStyleProfile = LayoutStyleProfile.Default,
 ): KeyColors {
     val isSpecialKey = weight > 1f
     val accent = accentForKey(keyOutput, mode)
+    val useAccentEnter =
+        styleProfile.accentEnterKey &&
+            keyOutput == "ENTER" &&
+            roleColors.enterBg == null &&
+            accent == KeyAccent.None
 
     val defaultBg =
         when (keyOutput) {
             "SHIFT" -> roleColors.shiftBg ?: palette.surfaceVariant
             "DEL" -> roleColors.backspaceBg ?: palette.surfaceVariant
-            "ENTER" -> roleColors.enterBg ?: palette.surfaceVariant
+            "ENTER" ->
+                if (useAccentEnter) {
+                    palette.primary
+                } else {
+                    roleColors.enterBg ?: palette.surfaceVariant
+                }
             "SPACE" -> roleColors.spacebarBg ?: palette.surfaceVariant
             else ->
                 if (isSpecialKey) {
@@ -119,7 +131,12 @@ internal fun resolveKeyColors(
                 when (keyOutput) {
                     "SHIFT" -> roleColors.shiftFg ?: palette.onSurfaceVariant
                     "DEL" -> roleColors.backspaceFg ?: palette.onSurfaceVariant
-                    "ENTER" -> roleColors.enterFg ?: palette.onSurfaceVariant
+                    "ENTER" ->
+                        if (useAccentEnter) {
+                            palette.onPrimary
+                        } else {
+                            roleColors.enterFg ?: palette.onSurfaceVariant
+                        }
                     "SPACE" -> roleColors.spacebarFg ?: palette.onSurfaceVariant
                     else ->
                         if (isSpecialKey) {
@@ -191,6 +208,7 @@ internal fun KeyboardRowsView(
     edgeInset: Dp = 0.dp,
     startEdgeInset: Dp = edgeInset,
     onTouchPress: ((String, TouchPoint) -> Unit)? = null,
+    styleProfile: LayoutStyleProfile = LayoutStyleProfile.Default,
 ) {
     val rows =
         remember(keyRows, startEdgeInset, edgeInset) {
@@ -295,7 +313,17 @@ internal fun KeyboardRowsView(
                                 hasBackgroundImage = hasBackgroundImage,
                                 keyStyle = keyStyle,
                                 roleColors = roleColors,
+                                styleProfile = styleProfile,
                             )
+
+                        val resolvedDisplayLabel =
+                            if (keyDef.output == "ENTER" &&
+                                enterAction == EditorInfo.IME_ACTION_SEND
+                            ) {
+                                null
+                            } else {
+                                keyDef.displayLabel
+                            }
 
                         KeyboardKey(
                             glide = glide,
@@ -304,7 +332,7 @@ internal fun KeyboardRowsView(
                             glyph =
                                 keyGlyph(
                                     keyOutput = keyDef.output,
-                                    displayLabel = keyDef.displayLabel,
+                                    displayLabel = resolvedDisplayLabel,
                                     shift = shiftRenderingFor(mode),
                                     enterAction = enterAction,
                                     compactSpaceIcon = mode == KeyboardMode.NUMPAD,
@@ -338,6 +366,7 @@ internal fun KeyboardRowsView(
                             rowCount = rows.size,
                             colIndex = cell.typingSlot,
                             colCount = cells.typingCount,
+                            styleProfile = styleProfile,
                         )
                     }
                 }

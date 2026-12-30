@@ -27,6 +27,24 @@ internal fun wordUnderCaret(textBeforeCursor: String): String =
         .dropWhile { it == '\'' }
 
 /**
+ * Pure trailing digit run under the caret (e.g. `"100"` in `"score 100"`), used strictly for
+ * inline emoji suggestions like `"100"` -> U+1F4AF. Kept separate from [wordUnderCaret] so
+ * pure numbers never enter autocorrect or personal dictionary learning.
+ */
+internal fun numericTokenUnderCaret(textBeforeCursor: String): String =
+    textBeforeCursor.takeLastWhile { it.isDigit() }
+
+/**
+ * Character length before the caret that tapping an inline emoji suggestion should replace.
+ * Prefers a letter word when present, otherwise a trailing digit token such as `"100"`.
+ */
+internal fun emojiSuggestionSpan(textBeforeCursor: String): Int {
+    val wordLen = wordUnderCaret(textBeforeCursor).length
+    if (wordLen > 0) return wordLen
+    return numericTokenUnderCaret(textBeforeCursor).length
+}
+
+/**
  * Whether the word at the end of [textBeforeCursor] opens a clause: it is the first thing in
  * the field, or the last thing before it (spaces aside) is a comma, a colon or semicolon, a
  * sentence end, an opening bracket or a line break.
