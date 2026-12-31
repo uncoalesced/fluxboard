@@ -541,7 +541,7 @@ fn nearest_palette_index_luminance(
     let mid = pal_lum.partition_point(|&l| l < q_lum);
 
     let mut best_idx = 0usize;
-    let mut best_dist = i32::MAX;
+    let mut best_dist = i32::MAX / 9;
 
     // Expand upward from `mid`.
     let mut hi = mid;

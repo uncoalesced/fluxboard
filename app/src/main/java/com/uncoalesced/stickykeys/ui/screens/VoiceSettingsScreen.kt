@@ -120,6 +120,7 @@ internal fun shortVoiceLicense(license: String): String =
 
 internal fun voiceQualityPreferenceForModelId(modelId: String): VoiceQualityPreference? =
     when (modelId) {
+        VoiceModelManifest.MODEL_ID_TINYASR_EN -> VoiceQualityPreference.TINYASR
         VoiceModelManifest.MODEL_ID_TINY -> VoiceQualityPreference.TINY
         VoiceModelManifest.MODEL_ID_BASE -> VoiceQualityPreference.BASE
         VoiceModelManifest.MODEL_ID_PARAKEET_110M -> VoiceQualityPreference.PARAKEET_110M

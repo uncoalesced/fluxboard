@@ -140,6 +140,13 @@ Manifest: sticker-core/src/main/assets/segmentation_manifest.json
     License: Apache License 2.0
     Source: https://github.com/journeyapps/zxing-android-embedded
 
+3.7 Rust crate: tinyasr 0.1.0 (:native-core / libfluxboard_core.so)
+    License: Apache License 2.0
+    Source: https://github.com/dkaraush/tinyasr (pinned commit c2e03f26442ab2e4b9e14c3919a85eede2f86d84)
+    Models: https://huggingface.co/TelegramMessenger/TinyASR (Apache License 2.0)
+    Usage: On-device streaming + full-context second-pass speech recognition
+    with Silero VAD (MIT) and end-of-utterance detection.
+
 
 4. Adapted Pure-Kotlin UI / Image Editor Patterns
 ------------------------------------------------

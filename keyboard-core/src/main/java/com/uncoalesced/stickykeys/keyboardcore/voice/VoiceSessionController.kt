@@ -211,6 +211,7 @@ class VoiceSessionController(
         }
     },
     private val onLatencyDemotion: (String) -> Unit = {},
+    private val tinyAsrBeamWidth: Int = DEFAULT_TINYASR_BEAM_WIDTH,
 ) {
     private val releaseHook: () -> Unit = { releaseLoadedModelsBlocking() }
 
@@ -407,14 +408,15 @@ class VoiceSessionController(
 
     fun shutdown() {
         store.clearSessionReleaseHook(releaseHook)
+        invalidateAndStopNow()
         idleUnloadJob?.cancel()
         idleUnloadJob = null
-        invalidateAndStopNow()
         readerScope.cancel()
         decodeScope.launch {
             try {
                 unloadBackendsInternal()
             } finally {
+                decodeScope.cancel()
                 runCatching { readerDispatcher.close() }
                 runCatching { decodeDispatcher.close() }
             }
@@ -446,7 +448,7 @@ class VoiceSessionController(
                         "FluxBoardVoice",
                         "AudioRecord read failed with code=$read",
                     )
-                    if (isCurrentToken(token)) {
+                    if (listening.get() && isCurrentToken(token)) {
                         _state.value = VoiceSessionState.Error("Microphone capture error")
                     }
                     listening.set(false)
@@ -466,7 +468,7 @@ class VoiceSessionController(
         } catch (c: CancellationException) {
             throw c
         } catch (_: Throwable) {
-            if (isCurrentToken(token)) {
+            if (listening.get() && isCurrentToken(token)) {
                 _state.value = VoiceSessionState.Error("Microphone capture error")
             }
         } finally {
@@ -522,6 +524,23 @@ class VoiceSessionController(
                     }
                     return
                 }
+
+            if (recognizer is StreamingSpeechRecognizerBackend) {
+                runStreamingDecodeLoop(
+                    token = token,
+                    spec = spec,
+                    recognizer = recognizer,
+                    audioChannel = audioChannel,
+                    englishVariant = englishVariant,
+                    isIncognitoOrSensitive = isIncognitoOrSensitive,
+                    commitTarget = commitTarget,
+                    silenceTimeoutMs = silenceTimeoutMs,
+                    onAutoStopHaptic = onAutoStopHaptic,
+                    onSegmentCommitted = onSegmentCommitted,
+                )
+                return
+            }
+
             val vad =
                 runCatching { obtainVad(manifest.vad.assetPath) }.getOrElse { t ->
                     android.util.Log.e(
@@ -773,6 +792,185 @@ class VoiceSessionController(
         }
     }
 
+    private suspend fun runStreamingDecodeLoop(
+        token: Long,
+        spec: VoiceModelSpec,
+        recognizer: StreamingSpeechRecognizerBackend,
+        audioChannel: Channel<AudioFrame>,
+        englishVariant: EnglishVariant,
+        isIncognitoOrSensitive: Boolean,
+        commitTarget: VoiceCommitTarget,
+        silenceTimeoutMs: Long,
+        onAutoStopHaptic: () -> Unit,
+        onSegmentCommitted: (String) -> Unit,
+    ) {
+        val langCode =
+            spec.supportedLanguages.firstOrNull { it.equals("en", ignoreCase = true) }
+                ?: spec.languageTag.ifBlank { TinyAsrManifest.DEFAULT_LANGUAGE_CODE }
+        val streamHandle =
+            runCatching { recognizer.startStream(langCode, tinyAsrBeamWidth) }.getOrElse { t ->
+                android.util.Log.e(
+                    "FluxBoardVoice",
+                    "Failed to start streaming ASR session for ${spec.id} ($langCode)",
+                    t,
+                )
+                listening.set(false)
+                if (isCurrentToken(token)) {
+                    _state.value = VoiceSessionState.Error("Failed to start speech session")
+                }
+                return
+            }
+
+        try {
+            val clampedSilenceMs =
+                silenceTimeoutMs.coerceIn(MIN_SILENCE_TIMEOUT_MS, MAX_SILENCE_TIMEOUT_MS)
+            val silenceTimeoutSamples =
+                ((clampedSilenceMs * SherpaVoiceBackendFactory.SAMPLE_RATE_HZ) / 1000L).toInt()
+            var hasDetectedSpeechInSession = false
+            var trailingSilenceSamples = 0
+            var totalSilentSamples = 0
+            var lastPartialText = ""
+
+            for (frame in audioChannel) {
+                if (!isCurrentToken(token)) break
+                val update = recognizer.feedStream(streamHandle, frame.samples, frame.samples.size)
+                if (!isCurrentToken(token)) break
+
+                val rmsActive = frame.rms >= STREAMING_SPEECH_RMS_THRESHOLD
+                val textActive =
+                    (update.hasCommit && update.committedText.isNotBlank()) ||
+                        (update.hasPartial && update.partialText.isNotBlank())
+
+                if (textActive || rmsActive) {
+                    if (textActive) {
+                        hasDetectedSpeechInSession = true
+                    }
+                    trailingSilenceSamples = 0
+                    totalSilentSamples = 0
+                } else {
+                    if (hasDetectedSpeechInSession) {
+                        trailingSilenceSamples += frame.samples.size
+                    } else {
+                        totalSilentSamples += frame.samples.size
+                    }
+                }
+
+                if (update.hasCommit && update.committedText.isNotBlank()) {
+                    hasDetectedSpeechInSession = true
+                    val personalized =
+                        personalizer.personalize(
+                            update.committedText,
+                            englishVariant,
+                            isIncognitoOrSensitive,
+                        )
+                    if (personalized.isNotBlank() && isCurrentToken(token)) {
+                        lastPartialText = ""
+                        dispatchGuarded(token) {
+                            commitTarget.setComposingText("$personalized ")
+                            commitTarget.finishComposingText()
+                            onSegmentCommitted(personalized)
+                        }
+                    }
+                }
+
+                if (update.hasPartial) {
+                    val rawPartial = update.partialText.trim()
+                    val personalizedPartial =
+                        if (rawPartial.isNotEmpty()) {
+                            personalizer.personalize(
+                                rawPartial,
+                                englishVariant,
+                                isIncognitoOrSensitive,
+                            )
+                        } else {
+                            ""
+                        }
+                    if (personalizedPartial.isNotEmpty()) {
+                        hasDetectedSpeechInSession = true
+                    }
+                    if (personalizedPartial != lastPartialText && isCurrentToken(token)) {
+                        lastPartialText = personalizedPartial
+                        dispatchGuarded(token) {
+                            commitTarget.setComposingText(personalizedPartial)
+                        }
+                    }
+                }
+
+                if (isCurrentToken(token)) {
+                    _state.value = VoiceSessionState.Listening(frame.rms, lastPartialText, spec.id)
+                }
+
+                // End-of-utterance trigger from TinyASR's EOU head or trailing silence timeout.
+                if (update.eouDetected && hasDetectedSpeechInSession) {
+                    commitDispatcher { onAutoStopHaptic() }
+                    listening.set(false)
+                    runCatching { audioSource?.stop() }
+                    break
+                }
+
+                if (hasDetectedSpeechInSession &&
+                    trailingSilenceSamples >= silenceTimeoutSamples
+                ) {
+                    commitDispatcher { onAutoStopHaptic() }
+                    listening.set(false)
+                    runCatching { audioSource?.stop() }
+                    break
+                }
+
+                if (!hasDetectedSpeechInSession &&
+                    totalSilentSamples >= NO_SPEECH_TIMEOUT_SAMPLES
+                ) {
+                    listening.set(false)
+                    runCatching { audioSource?.stop() }
+                    break
+                }
+            }
+
+            // Full-context second pass on user tap-stop or EOU trigger.
+            if (isCurrentToken(token)) {
+                _state.value = VoiceSessionState.Processing(spec.id)
+                val t0 = System.nanoTime()
+                val finalUpdate = recognizer.finishStream(streamHandle)
+                val secondPassMs = (System.nanoTime() - t0) / 1_000_000L
+                android.util.Log.i(
+                    "FluxBoardVoice",
+                    "TinyASR second pass (${spec.id}, beam=$tinyAsrBeamWidth) took ${secondPassMs}ms",
+                )
+                if (isCurrentToken(token)) {
+                    val committedText =
+                        if (finalUpdate.hasCommit && finalUpdate.committedText.isNotBlank()) {
+                            personalizer.personalize(
+                                finalUpdate.committedText,
+                                englishVariant,
+                                isIncognitoOrSensitive,
+                            )
+                        } else {
+                            ""
+                        }
+                    if (committedText.isNotBlank() && isCurrentToken(token)) {
+                        lastPartialText = ""
+                        dispatchGuarded(token) {
+                            commitTarget.setComposingText("$committedText ")
+                            commitTarget.finishComposingText()
+                            onSegmentCommitted(committedText)
+                        }
+                    } else {
+                        val hadPartial = lastPartialText.isNotEmpty()
+                        lastPartialText = ""
+                        dispatchGuarded(token) {
+                            if (hadPartial) {
+                                commitTarget.setComposingText("")
+                            }
+                            commitTarget.finishComposingText()
+                        }
+                    }
+                }
+            }
+        } finally {
+            runCatching { recognizer.destroyStream(streamHandle) }
+        }
+    }
+
     private fun decodeAndCommitSegment(
         token: Long,
         samples: FloatArray,
@@ -921,7 +1119,9 @@ class VoiceSessionController(
         private const val MIN_SILENCE_TIMEOUT_MS = 1_000L
         private const val MAX_SILENCE_TIMEOUT_MS = 4_000L
         private const val NO_SPEECH_TIMEOUT_SAMPLES = 16_000 * 5 // 5 s @ 16 kHz
+        private const val STREAMING_SPEECH_RMS_THRESHOLD = 0.06f
         private const val SLOW_DECODE_DEMOTE_STREAK = 2
         private const val IDLE_UNLOAD_DELAY_MS = 60_000L
+        const val DEFAULT_TINYASR_BEAM_WIDTH = 4
     }
 }

@@ -46,7 +46,7 @@ internal class ImeViewModelFactory(
                 emojiRepository,
             ) as T
         } else if (modelClass.isAssignableFrom(ClipboardIMEViewModel::class.java)) {
-            return ClipboardIMEViewModel(clipboardDao, clipChip) as T
+            return ClipboardIMEViewModel(clipboardDao, clipChip, keyboardPreferences) as T
         } else if (modelClass.isAssignableFrom(EmojiPickerViewModel::class.java)) {
             return EmojiPickerViewModel(
                 repository,

@@ -16,20 +16,53 @@ Two version boundaries are worth knowing about. `v0.1.2-ALPHA` was never tagged,
 so read that section as everything after the `v0.1.1-ALPHA` tag. `v0.1.3` and
 `v0.1.5` were skipped as alpha numbers; `v0.1.5` was held back for the first beta.
 
-## [v1.0.0-beta-03] - 2026-12-29
+## [v1.0.0-beta-03] - 2026-12-31
 
 ### Upgrading
 
-`v1.0.0-beta-03` (`versionCode = 18`, `arm64-v8a` only, `minSdk = 26`, `compileSdk = 36`,
-`targetSdk = 37`) uses the same release signing certificate as `v1.0.0-beta-02` and
-`v1.0.0-testing`, so it upgrades in place without losing learned data, themes, layouts, or
-stickers. We omitted 32-bit `armeabi-v7a` splits for this release.
+`v1.0.0-beta-03` (`versionCode = 18`, dual-ABI `arm64-v8a` and `armeabi-v7a`, `minSdk = 26`,
+`compileSdk = 36`, `targetSdk = 37`) uses the same release signing certificate as `v1.0.0-beta-02`
+and `v1.0.0-testing`, so it upgrades in place without losing learned data, themes, layouts, or
+stickers.
 
 ### Added
 
+- **Apache-2.0 TinyASR on-device voice dictation (`tinyasr_bridge`):** Integrated Telegram's
+  Apache-2.0 TinyASR (`c2e03f26`) into `libfluxboard_core.so` as the default streaming + second-pass
+  voice dictation backend (`en-ru-uk` English pack ~32 MiB + 2 MiB Silero VAD hosted on
+  `models-tinyasr-v1`, with 11 additional multi-language packs parsed in the manifest for future
+  releases). Includes Android big-core thread pinning, SAF `.tzf`/`.tzf.gz` sideloading, and
+  legacy Moonshine/Parakeet engines preserved behind the ASR abstraction.
+- **Fast-typing adaptive glide guard (60-90+ WPM):** Fixed UP-event false-glide/hang behavior in
+  `KeyGestures.kt`, added a zero-allocation rolling WPM cadence buffer and multi-touch rollover
+  guard on `GlideTracker`, and scaled glide onset delay (`10-50 ms`) and escape dead zone
+  (`10-16 dp`) smoothly above 60 WPM while keeping deliberate glides instant below 60 WPM.
+- **Clipboard auto-clear & revamped Privacy section:** Added a 9-option `"Clear clipboard after:"`
+  dropdown (`30 mins`, `1 hour`, `3 hours`, `6 hours`, `12 hours`, `1 day`, `3 days`, `6 days`,
+  `Never`) backed by `ClipboardDao.deleteOlderThan` and lifecycle pruning, tightened the
+  `Private mode` row, moved `Clear Clipboard History` under the Clipboard subsection, moved a
+  condensed `"If something breaks"` reset card into Settings, and added a collapsible
+  `"About FluxBoard"` privacy tab with a GitHub Sponsors link under About.
+- **5 reference-matched OEM layout presets & 72 built-in themes:** Added `FluxBoard`,
+  `Android / Pixel`, `Samsung`, `Oppo`, and `Apple` presets with authentic `MiniLayoutPreviewCard`
+  thumbnails, plus 40 new dark/light reference themes (`Batch1Decorations`..`Batch5Decorations`,
+  72 presets total).
+- **Parallel Rust GIF89a batch encoder & themed Text Editing menu:** Accelerated GIF encoding by
+  5.81x (`std::thread::scope` batch encoding, 5-bit RGB LUT + Cauchy-Schwarz search, zero-Bitmap
+  YUV extraction), rebuilt the Gboard-style themed `<I>` Text Editing panel, refreshed the Emoji
+  Picker with a single bottom-left `ABC` exit, added inline numeric `"100"` -> `U+1F4AF` emoji
+  suggestions with Recents persistence and Incognito suppression, and hid the navigation arrow row
+  on Numpad and PIN fields.
+- **19-issue full-repo audit & hardening pass:** Added `TinyAsrNative` R8 keep rules, wired live
+  Rust glide decoding via `PendingGlideStore` + FNV-1a key layout sync, added `onTrimMemory`/
+  `onCleared` ONNX session release and OOM-safe cutout downscaling, fixed `gif_encoder` debug
+  overflow, `sticker_fx` alpha squaring and drop-shadow padding, `Event::Replace` serialization,
+  relative Hugging Face redirect resolution, terminal backspace `KEYCODE_DEL` fallback, multiline
+  Enter incognito isolation, `RustDecoderEngine` close/warmup race, LAN-only `MigrationClient` IP
+  validation, and `AndroidAnimatedStickerConverter` frame cap + cancellation.
 - **Shared Rust native core (`:native-core` / `libfluxboard_core.so`):** We added a 7th Gradle
-  module built with `panic = "unwind"` JNI guards and 16 KB ELF page alignment (`arm64-v8a`:
-  `649.5 KB`, `665,080` bytes). It houses three subsystems with Kotlin fallbacks:
+  module built with `panic = "unwind"` JNI guards and 16 KB ELF page alignment across `arm64-v8a`
+  and `armeabi-v7a`. It houses four subsystems with Kotlin fallbacks:
   - `decoder`: Zero-copy `mmap` decoder over uncompressed `"FLC2"` and `"FLB2"` assets, routed
     through `DecodeCoordinator` and `RustDecoderEngine`. On `ReplayHarness` we measured `94.1%`
     Top-1, `96.2%` held-out Top-1, `98.0%` Top-3, `100%` across `long_glide`, `short_glide`,

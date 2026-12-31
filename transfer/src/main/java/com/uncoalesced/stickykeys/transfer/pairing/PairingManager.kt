@@ -26,8 +26,10 @@ class PairingManager
          * @param port The bound ServerSocket port.
          */
         fun generatePairingToken(port: Int): String {
+            val ip =
+                networkDiscoveryManager.getLocalIpAddress()
+                    ?: throw IllegalStateException("Connect to Wi-Fi to transfer")
             val publicKey = cryptoManager.generateEphemeralKeyPair()
-            val ip = networkDiscoveryManager.getLocalIpAddress() ?: "127.0.0.1"
             val secretBytes = ByteArray(16)
             SecureRandom().nextBytes(secretBytes)
             val authSecret = Base64.encodeToString(secretBytes, Base64.NO_WRAP)

@@ -316,4 +316,13 @@ class OnnxMattePostProcessingTest {
         assertEquals(specA.hashCode(), specB.hashCode())
         assertNotEquals(specA, specC)
     }
+
+    @Test
+    fun `computeDownscaledDimensions preserves small images and scales large ones to max side`() {
+        assertEquals(320 to 240, OnnxSubjectSegmenter.computeDownscaledDimensions(320, 240, 512))
+        assertEquals(512 to 512, OnnxSubjectSegmenter.computeDownscaledDimensions(512, 512, 512))
+        assertEquals(512 to 384, OnnxSubjectSegmenter.computeDownscaledDimensions(4000, 3000, 512))
+        assertEquals(384 to 512, OnnxSubjectSegmenter.computeDownscaledDimensions(3000, 4000, 512))
+        assertEquals(512 to 1, OnnxSubjectSegmenter.computeDownscaledDimensions(10_000, 1, 512))
+    }
 }

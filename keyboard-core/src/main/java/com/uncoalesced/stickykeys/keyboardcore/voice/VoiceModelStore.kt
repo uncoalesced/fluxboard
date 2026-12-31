@@ -9,10 +9,12 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import java.util.zip.GZIPInputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -32,6 +34,7 @@ class VoiceModelStore(
     private val stagingRootDir: File get() = File(modelsRootDir, STAGING_DIR)
     private val registryFile: File get() = File(modelsRootDir, REGISTRY_FILE)
     private val lock = Any()
+    private var cachedVerifiedVad: VerifiedVadCache? = null
 
     @Volatile
     var activeModelId: String? = null
@@ -67,6 +70,151 @@ class VoiceModelStore(
         modelId: String,
         localName: String,
     ): File = File(stagingDir(modelId), "$localName.part")
+
+    fun sharedVadDir(): File = File(modelsRootDir, SHARED_VAD_DIR)
+
+    fun sharedVadFile(filenameRaw: String = SHARED_VAD_FILENAME): File {
+        require(isSafeId(filenameRaw)) { "Unsafe VAD filename: $filenameRaw" }
+        return File(sharedVadDir(), filenameRaw)
+    }
+
+    fun tinyAsrModelFile(
+        packId: String,
+        filenameRaw: String = "$packId.tzf",
+    ): File {
+        require(isSafeId(filenameRaw)) { "Unsafe TinyASR filename: $filenameRaw" }
+        return File(modelDir(packId), filenameRaw)
+    }
+
+    fun isSharedVadInstalled(vad: TinyAsrVadAsset): Boolean =
+        synchronized(lock) {
+            val f = sharedVadFile(vad.filenameRaw)
+            if (!f.isFile) {
+                cachedVerifiedVad = null
+                return false
+            }
+            val length = f.length()
+            if (length != vad.rawBytes) {
+                cachedVerifiedVad = null
+                return false
+            }
+            val path = f.absolutePath
+            val mtime = f.lastModified()
+            val cached = cachedVerifiedVad
+            if (cached != null &&
+                cached.path == path &&
+                cached.length == length &&
+                cached.lastModified == mtime &&
+                cached.expectedSha256.equals(vad.rawSha256, ignoreCase = true)
+            ) {
+                return true
+            }
+            val verified = sha256Hex(f).equals(vad.rawSha256, ignoreCase = true)
+            cachedVerifiedVad =
+                if (verified) {
+                    VerifiedVadCache(
+                        path = path,
+                        length = length,
+                        lastModified = mtime,
+                        expectedSha256 = vad.rawSha256,
+                    )
+                } else {
+                    null
+                }
+            verified
+        }
+
+    /**
+     * Verifies a downloaded `.gz` archive against [expectedGzBytes] and [expectedGzSha256],
+     * stream-decompresses it to a temporary file while checking [expectedRawBytes] and
+     * [expectedRawSha256], atomically renames the verified output to [targetFile], and
+     * deletes [gzFile].
+     */
+    fun installGzippedAssetAtomically(
+        gzFile: File,
+        expectedGzBytes: Long,
+        expectedGzSha256: String,
+        expectedRawBytes: Long,
+        expectedRawSha256: String,
+        targetFile: File,
+    ): Result<File> =
+        runCatching {
+            if (!gzFile.isFile || gzFile.length() != expectedGzBytes) {
+                throw IllegalStateException(
+                    "Compressed size mismatch for ${gzFile.name}: " +
+                        "expected $expectedGzBytes, got ${gzFile.length()}",
+                )
+            }
+            val actualGzHash = sha256Hex(gzFile)
+            if (!actualGzHash.equals(expectedGzSha256, ignoreCase = true)) {
+                throw IllegalStateException("Compressed SHA-256 mismatch for ${gzFile.name}")
+            }
+
+            targetFile.parentFile?.mkdirs()
+            val tmpRaw = File(targetFile.parentFile, "${targetFile.name}.tmp")
+            if (tmpRaw.exists()) tmpRaw.delete()
+
+            val digest = MessageDigest.getInstance("SHA-256")
+            var rawTotal = 0L
+            val buf = ByteArray(COPY_BUFFER_BYTES)
+            try {
+                GZIPInputStream(gzFile.inputStream().buffered()).use { gzipIn ->
+                    FileOutputStream(tmpRaw).use { rawOut ->
+                        while (true) {
+                            val n = gzipIn.read(buf)
+                            if (n <= 0) break
+                            rawTotal += n
+                            if (rawTotal > expectedRawBytes) {
+                                throw IllegalStateException(
+                                    "Decompressed size exceeded $expectedRawBytes bytes for ${targetFile.name}",
+                                )
+                            }
+                            digest.update(buf, 0, n)
+                            rawOut.write(buf, 0, n)
+                        }
+                    }
+                }
+                if (rawTotal != expectedRawBytes) {
+                    throw IllegalStateException(
+                        "Decompressed size mismatch for ${targetFile.name}: " +
+                            "expected $expectedRawBytes, got $rawTotal",
+                    )
+                }
+                val actualRawHash = digest.digest().joinToString("") { "%02x".format(it) }
+                if (!actualRawHash.equals(expectedRawSha256, ignoreCase = true)) {
+                    throw IllegalStateException(
+                        "Decompressed SHA-256 mismatch for ${targetFile.name}",
+                    )
+                }
+                Files.move(
+                    tmpRaw.toPath(),
+                    targetFile.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                )
+                gzFile.delete()
+                targetFile
+            } catch (t: Throwable) {
+                if (tmpRaw.exists()) tmpRaw.delete()
+                throw t
+            }
+        }
+
+    fun installSharedVadFromGzip(
+        gzFile: File,
+        vad: TinyAsrVadAsset,
+    ): Result<File> =
+        synchronized(lock) {
+            cachedVerifiedVad = null
+            ensureRootDirs()
+            installGzippedAssetAtomically(
+                gzFile = gzFile,
+                expectedGzBytes = vad.gzBytes,
+                expectedGzSha256 = vad.gzSha256,
+                expectedRawBytes = vad.rawBytes,
+                expectedRawSha256 = vad.rawSha256,
+                targetFile = sharedVadFile(vad.filenameRaw),
+            )
+        }
 
     /**
      * Reconciles `installed_models.json` with disk sizes and mtimes so partial/corrupted
@@ -123,8 +271,21 @@ class VoiceModelStore(
             valid
         }
 
-    fun installedModelIds(manifest: VoiceModelManifest): Set<String> =
-        listInstalledModels(manifest).mapTo(HashSet()) { it.modelId }
+    fun installedModelIds(manifest: VoiceModelManifest): Set<String> {
+        val records = listInstalledModels(manifest)
+        val hasTinyAsrRecord =
+            records.any { record ->
+                manifest.findModel(record.modelId)?.architecture == VoiceModelArchitecture.TINYASR
+            }
+        val tinyAsrVad = manifest.tinyAsrManifest?.vad
+        val vadReady = !hasTinyAsrRecord || tinyAsrVad == null || isSharedVadInstalled(tinyAsrVad)
+        return records
+            .filter { record ->
+                val spec = manifest.findModel(record.modelId)
+                spec != null &&
+                    (spec.architecture != VoiceModelArchitecture.TINYASR || vadReady)
+            }.mapTo(HashSet()) { it.modelId }
+    }
 
     fun isModelInstalled(
         manifest: VoiceModelManifest,
@@ -229,14 +390,15 @@ class VoiceModelStore(
                 SelectedUri(name ?: uri.lastPathSegment.orEmpty(), size, uri)
             }
 
-        // Disambiguate models that share identical localNames (Moonshine Tiny vs Base) by exact size,
-        // falling back to reading ContentResolver length only when a provider omits OpenableColumns.SIZE.
+        // Disambiguate models that share identical localNames (Moonshine Tiny vs Base) by exact
+        // size, falling back to a bounded ContentResolver read when OpenableColumns.SIZE is absent.
+        val maxAllowedFileBytes = maxManifestFileBytes(manifest)
         val resolvedUris =
             selectedUris.map { item ->
                 if (item.sizeBytes != null && item.sizeBytes > 0L) {
                     item
                 } else {
-                    val measured = measureUriSize(resolver, item.uri)
+                    val measured = measureUriSize(resolver, item.uri, maxAllowedFileBytes)
                     item.copy(sizeBytes = measured)
                 }
             }
@@ -251,27 +413,126 @@ class VoiceModelStore(
                 ),
             )
 
+        val vadAsset =
+            if (candidate.architecture == VoiceModelArchitecture.TINYASR) {
+                manifest.tinyAsrManifest?.vad
+            } else {
+                null
+            }
+        var vadMatch: SelectedUri? = null
+        var vadMatchIsGzip = false
+        if (vadAsset != null && !isSharedVadInstalled(vadAsset)) {
+            val rawVad =
+                resolvedUris.firstOrNull { item ->
+                    item.name == vadAsset.filenameRaw && item.sizeBytes == vadAsset.rawBytes
+                }
+            val gzVad =
+                resolvedUris.firstOrNull { item ->
+                    item.name == vadAsset.filenameGz && item.sizeBytes == vadAsset.gzBytes
+                }
+            if (rawVad != null) {
+                vadMatch = rawVad
+                vadMatchIsGzip = false
+            } else if (gzVad != null) {
+                vadMatch = gzVad
+                vadMatchIsGzip = true
+            } else {
+                return Result.failure(
+                    IllegalArgumentException(
+                        "TinyASR requires ${vadAsset.filenameRaw} " +
+                            "(or ${vadAsset.filenameGz}) alongside ${candidate.id}.tzf",
+                    ),
+                )
+            }
+        }
+
         val stageDir =
             File(stagingRootDir, "${candidate.id}-sideload-${System.currentTimeMillis()}")
         stageDir.mkdirs()
         var promoted = false
         return try {
+            if (vadAsset != null && vadMatch != null) {
+                if (vadMatchIsGzip) {
+                    val gzVadFile = File(stageDir, vadAsset.filenameGz)
+                    resolver.openInputStream(vadMatch.uri)?.use { input ->
+                        copyWithLimit(input, gzVadFile, vadAsset.gzBytes)
+                    } ?: return Result.failure(
+                        IllegalStateException("Could not open ${vadMatch.name}"),
+                    )
+                    installSharedVadFromGzip(gzVadFile, vadAsset).getOrThrow()
+                } else {
+                    val rawVadStage = File(stageDir, vadAsset.filenameRaw)
+                    resolver.openInputStream(vadMatch.uri)?.use { input ->
+                        copyWithLimit(input, rawVadStage, vadAsset.rawBytes)
+                    } ?: return Result.failure(
+                        IllegalStateException("Could not open ${vadMatch.name}"),
+                    )
+                    if (rawVadStage.length() != vadAsset.rawBytes ||
+                        !sha256Hex(rawVadStage).equals(vadAsset.rawSha256, ignoreCase = true)
+                    ) {
+                        throw IllegalStateException(
+                            "SHA-256 or byte size verification failed for ${vadAsset.filenameRaw}",
+                        )
+                    }
+                    synchronized(lock) {
+                        cachedVerifiedVad = null
+                        ensureRootDirs()
+                        val targetVad = sharedVadFile(vadAsset.filenameRaw)
+                        targetVad.parentFile?.mkdirs()
+                        Files.move(
+                            rawVadStage.toPath(),
+                            targetVad.toPath(),
+                            StandardCopyOption.REPLACE_EXISTING,
+                        )
+                    }
+                }
+            }
+
             for (fileSpec in candidate.files) {
-                val match =
+                val rawMatch =
                     resolvedUris.firstOrNull { item ->
                         val nameMatches =
                             item.name == fileSpec.localName ||
                                 item.name == fileSpec.releaseAssetName
                         nameMatches && item.sizeBytes == fileSpec.sizeBytes
+                    }
+                val gzBytes = fileSpec.compressedSizeBytes
+                val gzSha = fileSpec.compressedSha256
+                val gzMatch =
+                    if (gzBytes != null && !gzSha.isNullOrBlank()) {
+                        resolvedUris.firstOrNull { item ->
+                            item.name == fileSpec.releaseAssetName && item.sizeBytes == gzBytes
+                        }
+                    } else {
+                        null
+                    }
+                if (rawMatch != null) {
+                    val dest = File(stageDir, fileSpec.localName)
+                    resolver.openInputStream(rawMatch.uri)?.use { input ->
+                        copyWithLimit(input, dest, fileSpec.sizeBytes)
                     } ?: return Result.failure(
+                        IllegalStateException("Could not open ${rawMatch.name}"),
+                    )
+                } else if (gzMatch != null && gzBytes != null && !gzSha.isNullOrBlank()) {
+                    val gzDest = File(stageDir, fileSpec.releaseAssetName)
+                    resolver.openInputStream(gzMatch.uri)?.use { input ->
+                        copyWithLimit(input, gzDest, gzBytes)
+                    } ?: return Result.failure(
+                        IllegalStateException("Could not open ${gzMatch.name}"),
+                    )
+                    installGzippedAssetAtomically(
+                        gzFile = gzDest,
+                        expectedGzBytes = gzBytes,
+                        expectedGzSha256 = gzSha,
+                        expectedRawBytes = fileSpec.sizeBytes,
+                        expectedRawSha256 = fileSpec.sha256,
+                        targetFile = File(stageDir, fileSpec.localName),
+                    ).getOrThrow()
+                } else {
+                    return Result.failure(
                         IllegalArgumentException("Missing required file: ${fileSpec.localName}"),
                     )
-                val dest = File(stageDir, fileSpec.localName)
-                resolver.openInputStream(match.uri)?.use { input ->
-                    copyWithLimit(input, dest, fileSpec.sizeBytes)
-                } ?: return Result.failure(
-                    IllegalStateException("Could not open ${match.name}"),
-                )
+                }
             }
             val outcome = promoteFromStaging(candidate, stageDir)
             promoted = outcome.isSuccess
@@ -443,13 +704,43 @@ class VoiceModelStore(
         manifest.models.firstOrNull { spec ->
             spec.files.all { fileSpec ->
                 selected.any { item ->
-                    val nameMatches =
-                        item.name == fileSpec.localName ||
-                            item.name == fileSpec.releaseAssetName
-                    nameMatches && item.sizeBytes == fileSpec.sizeBytes
+                    val rawMatches =
+                        (
+                            item.name == fileSpec.localName ||
+                                item.name == fileSpec.releaseAssetName
+                        ) &&
+                            item.sizeBytes == fileSpec.sizeBytes
+                    val gzMatches =
+                        fileSpec.compressedSizeBytes != null &&
+                            item.name == fileSpec.releaseAssetName &&
+                            item.sizeBytes == fileSpec.compressedSizeBytes
+                    rawMatches || gzMatches
                 }
             }
         }
+
+    private fun maxManifestFileBytes(manifest: VoiceModelManifest): Long {
+        var maxBytes = 0L
+        for (model in manifest.models) {
+            for (file in model.files) {
+                if (file.sizeBytes > maxBytes) maxBytes = file.sizeBytes
+                val gz = file.compressedSizeBytes
+                if (gz != null && gz > maxBytes) maxBytes = gz
+            }
+        }
+        manifest.tinyAsrManifest?.vad?.let { vad ->
+            if (vad.rawBytes > maxBytes) maxBytes = vad.rawBytes
+            if (vad.gzBytes > maxBytes) maxBytes = vad.gzBytes
+        }
+        return maxBytes
+    }
+
+    private data class VerifiedVadCache(
+        val path: String,
+        val length: Long,
+        val lastModified: Long,
+        val expectedSha256: String,
+    )
 
     private data class SelectedUri(
         val name: String,
@@ -487,8 +778,10 @@ class VoiceModelStore(
     private fun measureUriSize(
         resolver: ContentResolver,
         uri: Uri,
-    ): Long? =
-        runCatching {
+        maxBytes: Long,
+    ): Long? {
+        if (maxBytes <= 0L) return null
+        return runCatching {
             resolver.openInputStream(uri)?.use { input ->
                 val buf = ByteArray(COPY_BUFFER_BYTES)
                 var total = 0L
@@ -496,13 +789,19 @@ class VoiceModelStore(
                     val read = input.read(buf)
                     if (read <= 0) break
                     total += read
+                    if (total > maxBytes) {
+                        return@use null
+                    }
                 }
                 total
             }
         }.getOrNull()
+    }
 
     companion object {
         const val VOICE_MODELS_DIR = "voice_models"
+        const val SHARED_VAD_DIR = "silero_vad"
+        const val SHARED_VAD_FILENAME = "silero_vad.onnx"
         private const val STAGING_DIR = ".staging"
         private const val REGISTRY_FILE = "installed_models.json"
         private const val COPY_BUFFER_BYTES = 64 * 1024

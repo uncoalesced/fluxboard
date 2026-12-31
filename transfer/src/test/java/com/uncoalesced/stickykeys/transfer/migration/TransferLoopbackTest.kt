@@ -22,6 +22,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
@@ -58,9 +59,13 @@ class TransferLoopbackTest {
                     File(dataDir, "databases/$name").also { it.parentFile?.mkdirs() }
             }
 
-        // A mocked network reports no address, so the token carries 127.0.0.1.
+        // Stub the test network to loopback so the sender and receiver stay on one JVM.
         private val crypto = CryptoManager()
-        private val pairing = PairingManager(crypto, mock(NetworkDiscoveryManager::class.java))
+        private val networkDiscovery =
+            mock(NetworkDiscoveryManager::class.java).also {
+                `when`(it.getLocalIpAddress()).thenReturn("127.0.0.1")
+            }
+        private val pairing = PairingManager(crypto, networkDiscovery)
         val packager = MigrationPackager(context) { true }
         val server = MigrationServer(pairing, crypto, packager)
         val client = MigrationClient(pairing, crypto, packager)

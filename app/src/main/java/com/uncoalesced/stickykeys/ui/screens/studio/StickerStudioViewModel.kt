@@ -855,6 +855,7 @@ class StickerStudioViewModel
             downloadObserverJob?.cancel()
             previewEstimateJob?.cancel()
             clearAllBitmaps()
+            segmenter.releaseIfIdle()
             super.onCleared()
         }
     }

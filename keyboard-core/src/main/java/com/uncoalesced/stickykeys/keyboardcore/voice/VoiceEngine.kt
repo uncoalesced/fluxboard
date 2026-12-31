@@ -81,11 +81,30 @@ object SherpaVoiceBackendFactory : VoiceBackendFactory {
         threads: Int,
         hotwordsFile: String?,
     ): SpeechRecognizerBackend {
+        if (spec.architecture == VoiceModelArchitecture.TINYASR) {
+            val localName = spec.files.firstOrNull()?.localName ?: "${spec.id}.tzf"
+            val asrFile = File(modelDir, localName)
+            val vadFile =
+                File(
+                    File(modelDir.parentFile, VoiceModelStore.SHARED_VAD_DIR),
+                    VoiceModelStore.SHARED_VAD_FILENAME,
+                )
+            val langCode =
+                spec.supportedLanguages.firstOrNull { it.equals("en", ignoreCase = true) }
+                    ?: spec.languageTag.ifBlank { TinyAsrManifest.DEFAULT_LANGUAGE_CODE }
+            return TinyAsrEngine(
+                asrModelFile = asrFile,
+                vadModelFile = vadFile,
+                defaultLangCode = langCode,
+            )
+        }
+
         val tokensPath = File(modelDir, "tokens.txt").absolutePath
         val safeThreads = threads.coerceIn(1, 4)
 
         val modelConfig =
             when (spec.architecture) {
+                VoiceModelArchitecture.TINYASR -> error("Handled above")
                 VoiceModelArchitecture.MOONSHINE_V2 -> {
                     OfflineModelConfig(
                         moonshine =

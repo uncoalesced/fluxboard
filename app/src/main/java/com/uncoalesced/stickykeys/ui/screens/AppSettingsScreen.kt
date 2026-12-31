@@ -7,6 +7,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -26,6 +27,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -66,9 +70,11 @@ import com.uncoalesced.stickykeys.BuildConfig
 import com.uncoalesced.stickykeys.R
 import com.uncoalesced.stickykeys.data.local.AppPreferences
 import com.uncoalesced.stickykeys.data.local.ThemeMode
+import com.uncoalesced.stickykeys.keyboardcore.layout.LayoutManager
 import com.uncoalesced.stickykeys.keyboardcore.theme.FluxMono
 import com.uncoalesced.stickykeys.keyboardcore.theme.Graphite
 import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysTheme
+import com.uncoalesced.stickykeys.keyboardcore.theme.ThemeManager
 import com.uncoalesced.stickykeys.stickercore.segmentation.OnnxSubjectSegmenter
 import com.uncoalesced.stickykeys.stickercore.segmentation.SegmentationDownloadBridge
 import com.uncoalesced.stickykeys.stickercore.segmentation.SegmentationDownloadProgress
@@ -108,6 +114,8 @@ class AppSettingsViewModel
         private val segmentationStore: SegmentationModelStore,
         private val segmenter: OnnxSubjectSegmenter,
         private val segmentationDownloadBridge: SegmentationDownloadBridge,
+        private val themeManager: ThemeManager,
+        private val layoutManager: LayoutManager,
     ) : ViewModel() {
         private val _uiState = MutableStateFlow<AppSettingsUiState>(AppSettingsUiState.Success)
         val uiState: StateFlow<AppSettingsUiState> = _uiState.asStateFlow()
@@ -240,6 +248,13 @@ class AppSettingsViewModel
                         }
                 }
                 onResult(result)
+            }
+        }
+
+        fun resetKeyboardAppearance() {
+            viewModelScope.launch {
+                themeManager.resetToDefaults()
+                layoutManager.resetToDefaults()
             }
         }
 
@@ -447,15 +462,154 @@ fun AppSettingsScreen(
                     TransferSection()
                 }
 
+                // Condensed troubleshooting section moved from the main Keyboard screen.
+                val context = LocalContext.current
+                var showResetAppearanceDialog by remember { mutableStateOf(false) }
+                SettingsGroup(
+                    title = stringResource(R.string.settings_group_troubleshooting),
+                    icon = Icons.Outlined.Refresh,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(
+                                text = stringResource(R.string.text_reset_keyboard_appearance),
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            Text(
+                                text =
+                                    stringResource(
+                                        R.string.text_reset_appearance_condensed_summary,
+                                    ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        OutlinedButton(onClick = { showResetAppearanceDialog = true }) {
+                            Text(stringResource(R.string.text_reset))
+                        }
+                    }
+                }
+                val appearanceResetMessage = stringResource(R.string.text_appearance_reset)
+                if (showResetAppearanceDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showResetAppearanceDialog = false },
+                        title = {
+                            Text(stringResource(R.string.text_reset_keyboard_appearance))
+                        },
+                        text = {
+                            Text(stringResource(R.string.text_reset_appearance_confirm))
+                        },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    viewModel.resetKeyboardAppearance()
+                                    showResetAppearanceDialog = false
+                                    Toast
+                                        .makeText(
+                                            context,
+                                            appearanceResetMessage,
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                },
+                            ) {
+                                Text(
+                                    stringResource(R.string.text_reset),
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showResetAppearanceDialog = false }) {
+                                Text(stringResource(R.string.text_cancel))
+                            }
+                        },
+                    )
+                }
+
                 // About
                 //
-                // Repository, author profile, and third-party notices. The uncoalesced site is
-                // not live, so SITE_URL holds the profile until there is a site.
+                // Privacy summary tab, sponsor link, repository, author profile, and third-party
+                // notices. The uncoalesced site is not live, so SITE_URL holds the profile until
+                // there is a site.
                 var showThirdPartyNoticesDialog by remember { mutableStateOf(false) }
+                var aboutTabExpanded by remember { mutableStateOf(false) }
                 SettingsGroup(
                     title = stringResource(R.string.text_about),
                     icon = Icons.Outlined.Info,
                 ) {
+                    Surface(
+                        shape = StickyKeysTheme.shapes.small,
+                        color = StickyKeysTheme.colors.background,
+                        border = BorderStroke(1.dp, StickyKeysTheme.colors.outline),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clickable(role = Role.Button) {
+                                            aboutTabExpanded = !aboutTabExpanded
+                                        }.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Text(
+                                        text = stringResource(R.string.about_fluxboard_title),
+                                        style = MaterialTheme.typography.titleSmall,
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.about_fluxboard_subtitle),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Icon(
+                                    imageVector =
+                                        if (aboutTabExpanded) {
+                                            Icons.Rounded.KeyboardArrowUp
+                                        } else {
+                                            Icons.Rounded.KeyboardArrowDown
+                                        },
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            AnimatedVisibility(visible = aboutTabExpanded) {
+                                Column(
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp)
+                                            .padding(bottom = 8.dp),
+                                ) {
+                                    HorizontalDivider(
+                                        color = StickyKeysTheme.colors.outline,
+                                        modifier = Modifier.padding(bottom = 10.dp),
+                                    )
+                                    Text(
+                                        text =
+                                            stringResource(
+                                                R.string.about_fluxboard_privacy_body,
+                                            ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    HorizontalDivider(
+                                        color = StickyKeysTheme.colors.outline,
+                                        modifier = Modifier.padding(top = 10.dp),
+                                    )
+                                    LinkRow(
+                                        label = stringResource(R.string.about_sponsor_label),
+                                        url = SPONSOR_URL,
+                                    )
+                                }
+                            }
+                        }
+                    }
                     LinkRow(
                         label = stringResource(R.string.text_source_code),
                         url = REPO_URL,
@@ -566,6 +720,7 @@ private fun ThirdPartyNoticesDialog(onDismiss: () -> Unit) {
                 Text(
                     text =
                         "Native & runtime libraries:\n" +
+                            "- TinyASR (Apache-2.0, on-device voice dictation)\n" +
                             "- sherpa-onnx v2.0.4 + Silero VAD v5 (Apache-2.0)\n" +
                             "- onnxruntime-android v1.23.0 (MIT)\n" +
                             "- Rust :native-core: jni 0.21, libc 0.2 " +
@@ -601,6 +756,9 @@ private fun ThirdPartyNoticesDialog(onDismiss: () -> Unit) {
 
 /** The repository. Real, public, and where the source actually lives. */
 private const val REPO_URL = "https://github.com/uncoalesced/fluxboard"
+
+/** GitHub Sponsors page for uncoalesced. */
+private const val SPONSOR_URL = "https://github.com/sponsors/uncoalesced"
 
 /**
  * uncoalesced.

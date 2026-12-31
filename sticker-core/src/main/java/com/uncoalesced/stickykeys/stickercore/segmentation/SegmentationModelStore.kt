@@ -223,11 +223,12 @@ class SegmentationModelStore(
         resolver: ContentResolver,
     ): Result<SegmentationModelSpec> {
         val (displayName, reportedSize) = queryDisplayNameAndSize(resolver, uri)
+        val maxBytes = manifest.models.maxOfOrNull { it.diskBytes } ?: 0L
         val sizeBytes =
             if (reportedSize != null && reportedSize > 0L) {
                 reportedSize
             } else {
-                measureUriSize(resolver, uri)
+                measureUriSize(resolver, uri, maxBytes)
             } ?: return Result.failure(
                 IllegalArgumentException("Could not determine selected file size"),
             )
@@ -428,6 +429,7 @@ class SegmentationModelStore(
     private fun measureUriSize(
         resolver: ContentResolver,
         uri: Uri,
+        maxBytes: Long,
     ): Long? =
         runCatching {
             resolver.openInputStream(uri)?.use { input ->
@@ -437,6 +439,7 @@ class SegmentationModelStore(
                     val read = input.read(buf)
                     if (read <= 0) break
                     total += read
+                    if (total > maxBytes) return null
                 }
                 total
             }

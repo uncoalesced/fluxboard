@@ -129,15 +129,22 @@ internal fun handleKeyPress(
                 controller.sendEnter()
                 viewModel.onSentenceStarted()
                 if (typedWord.isNotBlank()) {
+                    val session = viewModel.inputSession.value
                     coroutineScope.launch {
                         val corrected =
                             viewModel.getAutoCorrectionFor(
                                 typedWord,
                                 touchesSnapshot = touches,
                             )
+                        if (viewModel.inputSession.value != session ||
+                            viewModel.incognito.value
+                        ) {
+                            return@launch
+                        }
                         viewModel.onWordAccepted(
                             corrected ?: typedWord,
                             touchesSnapshot = if (corrected == null) touches else emptyList(),
+                            updateContext = false,
                         )
                     }
                 }

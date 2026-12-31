@@ -24,7 +24,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -33,6 +32,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -62,6 +62,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.uncoalesced.stickykeys.R
+import com.uncoalesced.stickykeys.keyboardcore.data.local.ClipboardAutoClearDuration
 import com.uncoalesced.stickykeys.keyboardcore.data.local.KeyboardPreferences
 import com.uncoalesced.stickykeys.keyboardcore.data.local.OneHandedMode
 import com.uncoalesced.stickykeys.keyboardcore.diagnostics.TypingStatsSnapshot
@@ -114,7 +115,6 @@ fun KeyboardSettingsScreen(
             }
 
             var showClearClipboardDialog by remember { mutableStateOf(false) }
-            var showResetAppearanceDialog by remember { mutableStateOf(false) }
             var showClearLearnedDataDialog by remember { mutableStateOf(false) }
             var searchQuery by rememberSaveable { mutableStateOf("") }
             val context = LocalContext.current
@@ -198,13 +198,6 @@ fun KeyboardSettingsScreen(
                     )
                 }
 
-                item(key = "troubleshooting") {
-                    TroubleshootingSection(
-                        searchQuery = searchQuery,
-                        onShowResetAppearance = { showResetAppearanceDialog = true },
-                    )
-                }
-
                 if (viewModel.usageLoggingEnabled) {
                     item(key = "diagnostics") {
                         DiagnosticsSection(viewModel = viewModel)
@@ -274,43 +267,6 @@ fun KeyboardSettingsScreen(
                     },
                     dismissButton = {
                         TextButton(onClick = { showClearClipboardDialog = false }) {
-                            Text(stringResource(R.string.text_cancel))
-                        }
-                    },
-                )
-            }
-
-            val appearanceResetMessage = stringResource(R.string.text_appearance_reset)
-            if (showResetAppearanceDialog) {
-                AlertDialog(
-                    onDismissRequest = { showResetAppearanceDialog = false },
-                    title = {
-                        Text(stringResource(R.string.text_reset_keyboard_appearance))
-                    },
-                    text = {
-                        Text(stringResource(R.string.text_reset_appearance_confirm))
-                    },
-                    confirmButton = {
-                        TextButton(
-                            onClick = {
-                                viewModel.resetKeyboardAppearance()
-                                showResetAppearanceDialog = false
-                                Toast
-                                    .makeText(
-                                        context,
-                                        appearanceResetMessage,
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
-                            },
-                        ) {
-                            Text(
-                                stringResource(R.string.text_reset),
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { showResetAppearanceDialog = false }) {
                             Text(stringResource(R.string.text_cancel))
                         }
                     },
@@ -957,6 +913,7 @@ private fun AppearanceSection(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PrivacySection(
     viewModel: KeyboardSettingsViewModel,
@@ -968,35 +925,65 @@ private fun PrivacySection(
     val summaryPrivateMode = stringResource(R.string.text_private_mode_summary)
     val labelClearClipboard = stringResource(R.string.text_clear_clipboard_history)
     val labelClearLearnedData = stringResource(R.string.settings_clear_learned_data)
+    val labelClipboardOptions = stringResource(R.string.settings_clipboard_options_title)
+    val labelClipboardAutoClear = stringResource(R.string.settings_clipboard_auto_clear_label)
 
-    if (!matchesQuery(searchQuery, labelPrivateMode, labelClearClipboard, labelClearLearnedData)) {
+    if (
+        !matchesQuery(
+            searchQuery,
+            labelPrivateMode,
+            labelClearClipboard,
+            labelClearLearnedData,
+            labelClipboardOptions,
+            labelClipboardAutoClear,
+            "clipboard",
+            "clear",
+            "history",
+        )
+    ) {
         return
     }
 
     val privateMode by viewModel.privateMode.collectAsStateWithLifecycle()
+    val clipboardAutoClear by viewModel.clipboardAutoClear.collectAsStateWithLifecycle()
+    var autoClearExpanded by remember { mutableStateOf(false) }
+
+    val autoClearLabels =
+        mapOf(
+            ClipboardAutoClearDuration.THIRTY_MINUTES to
+                stringResource(R.string.clipboard_clear_30m),
+            ClipboardAutoClearDuration.ONE_HOUR to stringResource(R.string.clipboard_clear_1h),
+            ClipboardAutoClearDuration.THREE_HOURS to stringResource(R.string.clipboard_clear_3h),
+            ClipboardAutoClearDuration.SIX_HOURS to stringResource(R.string.clipboard_clear_6h),
+            ClipboardAutoClearDuration.TWELVE_HOURS to stringResource(R.string.clipboard_clear_12h),
+            ClipboardAutoClearDuration.ONE_DAY to stringResource(R.string.clipboard_clear_1d),
+            ClipboardAutoClearDuration.THREE_DAYS to stringResource(R.string.clipboard_clear_3d),
+            ClipboardAutoClearDuration.SIX_DAYS to stringResource(R.string.clipboard_clear_6d),
+            ClipboardAutoClearDuration.NEVER to stringResource(R.string.clipboard_clear_never),
+        )
 
     SettingsGroup(
         title = stringResource(R.string.settings_group_privacy),
         icon = Icons.Outlined.Lock,
     ) {
         if (matchesQuery(searchQuery, labelPrivateMode, summaryPrivateMode)) {
-            SettingsSwitchRow(
-                title = labelPrivateMode,
-                summary = summaryPrivateMode,
-                checked = privateMode,
-                onCheckedChange = { viewModel.setPrivateMode(it) },
-            )
-        }
-        if (matchesQuery(searchQuery, labelClearClipboard)) {
-            Button(
-                onClick = onShowClearClipboard,
-                colors =
-                    ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                    ),
-                modifier = Modifier.padding(vertical = 8.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(labelClearClipboard)
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(labelPrivateMode, style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        summaryPrivateMode,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = privateMode,
+                    onCheckedChange = { viewModel.setPrivateMode(it) },
+                    colors = brandSwitchColors(),
+                )
             }
         }
         if (matchesQuery(searchQuery, labelClearLearnedData)) {
@@ -1006,41 +993,75 @@ private fun PrivacySection(
                     ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                     ),
-                modifier = Modifier.padding(vertical = 8.dp),
+                modifier = Modifier.padding(top = 6.dp, bottom = 8.dp),
             ) {
                 Text(labelClearLearnedData)
             }
         }
-    }
-}
-
-@Composable
-private fun TroubleshootingSection(
-    searchQuery: String,
-    onShowResetAppearance: () -> Unit,
-) {
-    val labelResetAppearance = stringResource(R.string.text_reset_keyboard_appearance)
-    val summaryResetAppearance = stringResource(R.string.text_reset_appearance_summary)
-
-    if (!matchesQuery(searchQuery, labelResetAppearance, summaryResetAppearance)) {
-        return
-    }
-
-    SettingsGroup(
-        title = stringResource(R.string.settings_group_troubleshooting),
-        icon = Icons.Outlined.Refresh,
-    ) {
-        Text(
-            summaryResetAppearance,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 8.dp),
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        OutlinedButton(onClick = onShowResetAppearance) {
-            Text(labelResetAppearance)
+        if (
+            matchesQuery(
+                searchQuery,
+                labelClipboardOptions,
+                labelClipboardAutoClear,
+                labelClearClipboard,
+                "clipboard",
+                "history",
+            )
+        ) {
+            HorizontalDivider(
+                color = StickyKeysTheme.colors.outline,
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
+            Text(
+                text = labelClipboardOptions,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(top = 2.dp, bottom = 4.dp),
+            )
+            Text(
+                text = labelClipboardAutoClear,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 6.dp),
+            )
+            ExposedDropdownMenuBox(
+                expanded = autoClearExpanded,
+                onExpandedChange = { autoClearExpanded = !autoClearExpanded },
+            ) {
+                OutlinedTextField(
+                    value = autoClearLabels[clipboardAutoClear] ?: clipboardAutoClear.storageKey,
+                    onValueChange = {},
+                    readOnly = true,
+                    trailingIcon = {
+                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = autoClearExpanded)
+                    },
+                    modifier = Modifier.fillMaxWidth().menuAnchor(),
+                )
+                ExposedDropdownMenu(
+                    expanded = autoClearExpanded,
+                    onDismissRequest = { autoClearExpanded = false },
+                ) {
+                    ClipboardAutoClearDuration.entries.forEach { option ->
+                        DropdownMenuItem(
+                            text = { Text(autoClearLabels.getValue(option)) },
+                            onClick = {
+                                viewModel.setClipboardAutoClear(option)
+                                autoClearExpanded = false
+                            },
+                        )
+                    }
+                }
+            }
+            Button(
+                onClick = onShowClearClipboard,
+                colors =
+                    ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                    ),
+                modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
+            ) {
+                Text(labelClearClipboard)
+            }
         }
-        Spacer(modifier = Modifier.height(8.dp))
     }
 }
 

@@ -19,7 +19,9 @@ import com.uncoalesced.stickykeys.R
 import com.uncoalesced.stickykeys.download.CorruptDownloadException
 import com.uncoalesced.stickykeys.download.ValidatedModelDownloader
 import com.uncoalesced.stickykeys.keyboardcore.voice.ModelFileSpec
+import com.uncoalesced.stickykeys.keyboardcore.voice.TinyAsrVadAsset
 import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceManifestLoader
+import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceModelArchitecture
 import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceModelSpec
 import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceModelStore
 import dagger.assisted.Assisted
@@ -83,7 +85,10 @@ class VoiceModelDownloadWorker
                 if (spec.files.isEmpty()) {
                     return@withContext Result.failure(errorData("Model has no files"))
                 }
-                val firstUrl = manifest.assetUrlFor(spec.files.first())
+                val firstUrl =
+                    runCatching { manifest.assetUrlFor(spec.files.first()) }.getOrElse {
+                        return@withContext Result.failure(errorData("Disallowed download URL"))
+                    }
                 when (
                     val check =
                         VoiceDownloadPolicy.checkPreconditions(
@@ -115,25 +120,53 @@ class VoiceModelDownloadWorker
                 }
 
                 ensureNotificationChannel()
-                // On Android 12+ background IME starts can throw ForegroundServiceStartNotAllowedException;
-                // proceed in normal background worker mode instead of aborting the download.
-                runCatching { setForeground(createForegroundInfo(spec.displayName, 0)) }
-                    .onFailure { t ->
-                        android.util.Log.w(
-                            "FluxBoardVoice",
-                            "Foreground promotion unavailable; continuing download in background",
-                            t,
-                        )
-                    }
+                // On Android 12+ background IME starts can throw
+                // ForegroundServiceStartNotAllowedException; proceed in normal background worker
+                // mode instead of aborting the download.
+                val foregroundPromoted =
+                    runCatching { setForeground(createForegroundInfo(spec.displayName, 0)) }
+                        .onFailure { t ->
+                            android.util.Log.w(
+                                "FluxBoardVoice",
+                                "Foreground promotion unavailable; continuing in background",
+                                t,
+                            )
+                        }.isSuccess
                 setProgress(workDataOf(KEY_MODEL_ID to spec.id, KEY_PROGRESS to 0))
 
                 val stagingDir = store.stagingDir(spec.id).apply { mkdirs() }
                 var completedBytes = 0L
-                val totalModelBytes = spec.diskBytes.coerceAtLeast(1L)
+                val sharedVad =
+                    if (spec.architecture == VoiceModelArchitecture.TINYASR) {
+                        manifest.tinyAsrManifest?.vad
+                    } else {
+                        null
+                    }
+                val needsSharedVad = sharedVad != null && !store.isSharedVadInstalled(sharedVad)
+                val totalDownloadBytes =
+                    (
+                        spec.files.sumOf { it.compressedSizeBytes ?: it.sizeBytes } +
+                            if (needsSharedVad) sharedVad!!.gzBytes else 0L
+                    ).coerceAtLeast(1L)
                 val modelMutex = modelLocks.computeIfAbsent(spec.id) { Mutex() }
 
                 return@withContext modelMutex.withLock {
                     try {
+                        if (needsSharedVad && sharedVad != null) {
+                            if (isStopped) {
+                                return@withLock Result.failure(errorData("Download cancelled"))
+                            }
+                            downloadAndInstallSharedVad(
+                                spec = spec,
+                                vad = sharedVad,
+                                stagingDir = stagingDir,
+                                baseCompletedBytes = completedBytes,
+                                totalDownloadBytes = totalDownloadBytes,
+                                foregroundPromoted = foregroundPromoted,
+                            )
+                            completedBytes += sharedVad.gzBytes
+                        }
+
                         for (fileSpec in spec.files) {
                             if (isStopped) {
                                 return@withLock Result.failure(errorData("Download cancelled"))
@@ -145,15 +178,39 @@ class VoiceModelDownloadWorker
                                     errorData("Disallowed download URL"),
                                 )
                             }
-                            downloadAndVerifyFile(
-                                spec = spec,
-                                fileSpec = fileSpec,
-                                url = url,
-                                stagingDir = stagingDir,
-                                baseCompletedBytes = completedBytes,
-                                totalModelBytes = totalModelBytes,
-                            )
-                            completedBytes += fileSpec.sizeBytes
+                            val fallbackUrl =
+                                fileSpec.fallbackUrl?.takeIf {
+                                    it.isNotBlank() &&
+                                        it != url &&
+                                        VoiceDownloadPolicy.isAllowedUrl(it)
+                                }
+                            val gzBytes = fileSpec.compressedSizeBytes
+                            val gzSha = fileSpec.compressedSha256
+                            if (gzBytes != null && gzSha != null) {
+                                downloadDecompressAndVerifyFile(
+                                    spec = spec,
+                                    fileSpec = fileSpec,
+                                    url = url,
+                                    fallbackUrl = fallbackUrl,
+                                    stagingDir = stagingDir,
+                                    baseCompletedBytes = completedBytes,
+                                    totalModelBytes = totalDownloadBytes,
+                                    foregroundPromoted = foregroundPromoted,
+                                )
+                                completedBytes += gzBytes
+                            } else {
+                                downloadAndVerifyFile(
+                                    spec = spec,
+                                    fileSpec = fileSpec,
+                                    url = url,
+                                    fallbackUrl = fallbackUrl,
+                                    stagingDir = stagingDir,
+                                    baseCompletedBytes = completedBytes,
+                                    totalModelBytes = totalDownloadBytes,
+                                    foregroundPromoted = foregroundPromoted,
+                                )
+                                completedBytes += fileSpec.sizeBytes
+                            }
                         }
                         val promoted = store.promoteFromStaging(spec, stagingDir)
                         if (promoted.isFailure) {
@@ -185,13 +242,117 @@ class VoiceModelDownloadWorker
                 }
             }
 
+        private suspend fun downloadAndInstallSharedVad(
+            spec: VoiceModelSpec,
+            vad: TinyAsrVadAsset,
+            stagingDir: File,
+            baseCompletedBytes: Long,
+            totalDownloadBytes: Long,
+            foregroundPromoted: Boolean,
+        ) {
+            val gzFile = File(stagingDir, vad.filenameGz)
+            val partFile = store.partialDownloadFile(spec.id, vad.filenameGz)
+            val fallbackUrl =
+                vad.fallbackUrl().takeIf {
+                    it != vad.url && VoiceDownloadPolicy.isAllowedUrl(it)
+                }
+            ValidatedModelDownloader.downloadAndVerifyFile(
+                localName = vad.filenameGz,
+                releaseAssetName = vad.filenameGz,
+                expectedSizeBytes = vad.gzBytes,
+                expectedSha256 = vad.gzSha256,
+                initialUrl = vad.url,
+                fallbackUrl = fallbackUrl,
+                finalFile = gzFile,
+                partFile = partFile,
+                isAllowedInitialUrl = VoiceDownloadPolicy::isAllowedUrl,
+                isAllowedRedirectUrl = VoiceDownloadPolicy::isAllowedRedirectUrl,
+                maxRedirectHops = VoiceDownloadPolicy.MAX_REDIRECT_HOPS,
+                baseCompletedBytes = baseCompletedBytes,
+                totalModelBytes = totalDownloadBytes,
+                isStopped = { isStopped },
+                onProgressPercent = { pct ->
+                    setProgress(workDataOf(KEY_MODEL_ID to spec.id, KEY_PROGRESS to pct))
+                    if (foregroundPromoted) {
+                        runCatching {
+                            setForeground(createForegroundInfo(spec.displayName, pct))
+                        }
+                    }
+                },
+            )
+            val installed = store.installSharedVadFromGzip(gzFile, vad)
+            if (installed.isFailure) {
+                gzFile.delete()
+                throw CorruptDownloadException(
+                    installed.exceptionOrNull()?.message ?: "VAD extraction failed",
+                )
+            }
+        }
+
+        private suspend fun downloadDecompressAndVerifyFile(
+            spec: VoiceModelSpec,
+            fileSpec: ModelFileSpec,
+            url: String,
+            fallbackUrl: String?,
+            stagingDir: File,
+            baseCompletedBytes: Long,
+            totalModelBytes: Long,
+            foregroundPromoted: Boolean,
+        ) {
+            val gzBytes = requireNotNull(fileSpec.compressedSizeBytes)
+            val gzSha = requireNotNull(fileSpec.compressedSha256)
+            val gzFile = File(stagingDir, fileSpec.releaseAssetName)
+            val partFile = store.partialDownloadFile(spec.id, fileSpec.releaseAssetName)
+            ValidatedModelDownloader.downloadAndVerifyFile(
+                localName = fileSpec.releaseAssetName,
+                releaseAssetName = fileSpec.releaseAssetName,
+                expectedSizeBytes = gzBytes,
+                expectedSha256 = gzSha,
+                initialUrl = url,
+                fallbackUrl = fallbackUrl,
+                finalFile = gzFile,
+                partFile = partFile,
+                isAllowedInitialUrl = VoiceDownloadPolicy::isAllowedUrl,
+                isAllowedRedirectUrl = VoiceDownloadPolicy::isAllowedRedirectUrl,
+                maxRedirectHops = VoiceDownloadPolicy.MAX_REDIRECT_HOPS,
+                baseCompletedBytes = baseCompletedBytes,
+                totalModelBytes = totalModelBytes,
+                isStopped = { isStopped },
+                onProgressPercent = { pct ->
+                    setProgress(workDataOf(KEY_MODEL_ID to spec.id, KEY_PROGRESS to pct))
+                    if (foregroundPromoted) {
+                        runCatching {
+                            setForeground(createForegroundInfo(spec.displayName, pct))
+                        }
+                    }
+                },
+            )
+            val extracted =
+                store.installGzippedAssetAtomically(
+                    gzFile = gzFile,
+                    expectedGzBytes = gzBytes,
+                    expectedGzSha256 = gzSha,
+                    expectedRawBytes = fileSpec.sizeBytes,
+                    expectedRawSha256 = fileSpec.sha256,
+                    targetFile = File(stagingDir, fileSpec.localName),
+                )
+            if (extracted.isFailure) {
+                gzFile.delete()
+                throw CorruptDownloadException(
+                    extracted.exceptionOrNull()?.message ?: "Model extraction failed",
+                )
+            }
+        }
+
         private suspend fun downloadAndVerifyFile(
             spec: VoiceModelSpec,
             fileSpec: ModelFileSpec,
             url: String,
+            fallbackUrl: String?,
             stagingDir: File,
             baseCompletedBytes: Long,
             totalModelBytes: Long,
+            foregroundPromoted: Boolean,
         ) {
             ValidatedModelDownloader.downloadAndVerifyFile(
                 localName = fileSpec.localName,
@@ -199,6 +360,7 @@ class VoiceModelDownloadWorker
                 expectedSizeBytes = fileSpec.sizeBytes,
                 expectedSha256 = fileSpec.sha256,
                 initialUrl = url,
+                fallbackUrl = fallbackUrl,
                 finalFile = File(stagingDir, fileSpec.localName),
                 partFile = store.partialDownloadFile(spec.id, fileSpec.localName),
                 isAllowedInitialUrl = VoiceDownloadPolicy::isAllowedUrl,
@@ -209,8 +371,10 @@ class VoiceModelDownloadWorker
                 isStopped = { isStopped },
                 onProgressPercent = { pct ->
                     setProgress(workDataOf(KEY_MODEL_ID to spec.id, KEY_PROGRESS to pct))
-                    runCatching {
-                        setForegroundAsync(createForegroundInfo(spec.displayName, pct))
+                    if (foregroundPromoted) {
+                        runCatching {
+                            setForeground(createForegroundInfo(spec.displayName, pct))
+                        }
                     }
                 },
             )

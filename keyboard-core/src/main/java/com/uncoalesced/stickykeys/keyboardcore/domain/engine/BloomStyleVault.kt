@@ -6,7 +6,6 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
-import java.io.FileOutputStream
 import java.security.MessageDigest
 
 /**
@@ -80,17 +79,10 @@ internal object BloomStyleVault {
 
             val payload = payloadOut.toByteArray()
             val digest = MessageDigest.getInstance("SHA-256").digest(payload)
-            file.parentFile?.mkdirs()
-            val tmp = File(file.parentFile, "${file.name}.tmp")
-            FileOutputStream(tmp).use { fos ->
-                fos.write(payload)
-                fos.write(digest)
-                fos.fd.sync()
-            }
-            if (!tmp.renameTo(file)) {
-                tmp.copyTo(file, overwrite = true)
-                tmp.delete()
-            }
+            val bytes = ByteArray(payload.size + digest.size)
+            payload.copyInto(bytes, destinationOffset = 0)
+            digest.copyInto(bytes, destinationOffset = payload.size)
+            writeFileAtomically(file, bytes)
         }
     }
 
@@ -191,6 +183,7 @@ internal object BloomStyleVault {
     fun delete(file: File) {
         synchronized(ioLock) {
             runCatching { file.delete() }
+            runCatching { File(file.parentFile, "${file.name}.tmp").delete() }
         }
     }
 }

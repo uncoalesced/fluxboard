@@ -117,14 +117,16 @@ class SegmentationModelDownloadWorker
                 }
 
                 ensureNotificationChannel()
-                runCatching { setForeground(createForegroundInfo(spec.displayName, 0)) }
-                    .onFailure { t ->
-                        android.util.Log.w(
-                            "FluxBoardCutout",
-                            "Foreground promotion unavailable; continuing download in background",
-                            t,
-                        )
-                    }
+                val isForeground =
+                    runCatching { setForeground(createForegroundInfo(spec.displayName, 0)) }
+                        .onFailure { t ->
+                            android.util.Log.w(
+                                "FluxBoardCutout",
+                                "Foreground promotion unavailable; " +
+                                    "continuing download in background",
+                                t,
+                            )
+                        }.isSuccess
                 setProgress(workDataOf(KEY_MODEL_ID to spec.id, KEY_PROGRESS to 0))
 
                 val stagingDir = store.stagingDir(spec.id).apply { mkdirs() }
@@ -160,6 +162,7 @@ class SegmentationModelDownloadWorker
                                 stagingDir = stagingDir,
                                 baseCompletedBytes = completedBytes,
                                 totalModelBytes = totalModelBytes,
+                                isForeground = isForeground,
                             )
                             completedBytes += fileSpec.sizeBytes
                         }
@@ -203,6 +206,7 @@ class SegmentationModelDownloadWorker
             stagingDir: File,
             baseCompletedBytes: Long,
             totalModelBytes: Long,
+            isForeground: Boolean,
         ) {
             ValidatedModelDownloader.downloadAndVerifyFile(
                 localName = fileSpec.localName,
@@ -221,8 +225,10 @@ class SegmentationModelDownloadWorker
                 isStopped = { isStopped },
                 onProgressPercent = { pct ->
                     setProgress(workDataOf(KEY_MODEL_ID to spec.id, KEY_PROGRESS to pct))
-                    runCatching {
-                        setForegroundAsync(createForegroundInfo(spec.displayName, pct))
+                    if (isForeground) {
+                        runCatching {
+                            setForeground(createForegroundInfo(spec.displayName, pct))
+                        }
                     }
                 },
                 onFallbackUrlUsed = {

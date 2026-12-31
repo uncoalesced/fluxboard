@@ -4,6 +4,7 @@ package com.uncoalesced.stickykeys.transfer.migration
 import com.uncoalesced.stickykeys.transfer.crypto.CryptoManager
 import com.uncoalesced.stickykeys.transfer.pairing.PairingManager
 import com.uncoalesced.stickykeys.transfer.pairing.PairingToken
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -11,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import javax.crypto.Cipher
@@ -94,8 +96,9 @@ class MigrationClient
                         pairingManager.getSharedSecret()
                             ?: throw IllegalStateException("Shared secret missing")
 
+                    val targetAddress = parseAllowedLocalAddress(token.ip)
                     val socket = Socket().also { this@MigrationClient.socket = it }
-                    socket.connect(InetSocketAddress(token.ip, token.port), CONNECT_TIMEOUT_MS)
+                    socket.connect(InetSocketAddress(targetAddress, token.port), CONNECT_TIMEOUT_MS)
                     // The sender packages the library after accepting, before its first reply.
                     socket.soTimeout = FIRST_REPLY_TIMEOUT_MS
                     val dataOut = DataOutputStream(socket.getOutputStream())
@@ -181,6 +184,8 @@ class MigrationClient
                     }
 
                     _state.value = MigrationClientState.Success
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     if (!cancelRequested) {
                         _state.value = MigrationClientState.Error(e.message ?: "Transfer Error")
@@ -209,5 +214,60 @@ class MigrationClient
             private const val CONNECT_TIMEOUT_MS = 5_000
             private const val FIRST_REPLY_TIMEOUT_MS = 10 * 60 * 1000
             private const val READ_TIMEOUT_MS = 30_000
+
+            internal fun parseAllowedLocalAddress(ip: String): InetAddress {
+                if (!isNumericIpLiteral(ip)) {
+                    throw IllegalArgumentException(
+                        "Transfer address must be a numeric local IP address",
+                    )
+                }
+                val address =
+                    runCatching { InetAddress.getByName(ip) }.getOrElse {
+                        throw IllegalArgumentException("Invalid transfer IP address: $ip", it)
+                    }
+                if (
+                    !address.isSiteLocalAddress &&
+                    !address.isLinkLocalAddress &&
+                    !address.isLoopbackAddress
+                ) {
+                    throw IllegalArgumentException(
+                        "Transfer address must be on the local network",
+                    )
+                }
+                return address
+            }
+
+            private fun isNumericIpLiteral(ip: String): Boolean {
+                if (ip.isEmpty()) return false
+                if (':' in ip) {
+                    val host = ip.substringBefore('%')
+                    val zone = if ('%' in ip) ip.substringAfter('%') else null
+                    val validHost =
+                        host.isNotEmpty() &&
+                            host.all { ch ->
+                                ch in '0'..'9' ||
+                                    ch in 'a'..'f' ||
+                                    ch in 'A'..'F' ||
+                                    ch == ':' ||
+                                    ch == '.'
+                            }
+                    val validZone =
+                        zone == null ||
+                            (
+                                zone.isNotEmpty() &&
+                                    zone.all { ch ->
+                                        ch.isLetterOrDigit() || ch == '_' || ch == '-' || ch == '.'
+                                    }
+                            )
+                    return validHost && validZone
+                }
+                val parts = ip.split('.')
+                return parts.size == 4 &&
+                    parts.all { part ->
+                        part.length in 1..3 &&
+                            part.all { it in '0'..'9' } &&
+                            (part.toIntOrNull() ?: -1) in 0..255
+                    }
+            }
         }
     }

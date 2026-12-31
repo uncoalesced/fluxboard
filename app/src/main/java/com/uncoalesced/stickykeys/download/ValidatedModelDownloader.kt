@@ -6,6 +6,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicReference
@@ -40,6 +41,7 @@ object ValidatedModelDownloader {
                     connectTimeout = connectTimeoutMs
                     readTimeout = readTimeoutMs
                     instanceFollowRedirects = false
+                    setRequestProperty("Accept-Encoding", "identity")
                     if (existingBytes > 0L) {
                         setRequestProperty("Range", "bytes=$existingBytes-")
                     }
@@ -54,10 +56,17 @@ object ValidatedModelDownloader {
             if (isRedirectStatus(code)) {
                 val location = conn.getHeaderField("Location")
                 conn.disconnect()
-                if (location.isNullOrBlank() || !isAllowedRedirectUrl(location)) {
+                if (location.isNullOrBlank()) {
                     throw CorruptDownloadException("Disallowed redirect target")
                 }
-                currentUrl = location
+                val resolvedUrl =
+                    runCatching { URI(currentUrl).resolve(location).toString() }
+                        .getOrNull()
+                        ?: throw CorruptDownloadException("Disallowed redirect target")
+                if (!isAllowedRedirectUrl(resolvedUrl)) {
+                    throw CorruptDownloadException("Disallowed redirect target")
+                }
+                currentUrl = resolvedUrl
                 continue
             }
             return conn

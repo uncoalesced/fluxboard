@@ -868,15 +868,18 @@ class PredictionEngine
             withContext(Dispatchers.IO) {
                 ensureLegacyDictionariesLoaded()
                 val rawCapture = PendingGlideStore.takeRaw(stroke)
+                val cachedTrajectory = PendingGlideStore.trajectoryFor(stroke)
                 val trajectory =
-                    if (rawCapture != null) {
-                        rawCapture.buildTrajectory().also { built ->
-                            if (built.isUsable) {
-                                PendingGlideStore.putTrajectory(stroke, built)
+                    when {
+                        cachedTrajectory != null -> cachedTrajectory
+                        rawCapture != null -> {
+                            rawCapture.buildTrajectory().also { built ->
+                                if (built.isUsable) {
+                                    PendingGlideStore.putTrajectory(stroke, built)
+                                }
                             }
                         }
-                    } else {
-                        stroke.bloomTrajectory
+                        else -> stroke.bloomTrajectory
                     }
                 if (trajectory != null && stroke.keyCentroids.isNotEmpty()) {
                     val bloomCandidates =
@@ -939,6 +942,7 @@ class PredictionEngine
         }
 
         fun rollbackLastGlideLearning(): Boolean {
+            if (personalLearningEngine.isIncognitoOrPassword) return false
             val restored = bloomSpatialProfile.rollbackLastLearning()
             if (restored) {
                 saveBloomSpatialProfileAsync()
@@ -962,7 +966,9 @@ class PredictionEngine
 
         fun revertGlideWord(word: String) {
             recordRevert(word)
-            rollbackLastGlideLearning()
+            if (!personalLearningEngine.isIncognitoOrPassword) {
+                rollbackLastGlideLearning()
+            }
         }
 
         internal fun getBaseSuggestions(

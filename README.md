@@ -39,11 +39,11 @@ FluxBoard keeps it on your phone. It has no analytics, no crash reporter, no ad 
 
 ## Install
 
-v1.0.0-beta-03 needs Android 8.0 (API 26) or newer on 64-bit (`arm64-v8a`) devices.
+v1.0.0-beta-03 needs Android 8.0 (API 26) or newer on 64-bit (`arm64-v8a`) or 32-bit (`armeabi-v7a`) devices.
 
 | Source | Status | How to get it |
 |---|---|---|
-| GitHub Releases | Available | Download `FluxBoard-v1.0.0-beta-03-release.apk` from [v1.0.0-beta-03](https://github.com/uncoalesced/fluxboard/releases/tag/v1.0.0-beta-03) |
+| GitHub Releases | Available | Download `FluxBoard-v1.0.0-beta-03-arm64-v8a-release.apk` (most modern phones) or `FluxBoard-v1.0.0-beta-03-armeabi-v7a-release.apk` from [v1.0.0-beta-03](https://github.com/uncoalesced/fluxboard/releases/tag/v1.0.0-beta-03) |
 | Obtainium | Available | Add `https://github.com/uncoalesced/fluxboard` as an app source |
 | Komi Store | Available | Search for FluxBoard, or add `uncoalesced/fluxboard` |
 | F-Droid | Planned | Store metadata already lives in [`fastlane/`](fastlane/metadata/android/en-US) |
@@ -62,7 +62,7 @@ After installing:
 
 - Glide typing that handles doubled letters, rounded corners and fast swipes. "to" and "too" trace the same path, so the other reading waits in the suggestion strip.
 - Autocorrect and next-word prediction run entirely on the device across US, UK, Australian, Canadian, and Indian English variants auto-detected from your phone locale. Corrections are weighted by where keys actually sit, so "vall" becomes "call" and "dont" becomes "don't".
-- On-device offline voice typing powered by `sherpa-onnx` and bundled Silero VAD v5. Speech models (Moonshine Tiny EN, Moonshine Base EN, or Parakeet TDT 0.6B v2 INT8) stay in private storage and can be downloaded over Wi-Fi or sideloaded locally from Settings.
+- On-device offline voice typing powered by Apache-2.0 TinyASR (streaming + full-context second-pass dictation, ~32 MB `en-ru-uk` pack + 2 MB Silero VAD) with legacy `sherpa-onnx` Moonshine and Parakeet models also supported. Speech models stay in private storage and can be downloaded over Wi-Fi or sideloaded locally from Settings.
 - A dedicated bottom-left **Test Keyboard** button opens an in-app overlay so you can test typing, glide, themes, and layout changes without switching apps.
 - Space-bar cursor scrubbing, a text-editing panel, and hold-backspace-then-swipe to delete whole words.
 - A dedicated number pad (`1234`) with a field-aware scrollable operator column alongside symbol pages.
@@ -88,7 +88,7 @@ After installing:
   <img src="assets/screenshots/themes-grid.png" alt="FluxBoard theme presets shown on the keyboard and labelled with their name" width="100%">
 </p>
 
-There are 32 presets, from ZapCannonYT, GameBoy DMG and Atari Retro to Pastel Macaron, Ceramic Mechanical, Slate Ombre, Blush Porcelain, Smoked Glass, Paper Minimal and AMOLED Dark, with Light/Dark gallery filters and Theme Studio controls.
+There are 72 built-in theme presets, from ZapCannonYT, GameBoy DMG and Atari Retro to Pastel Macaron, Ceramic Mechanical, Slate Ombre, Blush Porcelain, Smoked Glass, Paper Minimal and AMOLED Dark, with Light/Dark gallery filters and Theme Studio controls.
 
 ### Customize a theme
 

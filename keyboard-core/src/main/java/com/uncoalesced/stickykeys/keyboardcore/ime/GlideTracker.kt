@@ -97,6 +97,23 @@ internal object PendingGlideStore {
         synchronized(lock) {
             trajectoryEntries.firstOrNull { it.first === stroke }?.second
         }
+
+    /**
+     * Builds and caches a [BloomTrajectory] from the raw capture without removing the raw entry,
+     * so a subsequent legacy fallback in `PredictionEngine.decodeGlide` can still call [takeRaw].
+     */
+    fun peekOrBuildTrajectory(stroke: GlideStroke): BloomTrajectory? {
+        trajectoryFor(stroke)?.let { return it }
+        val capture =
+            synchronized(lock) {
+                rawEntries.firstOrNull { it.first === stroke }?.second
+            } ?: return null
+        val built = capture.buildTrajectory()
+        if (built.isUsable) {
+            putTrajectory(stroke, built)
+        }
+        return built
+    }
 }
 
 /**
@@ -129,6 +146,60 @@ internal class GlideTracker {
             minIntervalMs = InputHistory.DEFAULT_MIN_INTERVAL_MS,
             minDistanceSqPx = MIN_SAMPLE_DISTANCE_PX * MIN_SAMPLE_DISTANCE_PX,
         )
+
+    private val tapTimestamps = LongArray(CADENCE_WINDOW_SIZE)
+    private var tapCount = 0
+    private val activeTapPointers = HashSet<Long>(4)
+    private var lastTapUpMs = Long.MIN_VALUE / 2
+
+    /**
+     * Records a letter key down event and returns the live rolling WPM before this tap is added
+     * to the cadence history.
+     */
+    fun onLetterDown(
+        pointerId: Long,
+        uptimeMs: Long,
+    ): Float {
+        activeTapPointers.add(pointerId)
+        return computeRollingWpm(tapTimestamps, tapCount, uptimeMs)
+    }
+
+    /**
+     * Records completion of a letter tap, removing [pointerId] from the active multi-touch set,
+     * updating the post-tap cooldown anchor, and appending [downUptimeMs] to the rolling WPM
+     * cadence buffer.
+     */
+    fun onLetterTapUp(
+        pointerId: Long,
+        downUptimeMs: Long,
+        upUptimeMs: Long,
+    ) {
+        activeTapPointers.remove(pointerId)
+        if (upUptimeMs > lastTapUpMs) {
+            lastTapUpMs = upUptimeMs
+        }
+        if (tapCount > 0) {
+            val prev = tapTimestamps[tapCount - 1]
+            if (downUptimeMs - prev > FAST_TYPING_BURST_GAP_MS || downUptimeMs < prev) {
+                tapCount = 0
+            }
+        }
+        if (tapCount == CADENCE_WINDOW_SIZE) {
+            System.arraycopy(tapTimestamps, 1, tapTimestamps, 0, CADENCE_WINDOW_SIZE - 1)
+            tapTimestamps[CADENCE_WINDOW_SIZE - 1] = downUptimeMs
+        } else {
+            tapTimestamps[tapCount++] = downUptimeMs
+        }
+    }
+
+    /** Removes [pointerId] from active tap pointers on hold, glide start, or cancellation. */
+    fun onLetterGestureEnd(pointerId: Long) {
+        activeTapPointers.remove(pointerId)
+    }
+
+    fun activeTapPointerCount(): Int = activeTapPointers.size
+
+    fun lastTapUpUptimeMs(): Long = lastTapUpMs
 
     /**
      * Live so the view can dim the suggestion strip or show a trail while a glide is running.
@@ -177,7 +248,12 @@ internal class GlideTracker {
     fun begin(
         at: Offset,
         uptimeMs: Long = 0L,
+        pointerId: Long = -1L,
     ) {
+        if (pointerId >= 0L) {
+            activeTapPointers.remove(pointerId)
+        }
+        tapCount = 0
         points.clear()
         points.add(at)
         trailPoints.clear()
@@ -279,5 +355,6 @@ internal class GlideTracker {
     private companion object {
         /** Roughly a tenth of a key: enough to drop jitter, fine enough to keep corners. */
         const val MIN_SAMPLE_DISTANCE_PX = 6f
+        const val CADENCE_WINDOW_SIZE = 8
     }
 }

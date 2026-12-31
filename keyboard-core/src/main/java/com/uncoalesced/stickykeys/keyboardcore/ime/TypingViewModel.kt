@@ -798,8 +798,27 @@ class TypingViewModel
         ): List<String> {
             if (_fieldKind.value.isSensitive) return emptyList()
             if (isNativeDecoderActive()) {
-                val samples = buildGlideSamples(stroke)
+                val trajectory =
+                    stroke.bloomTrajectory
+                        ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                            PendingGlideStore.peekOrBuildTrajectory(stroke)
+                        }
+                val samples =
+                    if (trajectory != null && trajectory.isUsable && trajectory.count >= 2) {
+                        List(trajectory.count) { i ->
+                            DecodeGlideSample(
+                                x = trajectory.getX(i),
+                                y = trajectory.getY(i),
+                                timestampMs = i.toLong() * 10L,
+                            )
+                        }
+                    } else {
+                        buildGlideSamples(stroke)
+                    }
                 if (samples.size >= 2) {
+                    if (stroke.keyCentroids.isNotEmpty()) {
+                        rustDecoderEngine?.syncKeyLayout(stroke.keyCentroids)
+                    }
                     val req =
                         DecodeRequest(
                             sessionId = _inputSession.value,
@@ -1010,7 +1029,10 @@ class TypingViewModel
          * tracking picks up all of them at once and none of them can grow a second, divergent
          * privacy check later.
          */
-        private fun learn(word: String) {
+        private fun learn(
+            word: String,
+            updateContext: Boolean = true,
+        ) {
             typingStats.recordWord()
             clipChipTracker.onWordFinished()
             if (incognitoState.active.value || literalField) return
@@ -1026,15 +1048,17 @@ class TypingViewModel
             if (word.contains(' ')) {
                 val parts = word.trim().split(' ').filter { it.isNotBlank() }
                 if (parts.isEmpty()) return
-                var t2 = twoBack
-                var p = prev
-                for (part in parts) {
-                    val lowerPart = part.lowercase()
-                    t2 = p
-                    p = lowerPart
+                if (updateContext) {
+                    var t2 = twoBack
+                    var p = prev
+                    for (part in parts) {
+                        val lowerPart = part.lowercase()
+                        t2 = p
+                        p = lowerPart
+                    }
+                    twoWordsBack = t2
+                    previousWord = p
                 }
-                twoWordsBack = t2
-                previousWord = p
                 viewModelScope.launch {
                     var bt2 = twoBack
                     var bp = prev
@@ -1057,8 +1081,10 @@ class TypingViewModel
                 }
                 return
             }
-            twoWordsBack = prev
-            previousWord = word.lowercase()
+            if (updateContext) {
+                twoWordsBack = prev
+                previousWord = word.lowercase()
+            }
             viewModelScope.launch {
                 predictionEngine.learnWord(word)
                 if (!prev.isNullOrBlank()) {
@@ -1182,6 +1208,7 @@ class TypingViewModel
                 _fieldKind.value.isSensitive ||
                 literalField ||
                 !keyboardPreferences.autoCorrectEnabled.value ||
+                !predictionEngine.isReadyForTouch() ||
                 currentWord.isEmpty() ||
                 (abs(touchPoint.normalizedX) < 0.28f && abs(touchPoint.normalizedY) < 0.28f)
             ) {
@@ -1582,6 +1609,7 @@ class TypingViewModel
             word: String,
             offerCorrections: Boolean = false,
             touchesSnapshot: List<TouchPoint>? = null,
+            updateContext: Boolean = true,
         ) {
             if (word.isNotBlank()) {
                 val touches = touchesSnapshot ?: consumeWordTouches()
@@ -1596,7 +1624,7 @@ class TypingViewModel
                     }
                 }
                 val priorWordBeforeLearn = previousWord
-                learn(word)
+                learn(word, updateContext = updateContext)
                 if (offerCorrections && !_fieldKind.value.isSensitive && !literalField) {
                     offerCorrectionsOrPredict(word, priorWordBeforeLearn)
                     return
@@ -1609,7 +1637,9 @@ class TypingViewModel
                 // Here rather than inside `learn` on purpose. A glide also learns, and it fills
                 // the strip with its own losing readings straight afterwards -- a refresh hidden
                 // in `learn` would dispatch under the same generation token and overwrite them.
-                updateSuggestions()
+                if (updateContext) {
+                    updateSuggestions()
+                }
             } else if (touchesSnapshot == null) {
                 synchronized(currentWordTouches) {
                     currentWordTouches.clear()

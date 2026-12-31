@@ -4,6 +4,7 @@ pub mod decoder;
 pub mod gif_encoder;
 pub mod jni_guard;
 pub mod sticker_fx;
+pub mod tinyasr_bridge;
 
 use jni::objects::JClass;
 use jni::sys::jstring;
@@ -28,23 +29,13 @@ pub fn probe_panic_guard() -> Result<String, String> {
     }
 }
 
-fn new_jstring_or_null(env: &mut JNIEnv, value: &str) -> jstring {
-    match env.new_string(value) {
-        Ok(s) => s.into_raw(),
-        Err(err) => {
-            jni_guard::throw_native_exception(env, &format!("failed to allocate jstring: {err}"));
-            std::ptr::null_mut()
-        }
-    }
-}
-
 #[no_mangle]
 pub extern "system" fn Java_com_uncoalesced_stickykeys_nativecore_FluxBoardNative_nativeCoreVersion(
     mut env: JNIEnv,
     _class: JClass,
 ) -> jstring {
     jni_guard::guard_jni_call(&mut env, std::ptr::null_mut(), |env| {
-        new_jstring_or_null(env, core_version())
+        jni_guard::new_jstring_or_null(env, core_version())
     })
 }
 
@@ -55,7 +46,7 @@ pub extern "system" fn Java_com_uncoalesced_stickykeys_nativecore_FluxBoardNativ
 ) -> jstring {
     jni_guard::guard_jni_call(&mut env, std::ptr::null_mut(), |env| {
         match probe_panic_guard() {
-            Ok(status) => new_jstring_or_null(env, &status),
+            Ok(status) => jni_guard::new_jstring_or_null(env, &status),
             Err(err) => {
                 jni_guard::throw_native_exception(env, &err);
                 std::ptr::null_mut()

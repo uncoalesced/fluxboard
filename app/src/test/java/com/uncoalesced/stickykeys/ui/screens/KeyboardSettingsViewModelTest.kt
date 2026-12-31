@@ -3,6 +3,7 @@ package com.uncoalesced.stickykeys.ui.screens
 
 import com.uncoalesced.stickykeys.data.local.AppPreferences
 import com.uncoalesced.stickykeys.keyboardcore.clipboard.ClipChipTracker
+import com.uncoalesced.stickykeys.keyboardcore.data.local.ClipboardAutoClearDuration
 import com.uncoalesced.stickykeys.keyboardcore.data.local.KeyboardPreferences
 import com.uncoalesced.stickykeys.keyboardcore.data.local.dao.ClipboardDao
 import com.uncoalesced.stickykeys.keyboardcore.diagnostics.TypingStatsStore
@@ -60,5 +61,27 @@ class KeyboardSettingsViewModelTest {
             assertNull(clipChip.clip.value)
             advanceUntilIdle()
             coVerify { dao.deleteAll() }
+        }
+
+    @Test
+    fun `setClipboardAutoClear persists preference and prunes expired rows`() =
+        runTest(testDispatcher) {
+            val prefs = mockk<KeyboardPreferences>(relaxed = true)
+            val dao = mockk<ClipboardDao>(relaxed = true)
+            val vm =
+                KeyboardSettingsViewModel(
+                    preferences = prefs,
+                    themeManager = mockk<ThemeManager>(relaxed = true),
+                    layoutManager = mockk<LayoutManager>(relaxed = true),
+                    clipboardDao = dao,
+                    appPreferences = mockk<AppPreferences>(relaxed = true),
+                    usageLog = mockk<UsageRecorder>(relaxed = true),
+                    typingStats = mockk<TypingStatsStore>(relaxed = true),
+                )
+
+            vm.setClipboardAutoClear(ClipboardAutoClearDuration.ONE_DAY)
+            advanceUntilIdle()
+            coVerify { prefs.setClipboardAutoClear(ClipboardAutoClearDuration.ONE_DAY) }
+            coVerify { dao.deleteOlderThan(any()) }
         }
 }

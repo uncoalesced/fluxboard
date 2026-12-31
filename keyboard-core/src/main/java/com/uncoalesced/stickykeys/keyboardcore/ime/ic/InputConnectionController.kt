@@ -381,7 +381,15 @@ class InputConnectionController(
             }
             return ok
         }
-        val before = ic.getTextBeforeCursor(2, 0)?.toString() ?: ""
+        if (activeStrategy.quirkClass == EditorQuirkClass.TERMINAL_LITERAL) {
+            sendRawDelete(ic)
+            return true
+        }
+        val before = ic.getTextBeforeCursor(2, 0)?.toString()
+        if (before == null) {
+            sendRawDelete(ic)
+            return true
+        }
         val charCount = backspaceLengthFor(before)
         if (charCount == 0) return false
         val ok = ic.deleteSurroundingText(charCount, 0)
@@ -753,6 +761,37 @@ class InputConnectionController(
             )
         }
         return down || up
+    }
+
+    private fun sendRawDelete(ic: InputConnection) {
+        val now = uptimeMillis()
+        val flags = KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE
+        ic.sendKeyEvent(
+            KeyEvent(
+                now,
+                now,
+                KeyEvent.ACTION_DOWN,
+                KeyEvent.KEYCODE_DEL,
+                0,
+                0,
+                KeyCharacterMap.VIRTUAL_KEYBOARD,
+                0,
+                flags,
+            ),
+        )
+        ic.sendKeyEvent(
+            KeyEvent(
+                now,
+                now,
+                KeyEvent.ACTION_UP,
+                KeyEvent.KEYCODE_DEL,
+                0,
+                0,
+                KeyCharacterMap.VIRTUAL_KEYBOARD,
+                0,
+                flags,
+            ),
+        )
     }
 
     private fun sendRawEnter(ic: InputConnection): Boolean {

@@ -19,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -60,6 +61,9 @@ fun ClipboardIMEView(
     onBackToKeyboard: () -> Unit,
 ) {
     val entries by viewModel.clipboardEntries.collectAsState()
+    LaunchedEffect(Unit) {
+        viewModel.pruneExpired()
+    }
 
     Column(
         modifier =

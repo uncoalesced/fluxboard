@@ -7,6 +7,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.round
 
 // The decisions and thresholds behind every key press: when a press commits, when it becomes
 // a hold, when it becomes a glide, and how fast a held key repeats. Pure functions and
@@ -193,6 +194,82 @@ internal fun isGlideCandidate(keyOutput: String): Boolean =
  * the 6dp [ALTERNATE_DRAG_SLOP_DP] already uses to absorb the same jitter.
  */
 internal const val GLIDE_ESCAPE_DP = 10f
+
+internal const val FAST_TYPING_WPM_MIN = 60f
+internal const val FAST_TYPING_WPM_MAX = 90f
+internal const val FAST_TYPING_MIN_GLIDE_DELAY_MS = 10L
+internal const val FAST_TYPING_MAX_GLIDE_DELAY_MS = 50L
+internal const val FAST_TYPING_MAX_ESCAPE_DP = 16f
+internal const val FAST_TYPING_BURST_GAP_MS = 1_200L
+internal const val FAST_TYPING_MIN_SAMPLES = 3
+private const val MAX_ROLLING_WPM = 240f
+private const val WPM_MS_FACTOR = 12_000f
+
+/**
+ * Estimates rolling typing speed in words per minute (5 chars/word) from an ordered array of
+ * recent letter tap timestamps. Returns 0 when fewer than [FAST_TYPING_MIN_SAMPLES] taps exist
+ * or the user has paused longer than [FAST_TYPING_BURST_GAP_MS].
+ */
+internal fun computeRollingWpm(
+    timestampsMs: LongArray,
+    count: Int,
+    nowUptimeMs: Long,
+): Float {
+    val usableCount = count.coerceAtMost(timestampsMs.size)
+    if (usableCount < FAST_TYPING_MIN_SAMPLES) return 0f
+    val newest = timestampsMs[usableCount - 1]
+    if (nowUptimeMs - newest > FAST_TYPING_BURST_GAP_MS || nowUptimeMs < newest) return 0f
+    val oldest = timestampsMs[0]
+    val spanMs = (newest - oldest).coerceAtLeast(1L)
+    val intervals = usableCount - 1
+    val avgIntervalMs = spanMs.toFloat() / intervals
+    return (WPM_MS_FACTOR / avgIntervalMs).coerceAtMost(MAX_ROLLING_WPM)
+}
+
+/**
+ * Additional onset delay (ms) required before promoting a moving press to a glide while typing
+ * fast. Returns 0 below 60 WPM, scaling linearly from 10 ms at 60 WPM to 50 ms at 90+ WPM.
+ */
+internal fun adaptiveGlideDelayMs(wpm: Float): Long {
+    if (wpm < FAST_TYPING_WPM_MIN) return 0L
+    val t =
+        ((wpm - FAST_TYPING_WPM_MIN) / (FAST_TYPING_WPM_MAX - FAST_TYPING_WPM_MIN))
+            .coerceIn(0f, 1f)
+    return FAST_TYPING_MIN_GLIDE_DELAY_MS +
+        round(t * (FAST_TYPING_MAX_GLIDE_DELAY_MS - FAST_TYPING_MIN_GLIDE_DELAY_MS)).toLong()
+}
+
+/**
+ * Adaptive edge-escape dead zone (dp) while typing fast. Returns [GLIDE_ESCAPE_DP] (10 dp)
+ * below 60 WPM, scaling linearly up to [FAST_TYPING_MAX_ESCAPE_DP] (16 dp) at 90+ WPM.
+ */
+internal fun adaptiveGlideEscapeDp(wpm: Float): Float {
+    if (wpm < FAST_TYPING_WPM_MIN) return GLIDE_ESCAPE_DP
+    val t =
+        ((wpm - FAST_TYPING_WPM_MIN) / (FAST_TYPING_WPM_MAX - FAST_TYPING_WPM_MIN))
+            .coerceIn(0f, 1f)
+    return GLIDE_ESCAPE_DP + t * (FAST_TYPING_MAX_ESCAPE_DP - GLIDE_ESCAPE_DP)
+}
+
+/**
+ * Decides whether a pointer sample may promote a press into a glide gesture.
+ *
+ * Lift-off samples (`pressed == false`) and overlapping multi-thumb presses
+ * (`activeTapPointers > 1`) never start a glide.
+ */
+internal fun canActivateGlide(
+    pressed: Boolean,
+    activeTapPointers: Int,
+    elapsedSinceDownMs: Long,
+    sinceLastTapUpMs: Long,
+    requiredDelayMs: Long,
+    escaped: Boolean,
+): Boolean =
+    pressed &&
+        escaped &&
+        activeTapPointers <= 1 &&
+        elapsedSinceDownMs >= requiredDelayMs &&
+        sinceLastTapUpMs >= requiredDelayMs
 
 /**
  * Whether the finger has left this key far enough that a tap is no longer a plausible reading.

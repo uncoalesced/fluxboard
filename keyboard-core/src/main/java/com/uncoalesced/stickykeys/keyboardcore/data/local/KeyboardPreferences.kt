@@ -18,6 +18,27 @@ enum class OneHandedMode {
     RIGHT,
 }
 
+enum class ClipboardAutoClearDuration(
+    val storageKey: String,
+    val durationMs: Long?,
+) {
+    THIRTY_MINUTES("30m", 30L * 60_000L),
+    ONE_HOUR("1h", 1L * 3_600_000L),
+    THREE_HOURS("3h", 3L * 3_600_000L),
+    SIX_HOURS("6h", 6L * 3_600_000L),
+    TWELVE_HOURS("12h", 12L * 3_600_000L),
+    ONE_DAY("1d", 24L * 3_600_000L),
+    THREE_DAYS("3d", 3L * 24L * 3_600_000L),
+    SIX_DAYS("6d", 6L * 24L * 3_600_000L),
+    NEVER("never", null),
+    ;
+
+    companion object {
+        fun fromStorageKey(key: String?): ClipboardAutoClearDuration =
+            entries.firstOrNull { it.storageKey == key } ?: NEVER
+    }
+}
+
 @Singleton
 class KeyboardPreferences
     @Inject
@@ -185,6 +206,15 @@ class KeyboardPreferences
         private val _privateModeEnabled =
             MutableStateFlow(prefs.getBoolean("private_mode", false))
         val privateModeEnabled: StateFlow<Boolean> = _privateModeEnabled.asStateFlow()
+
+        private val _clipboardAutoClear =
+            MutableStateFlow(
+                ClipboardAutoClearDuration.fromStorageKey(
+                    prefs.getString(KEY_CLIPBOARD_AUTO_CLEAR, null),
+                ),
+            )
+        val clipboardAutoClear: StateFlow<ClipboardAutoClearDuration> =
+            _clipboardAutoClear.asStateFlow()
 
         /**
          * Whether letter keys show their symbol in the top-left corner.
@@ -528,6 +558,11 @@ class KeyboardPreferences
             _privateModeEnabled.value = enabled
         }
 
+        fun setClipboardAutoClear(duration: ClipboardAutoClearDuration) {
+            prefs.edit().putString(KEY_CLIPBOARD_AUTO_CLEAR, duration.storageKey).apply()
+            _clipboardAutoClear.value = duration
+        }
+
         /**
          * Returns the keyboard to the shipped height.
          *
@@ -623,6 +658,8 @@ class KeyboardPreferences
             private const val KEY_RECENT_EMOJI = "recent_emoji"
 
             private const val KEY_SUGGEST_EMOJIS = "suggest_emojis_in_autocorrect"
+
+            private const val KEY_CLIPBOARD_AUTO_CLEAR = "clipboard_auto_clear"
 
             const val DEFAULT_KEY_SIZE_PERCENT = 100
 

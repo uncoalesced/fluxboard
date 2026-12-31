@@ -47,7 +47,7 @@ class DeviceVoiceProfileTest {
                 socModel = "SM6225",
             )
         assertEquals(ChipClass.CLASS_A, assessment.initialClass)
-        assertEquals(VoiceModelManifest.MODEL_ID_TINY, assessment.recommendedModelId)
+        assertEquals(VoiceModelManifest.MODEL_ID_TINYASR_EN, assessment.recommendedModelId)
         assertFalse(assessment.parakeetEligible)
     }
 
@@ -64,7 +64,7 @@ class DeviceVoiceProfileTest {
                 socModel = "SM7125",
             )
         assertEquals(ChipClass.CLASS_B, classB.initialClass)
-        assertEquals(VoiceModelManifest.MODEL_ID_BASE, classB.recommendedModelId)
+        assertEquals(VoiceModelManifest.MODEL_ID_TINYASR_EN, classB.recommendedModelId)
 
         val classC =
             DeviceVoiceProfile.assessFromSignals(
@@ -90,7 +90,7 @@ class DeviceVoiceProfileTest {
             )
         assertEquals(ChipClass.CLASS_D, classD.initialClass)
         assertTrue(classD.parakeetEligible)
-        assertEquals(VoiceModelManifest.MODEL_ID_BASE, classD.recommendedModelId)
+        assertEquals(VoiceModelManifest.MODEL_ID_TINYASR_EN, classD.recommendedModelId)
     }
 
     @Test

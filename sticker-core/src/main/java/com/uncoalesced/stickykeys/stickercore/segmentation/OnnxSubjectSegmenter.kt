@@ -58,6 +58,9 @@ class OnnxSubjectSegmenter
         @Volatile
         private var cachedSession: OrtSession? = null
 
+        @Volatile
+        private var releaseAfterInference: Boolean = false
+
         private var ortEnv: OrtEnvironment? = null
 
         init {
@@ -177,6 +180,12 @@ class OnnxSubjectSegmenter
                         } finally {
                             synchronized(sessionLock) {
                                 store.activeModelId = null
+                                if (releaseAfterInference) {
+                                    cachedSession?.close()
+                                    cachedSession = null
+                                    cachedKey = null
+                                    releaseAfterInference = false
+                                }
                             }
                         }
                     }
@@ -190,13 +199,17 @@ class OnnxSubjectSegmenter
                         letterbox = letterbox,
                         tensorSpec = tensorSpec,
                         featherRadiusPx = featherRadiusPx,
-                    ) ?: kotlinPostProcessCutout(
-                        source = source,
-                        rawMatte = rawMatte,
-                        letterbox = letterbox,
-                        tensorSpec = tensorSpec,
-                        featherRadiusPx = featherRadiusPx,
-                    )
+                    ) ?: try {
+                        kotlinPostProcessCutout(
+                            source = source,
+                            rawMatte = rawMatte,
+                            letterbox = letterbox,
+                            tensorSpec = tensorSpec,
+                            featherRadiusPx = featherRadiusPx,
+                        )
+                    } catch (_: OutOfMemoryError) {
+                        return@withContext null
+                    }
                 val elapsed = (System.currentTimeMillis() - startMs).coerceAtLeast(0L)
                 SegmentationResult(
                     cutout = cutout,
@@ -247,8 +260,26 @@ class OnnxSubjectSegmenter
             }
         }
 
+        /**
+         * Releases the cached ONNX session immediately if no inference is running, or defers
+         * release until the active inference finishes.
+         */
+        fun releaseIfIdle() {
+            synchronized(sessionLock) {
+                if (store.activeModelId == null) {
+                    cachedSession?.close()
+                    cachedSession = null
+                    cachedKey = null
+                    releaseAfterInference = false
+                } else {
+                    releaseAfterInference = true
+                }
+            }
+        }
+
         override fun close() {
             synchronized(sessionLock) {
+                releaseAfterInference = false
                 cachedSession?.close()
                 cachedSession = null
                 cachedKey = null
@@ -466,33 +497,40 @@ class OnnxSubjectSegmenter
             tensorSpec: SegmentationTensorSpec,
             featherRadiusPx: Int,
         ): Bitmap {
-            val matteTensor =
-                postProcessMatte(
-                    raw = rawMatte.data,
-                    applySigmoid = tensorSpec.applySigmoid,
-                    minMaxNormalize = tensorSpec.minMaxNormalize,
-                )
-            val resizedAlpha =
-                unletterboxAndResizeAlpha(
-                    matte = matteTensor,
-                    matteWidth = rawMatte.width,
-                    matteHeight = rawMatte.height,
-                    letterbox = letterbox,
-                    outWidth = source.width,
-                    outHeight = source.height,
-                )
-            val finalAlpha =
-                if (featherRadiusPx > 0) {
-                    boxBlurAlpha(
-                        alpha = resizedAlpha,
-                        width = source.width,
-                        height = source.height,
-                        radius = featherRadiusPx.coerceIn(1, 2),
+            val workBitmap = downscaleIfNeeded(source, StickerFxParams.DEFAULT_MAX_SIDE_PX)
+            try {
+                val matteTensor =
+                    postProcessMatte(
+                        raw = rawMatte.data,
+                        applySigmoid = tensorSpec.applySigmoid,
+                        minMaxNormalize = tensorSpec.minMaxNormalize,
                     )
-                } else {
-                    resizedAlpha
+                val resizedAlpha =
+                    unletterboxAndResizeAlpha(
+                        matte = matteTensor,
+                        matteWidth = rawMatte.width,
+                        matteHeight = rawMatte.height,
+                        letterbox = letterbox,
+                        outWidth = workBitmap.width,
+                        outHeight = workBitmap.height,
+                    )
+                val finalAlpha =
+                    if (featherRadiusPx > 0) {
+                        boxBlurAlpha(
+                            alpha = resizedAlpha,
+                            width = workBitmap.width,
+                            height = workBitmap.height,
+                            radius = featherRadiusPx.coerceIn(1, 2),
+                        )
+                    } else {
+                        resizedAlpha
+                    }
+                return applyAlphaMatte(workBitmap, finalAlpha)
+            } finally {
+                if (workBitmap !== source && !workBitmap.isRecycled) {
+                    workBitmap.recycle()
                 }
-            return applyAlphaMatte(source, finalAlpha)
+            }
         }
 
         private fun applyAlphaMatte(
@@ -529,6 +567,37 @@ class OnnxSubjectSegmenter
             private const val DEFAULT_FEATHER_RADIUS_PX = 1
             private const val DEFAULT_MIN_SPECKLE_AREA_PX = 16
             private const val DEFAULT_MAX_HOLE_AREA_PX = 32
+
+            internal fun computeDownscaledDimensions(
+                width: Int,
+                height: Int,
+                maxSidePx: Int = StickerFxParams.DEFAULT_MAX_SIDE_PX,
+            ): Pair<Int, Int> {
+                val maxSide = max(width, height)
+                if (maxSide <= maxSidePx || maxSide <= 0 || maxSidePx <= 0) {
+                    return width to height
+                }
+                val scale = maxSidePx.toFloat() / maxSide.toFloat()
+                val dstW = (width * scale).roundToInt().coerceAtLeast(1)
+                val dstH = (height * scale).roundToInt().coerceAtLeast(1)
+                return dstW to dstH
+            }
+
+            internal fun downscaleIfNeeded(
+                source: Bitmap,
+                maxSidePx: Int = StickerFxParams.DEFAULT_MAX_SIDE_PX,
+            ): Bitmap {
+                val (dstW, dstH) =
+                    computeDownscaledDimensions(
+                        source.width,
+                        source.height,
+                        maxSidePx,
+                    )
+                if (dstW == source.width && dstH == source.height) {
+                    return source
+                }
+                return Bitmap.createScaledBitmap(source, dstW, dstH, true)
+            }
 
             internal fun computeLetterbox(
                 srcWidth: Int,

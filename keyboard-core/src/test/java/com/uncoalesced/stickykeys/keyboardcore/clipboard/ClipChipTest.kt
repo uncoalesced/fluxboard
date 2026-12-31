@@ -133,7 +133,14 @@ class ClipChipTest {
         val clipboardDao = mockk<ClipboardDao>(relaxed = true)
         val tracker = ClipChipTracker()
         every { context.getSystemService(Context.CLIPBOARD_SERVICE) } returns clipboardManager
-        val manager = ClipboardHistoryManager(context, clipboardDao, IncognitoState(), tracker)
+        val manager =
+            ClipboardHistoryManager(
+                context,
+                clipboardDao,
+                IncognitoState(),
+                KeyboardPreferences(context),
+                tracker,
+            )
 
         val clipData = mockk<ClipData>(relaxed = true)
         val description = mockk<ClipDescription>(relaxed = true)

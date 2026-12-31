@@ -76,6 +76,26 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.cos
 import kotlin.math.sin
 
+internal fun shouldShowNavigationArrowRow(
+    showArrowRow: Boolean,
+    isEmojiSearchKeyboard: Boolean,
+    mode: KeyboardMode,
+    fieldKind: FieldKind,
+): Boolean {
+    if (!showArrowRow || isEmojiSearchKeyboard || fieldKind == FieldKind.PIN) return false
+    return when (mode) {
+        KeyboardMode.LETTERS_LOWER,
+        KeyboardMode.LETTERS_UPPER,
+        KeyboardMode.LETTERS_CAPS_LOCK,
+        KeyboardMode.SYMBOLS,
+        KeyboardMode.SYMBOLS_SHIFTED,
+        -> true
+        KeyboardMode.NUMPAD,
+        KeyboardMode.PIN,
+        -> false
+    }
+}
+
 private val IdleTypingVoiceState: StateFlow<VoiceSessionState> =
     MutableStateFlow(VoiceSessionState.Idle)
 
@@ -691,7 +711,13 @@ fun TypingKeyboardView(
                         }
                     }
 
-                    if (!isEmojiSearchKeyboard && showArrowRow) {
+                    if (shouldShowNavigationArrowRow(
+                            showArrowRow = showArrowRow,
+                            isEmojiSearchKeyboard = isEmojiSearchKeyboard,
+                            mode = mode,
+                            fieldKind = fieldKind,
+                        )
+                    ) {
                         val hasDownHapticsNow = LocalHapticsManager.current != null
                         val onNavArrow =
                             rememberNavArrowHandler(

@@ -22,6 +22,9 @@ interface ClipboardDao {
     )
     fun pruneOldest(maxEntries: Int = 100): Int
 
+    @Query("DELETE FROM clipboard_entries WHERE timestamp < :cutoffTimestamp")
+    fun deleteOlderThan(cutoffTimestamp: Long): Int
+
     @Query("DELETE FROM clipboard_entries WHERE id = :id")
     fun deleteById(id: Long): Int
 

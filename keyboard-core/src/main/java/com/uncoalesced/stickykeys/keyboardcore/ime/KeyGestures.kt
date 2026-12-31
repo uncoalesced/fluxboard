@@ -108,6 +108,7 @@ internal fun Modifier.keyGestures(
                 }
             }
 
+            var trackedGlidePointer = false
             try {
                 // The keystroke lands here rather than on release. See commitsOnPress for the
                 // measurement that moved it, and for why only letters are eligible.
@@ -181,11 +182,15 @@ internal fun Modifier.keyGestures(
                 var heldPastThreshold = false
                 if (glide != null && isGlideCandidate(activeKeyOutput)) {
                     val origin = keyBounds()
-                    val escapePx = GLIDE_ESCAPE_DP.dp.toPx()
+                    val liveWpm = glide.onLetterDown(down.id.value, down.uptimeMillis)
+                    trackedGlidePointer = true
+                    val glideDelayMs = adaptiveGlideDelayMs(liveWpm)
+                    val escapePx = adaptiveGlideEscapeDp(liveWpm).dp.toPx()
                     val stirPx = GLIDE_STIR_DP.dp.toPx()
                     var glided = false
                     var lifted = false
                     var travelled = 0f
+                    var lastEventUptimeMs = down.uptimeMillis
 
                     // Whether the finger is doing anything decides how long it is given.
                     //
@@ -205,15 +210,30 @@ internal fun Modifier.keyGestures(
                         change: PointerInputChange,
                         forceLast: Boolean = false,
                     ) {
+                        lastEventUptimeMs = change.uptimeMillis
+                        val isPressed = change.pressed
                         val historical = change.historical
                         var prevPos = change.previousPosition
                         for (h in historical) {
                             travelled += (h.position - prevPos).getDistance()
                             prevPos = h.position
                             val hRoot = origin.topLeft + h.position
-                            if (!glided && glideEscaped(origin, hRoot, escapePx)) {
+                            if (!glided &&
+                                canActivateGlide(
+                                    pressed = isPressed,
+                                    activeTapPointers = glide.activeTapPointerCount(),
+                                    elapsedSinceDownMs =
+                                        (h.uptimeMillis - down.uptimeMillis).coerceAtLeast(0L),
+                                    sinceLastTapUpMs =
+                                        (h.uptimeMillis - glide.lastTapUpUptimeMs())
+                                            .coerceAtLeast(0L),
+                                    requiredDelayMs = glideDelayMs,
+                                    escaped = glideEscaped(origin, hRoot, escapePx),
+                                )
+                            ) {
                                 glided = true
-                                glide.begin(origin.center, down.uptimeMillis)
+                                trackedGlidePointer = false
+                                glide.begin(origin.center, down.uptimeMillis, down.id.value)
                             }
                             if (glided) {
                                 glide.move(hRoot, h.uptimeMillis)
@@ -221,9 +241,22 @@ internal fun Modifier.keyGestures(
                         }
                         travelled += (change.position - prevPos).getDistance()
                         val root = origin.topLeft + change.position
-                        if (!glided && glideEscaped(origin, root, escapePx)) {
+                        if (!glided &&
+                            canActivateGlide(
+                                pressed = isPressed,
+                                activeTapPointers = glide.activeTapPointerCount(),
+                                elapsedSinceDownMs =
+                                    (change.uptimeMillis - down.uptimeMillis).coerceAtLeast(0L),
+                                sinceLastTapUpMs =
+                                    (change.uptimeMillis - glide.lastTapUpUptimeMs())
+                                        .coerceAtLeast(0L),
+                                requiredDelayMs = glideDelayMs,
+                                escaped = glideEscaped(origin, root, escapePx),
+                            )
+                        ) {
                             glided = true
-                            glide.begin(origin.center, down.uptimeMillis)
+                            trackedGlidePointer = false
+                            glide.begin(origin.center, down.uptimeMillis, down.id.value)
                         }
                         if (glided) {
                             glide.move(root, change.uptimeMillis, force = forceLast)
@@ -239,7 +272,7 @@ internal fun Modifier.keyGestures(
                                         ?: return@withTimeoutOrNull false
                                 processGlideSamples(change, forceLast = !change.pressed)
                                 if (!change.pressed) {
-                                    lifted = !glided
+                                    lifted = true
                                     if (glided) change.consume()
                                     return@withTimeoutOrNull false
                                 }
@@ -266,7 +299,7 @@ internal fun Modifier.keyGestures(
                                 event.changes.firstOrNull { it.id == down.id } ?: break
                             processGlideSamples(change, forceLast = !change.pressed)
                             if (!change.pressed) {
-                                lifted = !glided
+                                lifted = true
                                 if (glided) change.consume()
                                 break
                             }
@@ -320,6 +353,8 @@ internal fun Modifier.keyGestures(
                         PreGlideAction.COMMIT_TAP -> {
                             // Already on screen for an eligible key; this is the lift that only
                             // confirms it.
+                            glide.onLetterTapUp(down.id.value, down.uptimeMillis, lastEventUptimeMs)
+                            trackedGlidePointer = false
                             if (!committedOnPress) commitKey(activeKeyOutput)
                             outcome = PressOutcome.COMMITTED
                             return@awaitEachGesture
@@ -329,6 +364,8 @@ internal fun Modifier.keyGestures(
                             // has already been spent waiting it out. A hold commits the alternate
                             // rather than the key's own character, so the letter shown on press
                             // comes back off.
+                            glide.onLetterGestureEnd(down.id.value)
+                            trackedGlidePointer = false
                             if (committedOnPress) {
                                 committedOnPress = false
                                 onRevoke(activeKeyOutput)
@@ -556,6 +593,10 @@ internal fun Modifier.keyGestures(
                     }
                 }
             } finally {
+                if (trackedGlidePointer) {
+                    glide?.onLetterGestureEnd(down.id.value)
+                    trackedGlidePointer = false
+                }
                 // finally, not after the when: every branch above can leave early -- the
                 // scrub returns, a cancelled gesture falls through, and any of them can be
                 // cancelled by the composition going away mid-press. A key stuck in its

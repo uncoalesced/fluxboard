@@ -49,7 +49,7 @@ android {
         abi {
             isEnable = true
             reset()
-            include("arm64-v8a")
+            include("arm64-v8a", "armeabi-v7a")
             isUniversalApk = false
         }
     }
@@ -58,8 +58,7 @@ android {
         jniLibs {
             // sherpa-onnx ships libonnxruntime.so inside jni/x86; exclude unused x86 ABIs
             // so mergeDebugNativeLibs/mergeReleaseNativeLibs does not collide with onnxruntime-android.
-            // 32-bit armeabi-v7a is excluded for v1.0.0-beta-03 (arm64-v8a only).
-            excludes += listOf("lib/x86/**", "lib/x86_64/**", "lib/armeabi-v7a/**")
+            excludes += listOf("lib/x86/**", "lib/x86_64/**")
         }
     }
 

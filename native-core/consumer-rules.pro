@@ -16,4 +16,8 @@
     public *;
     native <methods>;
 }
+-keep class com.uncoalesced.stickykeys.nativecore.TinyAsrNative {
+    public *;
+    native <methods>;
+}
 -keep class com.uncoalesced.stickykeys.nativecore.NativeCoreException { *; }

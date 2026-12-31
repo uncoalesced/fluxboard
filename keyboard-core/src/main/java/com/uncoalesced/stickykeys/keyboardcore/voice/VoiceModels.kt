@@ -13,6 +13,7 @@ enum class ChipClass {
 }
 
 enum class VoiceModelArchitecture {
+    TINYASR,
     MOONSHINE_V2,
     TRANSDUCER,
 }
@@ -22,6 +23,7 @@ enum class VoiceQualityPreference(
     val label: String,
 ) {
     AUTO("auto", "Auto (Recommended for this device)"),
+    TINYASR("tinyasr", "TinyASR (Streaming + Second-Pass)"),
     TINY("tiny", "Fastest (Moonshine Tiny EN)"),
     BASE("base", "Balanced (Moonshine Base EN)"),
     PARAKEET_110M("parakeet_110m", "Mid-Tier + Hotwords (Parakeet TDT 110M)"),
@@ -40,6 +42,10 @@ data class ModelFileSpec(
     val releaseAssetName: String,
     val sizeBytes: Long,
     val sha256: String,
+    val compressedSizeBytes: Long? = null,
+    val compressedSha256: String? = null,
+    val downloadUrl: String? = null,
+    val fallbackUrl: String? = null,
 )
 
 data class VoiceModelSpec(
@@ -54,6 +60,8 @@ data class VoiceModelSpec(
     val license: String,
     val deviceVerified: Boolean,
     val files: List<ModelFileSpec>,
+    val supportedLanguages: List<String> = listOf(languageTag),
+    val hasEou: Boolean = false,
 )
 
 data class VoiceVadSpec(
@@ -69,10 +77,29 @@ data class VoiceModelManifest(
     val baseUrl: String,
     val vad: VoiceVadSpec,
     val models: List<VoiceModelSpec>,
+    val tinyAsrManifest: TinyAsrManifest? = null,
 ) {
-    fun findModel(id: String): VoiceModelSpec? = models.firstOrNull { it.id == id }
+    fun findModel(id: String): VoiceModelSpec? =
+        models.firstOrNull { it.id == id }
+            ?: tinyAsrManifest?.findPackById(id)?.let { tinyAsrManifest.toVoiceModelSpec(it) }
 
     fun assetUrlFor(file: ModelFileSpec): String {
+        val explicit = file.downloadUrl
+        if (!explicit.isNullOrBlank()) {
+            val allowed =
+                explicit.startsWith(ALLOWED_MODELS_BASE_URL) ||
+                    explicit.startsWith(TinyAsrManifest.ALLOWED_TINYASR_BASE_URL) ||
+                    explicit.startsWith(TinyAsrManifest.ALLOWED_TINYASR_FALLBACK_BASE_URL)
+            val isSafeUrl =
+                allowed &&
+                    !explicit.contains("..") &&
+                    !explicit.contains('?') &&
+                    !explicit.contains('#')
+            require(isSafeUrl) {
+                "Disallowed model download URL: $explicit"
+            }
+            return explicit
+        }
         val base = if (baseUrl.endsWith('/')) baseUrl else "$baseUrl/"
         require(base == ALLOWED_MODELS_BASE_URL) {
             "Disallowed model download base URL: $base"
@@ -87,6 +114,7 @@ data class VoiceModelManifest(
         const val ALLOWED_MODELS_BASE_URL =
             "https://github.com/uncoalesced/fluxboard/releases/download/models-v1/"
 
+        const val MODEL_ID_TINYASR_EN = TinyAsrManifest.DEFAULT_PACK_ID
         const val MODEL_ID_TINY = "moonshine-tiny-en"
         const val MODEL_ID_BASE = "moonshine-base-en"
         const val MODEL_ID_PARAKEET_110M = "parakeet-tdt-110m-en-int8"
@@ -100,6 +128,7 @@ data class VoiceModelManifest(
                 MODEL_ID_PARAKEET_110M,
                 MODEL_ID_BASE,
                 MODEL_ID_TINY,
+                MODEL_ID_TINYASR_EN,
             )
     }
 }
@@ -160,8 +189,21 @@ sealed interface VoiceSessionState {
 object VoiceManifestLoader {
     private const val MANIFEST_ASSET_PATH = "voice/model_manifest.json"
 
-    fun loadFromAssets(assets: AssetManager): VoiceModelManifest =
-        assets.open(MANIFEST_ASSET_PATH).use(::parse)
+    fun loadFromAssets(
+        assets: AssetManager,
+        supportedUiLanguages: Set<String> = TinyAsrManifest.DEFAULT_UI_LANGUAGES,
+    ): VoiceModelManifest {
+        val legacy = assets.open(MANIFEST_ASSET_PATH).use(::parse)
+        val tinyAsr =
+            runCatching { TinyAsrManifestLoader.loadFromAssets(assets) }.getOrNull()
+                ?: return legacy
+        val tinyAsrModels =
+            tinyAsr.uiVisiblePacks(supportedUiLanguages).map { tinyAsr.toVoiceModelSpec(it) }
+        return legacy.copy(
+            models = tinyAsrModels + legacy.models,
+            tinyAsrManifest = tinyAsr,
+        )
+    }
 
     fun parse(input: InputStream): VoiceModelManifest {
         val text = input.bufferedReader(Charsets.UTF_8).readText()

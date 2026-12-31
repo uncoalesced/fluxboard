@@ -3,6 +3,7 @@
 use std::any::Any;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
+use jni::sys::jstring;
 use jni::JNIEnv;
 
 pub const NATIVE_CORE_EXCEPTION_CLASS: &str =
@@ -38,6 +39,17 @@ pub fn throw_native_exception(env: &mut JNIEnv, message: &str) {
         }
         let _ = env.throw_new(NATIVE_CORE_EXCEPTION_CLASS, message);
     }));
+}
+
+/// Allocates a JNI `jstring` from `value`, or throws `NativeCoreException` and returns null.
+pub fn new_jstring_or_null(env: &mut JNIEnv, value: &str) -> jstring {
+    match env.new_string(value) {
+        Ok(s) => s.into_raw(),
+        Err(err) => {
+            throw_native_exception(env, &format!("failed to allocate jstring: {err}"));
+            std::ptr::null_mut()
+        }
+    }
 }
 
 /// Wraps a JNI entry point body so any panic is converted into `NativeCoreException`

@@ -394,6 +394,7 @@ class StickyKeysIME :
                 onMicClick()
             }
         }
+        clipboardHistoryManager.pruneExpiredIfDue()
         refreshEnglishVariant()
         typingViewModel().onInputStarted(
             initialCapsMode = info?.initialCapsMode ?: 0,

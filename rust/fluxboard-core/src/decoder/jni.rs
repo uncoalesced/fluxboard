@@ -61,16 +61,6 @@ fn read_opt_string(env: &mut JNIEnv, value: &JString) -> Result<Option<String>, 
         .map_err(|e| format!("failed to read jstring: {e}"))
 }
 
-fn new_jstring_or_null(env: &mut JNIEnv, value: &str) -> jstring {
-    match env.new_string(value) {
-        Ok(s) => s.into_raw(),
-        Err(err) => {
-            jni_guard::throw_native_exception(env, &format!("failed to allocate jstring: {err}"));
-            std::ptr::null_mut()
-        }
-    }
-}
-
 fn read_jbyte_array(env: &JNIEnv, arr: &JByteArray) -> Result<Vec<u8>, String> {
     env.convert_byte_array(arr)
         .map_err(|e| format!("failed to copy byte array: {e}"))
@@ -440,7 +430,7 @@ pub extern "system" fn Java_com_uncoalesced_stickykeys_nativecore_DecoderNative_
             now_ms,
         };
         let resp = decoder.decode_tap(&typed, prev.as_deref(), two.as_deref(), &[], opts);
-        new_jstring_or_null(env, &resp.to_wire_string())
+        jni_guard::new_jstring_or_null(env, &resp.to_wire_string())
     })
 }
 
@@ -521,7 +511,7 @@ pub extern "system" fn Java_com_uncoalesced_stickykeys_nativecore_DecoderNative_
             now_ms,
         };
         let resp = decoder.decode_glide(&samples, prev.as_deref(), two.as_deref(), opts);
-        new_jstring_or_null(env, &resp.to_wire_string())
+        jni_guard::new_jstring_or_null(env, &resp.to_wire_string())
     })
 }
 
@@ -572,7 +562,7 @@ pub extern "system" fn Java_com_uncoalesced_stickykeys_nativecore_DecoderNative_
             ..DecodeOptions::default()
         };
         let resp = decoder.decode_completions(&pref, prev.as_deref(), two.as_deref(), opts);
-        new_jstring_or_null(env, &resp.to_wire_string())
+        jni_guard::new_jstring_or_null(env, &resp.to_wire_string())
     })
 }
 

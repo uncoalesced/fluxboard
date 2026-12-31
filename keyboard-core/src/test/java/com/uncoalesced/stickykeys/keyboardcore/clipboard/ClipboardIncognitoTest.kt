@@ -7,6 +7,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.uncoalesced.stickykeys.keyboardcore.data.local.KeyboardPreferences
 import com.uncoalesced.stickykeys.keyboardcore.data.local.dao.ClipboardDao
 import com.uncoalesced.stickykeys.keyboardcore.ime.IncognitoState
 import io.mockk.coVerify
@@ -48,7 +49,13 @@ class ClipboardIncognitoTest {
 
         every { context.getSystemService(Context.CLIPBOARD_SERVICE) } returns clipboardManager
 
-        manager = ClipboardHistoryManager(context, clipboardDao, incognitoState)
+        manager =
+            ClipboardHistoryManager(
+                context,
+                clipboardDao,
+                incognitoState,
+                KeyboardPreferences(context),
+            )
     }
 
     @After

@@ -109,4 +109,30 @@ class GlideTrackerTest {
         assertNotNull(raw)
         assertEquals(3, raw!!.count)
     }
+
+    @Test
+    fun `peekOrBuildTrajectory caches usable trajectory without consuming raw capture`() {
+        val tracker = GlideTracker()
+        tracker.register('h', Rect(0f, 0f, 100f, 100f))
+        tracker.register('e', Rect(100f, 0f, 200f, 100f))
+        tracker.register('l', Rect(200f, 0f, 300f, 100f))
+        tracker.register('o', Rect(300f, 0f, 400f, 100f))
+
+        tracker.begin(Offset(50f, 50f), uptimeMs = 10L)
+        tracker.move(Offset(150f, 50f), uptimeMs = 30L)
+        tracker.move(Offset(250f, 50f), uptimeMs = 50L)
+        tracker.move(Offset(350f, 50f), uptimeMs = 70L)
+
+        val handle = tracker.finishDeferred()!!
+        val built = PendingGlideStore.peekOrBuildTrajectory(handle)
+        assertNotNull(built)
+        assertTrue(built!!.isUsable)
+        assertTrue(PendingGlideStore.trajectoryFor(handle) === built)
+
+        val cached = PendingGlideStore.peekOrBuildTrajectory(handle)
+        assertTrue(cached === built)
+
+        val raw = PendingGlideStore.takeRaw(handle)
+        assertNotNull("Raw capture must stay intact for legacy fallback", raw)
+    }
 }

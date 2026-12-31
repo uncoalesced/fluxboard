@@ -3,10 +3,12 @@ package com.uncoalesced.stickykeys.keyboardcore.clipboard
 
 import android.content.ClipboardManager
 import android.content.Context
+import com.uncoalesced.stickykeys.keyboardcore.data.local.KeyboardPreferences
 import com.uncoalesced.stickykeys.keyboardcore.data.local.dao.ClipboardDao
 import com.uncoalesced.stickykeys.keyboardcore.data.local.entity.ClipboardEntryEntity
 import com.uncoalesced.stickykeys.keyboardcore.ime.IncognitoState
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,6 +23,7 @@ class ClipboardHistoryManager
         @ApplicationContext private val context: Context,
         private val clipboardDao: ClipboardDao,
         private val incognitoState: IncognitoState,
+        private val keyboardPreferences: KeyboardPreferences,
         private val clipChip: ClipChipTracker = ClipChipTracker(),
     ) {
         private val clipboardManager: ClipboardManager =
@@ -56,9 +59,33 @@ class ClipboardHistoryManager
          */
         private var lastCapturedText: String? = null
         private var lastCapturedAt = 0L
+        private var lastPruneAttemptAt = 0L
 
         fun startListening() {
             clipboardManager.addPrimaryClipChangedListener(clipChangedListener)
+            pruneExpired()
+        }
+
+        fun pruneExpired(now: Long = System.currentTimeMillis()) {
+            val durationMs = keyboardPreferences.clipboardAutoClear.value.durationMs ?: return
+            val cutoff = now - durationMs
+            scope.launch {
+                try {
+                    clipboardDao.deleteOlderThan(cutoff)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Best-effort clipboard pruning; never crash the IME on DB errors.
+                }
+            }
+        }
+
+        fun pruneExpiredIfDue(now: Long = System.currentTimeMillis()) {
+            if (lastPruneAttemptAt != 0L && now - lastPruneAttemptAt < PRUNE_THROTTLE_MS) {
+                return
+            }
+            lastPruneAttemptAt = now
+            pruneExpired(now)
         }
 
         fun stopListening() {
@@ -81,34 +108,37 @@ class ClipboardHistoryManager
              * infinite.
              */
             const val REDELIVERY_WINDOW_MS = 1_000L
+            const val PRUNE_THROTTLE_MS = 60_000L
             const val MAX_CLIP_CHARS = 100_000
             const val MAX_HISTORY_ENTRIES = 100
         }
 
         private fun handleClipboardChange() {
-            if (!clipboardManager.hasPrimaryClip()) return
-            val clipData = clipboardManager.primaryClip ?: return
-            val description = clipboardManager.primaryClipDescription ?: return
+            runCatching {
+                if (!clipboardManager.hasPrimaryClip()) return@runCatching
+                val clipData = clipboardManager.primaryClip ?: return@runCatching
+                val description = clipboardManager.primaryClipDescription ?: return@runCatching
 
-            // Phase 38: additional layer on top of (never instead of) the
-            // EXTRA_IS_SENSITIVE check below. While the keyboard is shown on a field
-            // that asked not to be learned from, copies are not persisted either.
-            // Same shared session state that gates prediction learning and drives
-            // the on-keyboard indicator, so there is no second flag to keep in sync.
-            if (incognitoState.active.value) return
+                // Phase 38: additional layer on top of (never instead of) the
+                // EXTRA_IS_SENSITIVE check below. While the keyboard is shown on a field
+                // that asked not to be learned from, copies are not persisted either.
+                // Same shared session state that gates prediction learning and drives
+                // the on-keyboard indicator, so there is no second flag to keep in sync.
+                if (incognitoState.active.value) return@runCatching
 
-            // Never persist a copy the source marked sensitive (password managers set this).
-            // The literal is ClipDescription.EXTRA_IS_SENSITIVE: the constant is API 33, but
-            // apps set the same key on older versions too, so one check covers both.
-            if (description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true) {
-                return
-            }
+                // Never persist a copy the source marked sensitive (password managers set this).
+                // The literal is ClipDescription.EXTRA_IS_SENSITIVE: the constant is API 33, but
+                // apps set the same key on older versions too, so one check covers both.
+                if (description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true) {
+                    return@runCatching
+                }
 
-            if (clipData.itemCount > 0) {
-                val item = clipData.getItemAt(0)
-                val rawText = item.text?.toString()
-                if (!rawText.isNullOrBlank()) {
-                    captureClipText(rawText)
+                if (clipData.itemCount > 0) {
+                    val item = clipData.getItemAt(0)
+                    val rawText = item.text?.toString()
+                    if (!rawText.isNullOrBlank()) {
+                        captureClipText(rawText)
+                    }
                 }
             }
         }
@@ -140,8 +170,18 @@ class ClipboardHistoryManager
                         text = bounded,
                         timestamp = now,
                     )
-                clipboardDao.insert(entry)
-                clipboardDao.pruneOldest(MAX_HISTORY_ENTRIES)
+                try {
+                    clipboardDao.insert(entry)
+                    clipboardDao.pruneOldest(MAX_HISTORY_ENTRIES)
+                    val durationMs = keyboardPreferences.clipboardAutoClear.value.durationMs
+                    if (durationMs != null) {
+                        clipboardDao.deleteOlderThan(now - durationMs)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Best-effort clipboard persistence; never crash the IME on DB errors.
+                }
             }
         }
     }

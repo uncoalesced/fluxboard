@@ -8,6 +8,7 @@ import android.content.Context
 import android.os.PersistableBundle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.uncoalesced.stickykeys.keyboardcore.data.local.KeyboardPreferences
 import com.uncoalesced.stickykeys.keyboardcore.data.local.dao.ClipboardDao
 import io.mockk.coVerify
 import io.mockk.every
@@ -47,6 +48,7 @@ class ClipboardHistoryManagerTest {
                 clipboardDao,
                 com.uncoalesced.stickykeys.keyboardcore.ime
                     .IncognitoState(),
+                KeyboardPreferences(context),
             )
     }
 
@@ -127,6 +129,7 @@ class ClipboardHistoryManagerTest {
                 clipboardDao,
                 com.uncoalesced.stickykeys.keyboardcore.ime
                     .IncognitoState(),
+                KeyboardPreferences(context),
                 tracker,
             )
         val giant = "x".repeat(150_000)

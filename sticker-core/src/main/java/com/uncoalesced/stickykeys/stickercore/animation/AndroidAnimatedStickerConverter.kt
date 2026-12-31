@@ -16,6 +16,8 @@ import android.os.Build
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
@@ -73,7 +75,8 @@ class AndroidAnimatedStickerConverter
                 val durationMs = (endMs - startMs).coerceAtLeast(100L)
                 val baseIntervalMs = 1000L / safeFps
                 val intervalMs = minOf(baseIntervalMs, (durationMs / 2L).coerceAtLeast(1L))
-                val frameCount = (durationMs / intervalMs).toInt().coerceAtLeast(MIN_FRAMES)
+                val frameCount =
+                    (durationMs / intervalMs).toInt().coerceIn(MIN_FRAMES, MAX_FRAMES)
 
                 var tempGifFile: File? = null
                 var gifOutputStream: BufferedOutputStream? = null
@@ -447,7 +450,7 @@ class AndroidAnimatedStickerConverter
                 }
             }
 
-        private fun decodeSequentially(
+        private suspend fun decodeSequentially(
             context: Context,
             videoUri: Uri,
             startMs: Long,
@@ -501,6 +504,7 @@ class AndroidAnimatedStickerConverter
                 var stallCount = 0
 
                 while (!outputDone && extractedFrames < frameCount) {
+                    currentCoroutineContext().ensureActive()
                     if (!inputDone) {
                         val inIndex = decoder.dequeueInputBuffer(CODEC_TIMEOUT_US)
                         if (inIndex >= 0) {
@@ -612,7 +616,7 @@ class AndroidAnimatedStickerConverter
             }
         }
 
-        private fun decodeWithRetrieverFallback(
+        private suspend fun decodeWithRetrieverFallback(
             context: Context,
             videoUri: Uri,
             startMs: Long,
@@ -628,6 +632,7 @@ class AndroidAnimatedStickerConverter
             try {
                 retriever.setDataSource(context, videoUri)
                 for (i in 0 until frameCount) {
+                    currentCoroutineContext().ensureActive()
                     val timeMs = minOf(startMs + i * intervalMs, maxTimeMs)
                     val timeUs = timeMs * 1000L
                     val rawBmp =
@@ -847,6 +852,7 @@ class AndroidAnimatedStickerConverter
             private const val FORMAT_GIF = "image/gif"
             private const val FORMAT_WEBP = "image/webp"
             private const val MIN_FRAMES = 2
+            private const val MAX_FRAMES = 150
             private const val GIF_BATCH_SIZE = 8
             private const val IO_BUFFER_SIZE = 65_536
             private const val CODEC_TIMEOUT_US = 5_000L

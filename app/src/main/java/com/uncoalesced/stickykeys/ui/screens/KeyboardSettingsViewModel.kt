@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.uncoalesced.stickykeys.keyboardcore.clipboard.ClipChipTracker
+import com.uncoalesced.stickykeys.keyboardcore.data.local.ClipboardAutoClearDuration
 import com.uncoalesced.stickykeys.keyboardcore.data.local.KeyboardPreferences
 import com.uncoalesced.stickykeys.keyboardcore.data.local.dao.ClipboardDao
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.PersonalLearningEngine
@@ -66,6 +67,7 @@ class KeyboardSettingsViewModel
         val keySizePercent = preferences.keySizePercent
         val doubleSpacePeriod = preferences.doubleSpacePeriodEnabled
         val privateMode = preferences.privateModeEnabled
+        val clipboardAutoClear = preferences.clipboardAutoClear
         val showKeyHints = preferences.showKeyHints
         val glideTyping = preferences.glideTypingEnabled
         val bloomTypeLearning = preferences.bloomTypeBiomechanicalLearning
@@ -89,6 +91,15 @@ class KeyboardSettingsViewModel
 
         /** Mirrors the toggle in the keyboard's own quick-access row; one stored flag. */
         fun setPrivateMode(enabled: Boolean) = preferences.setPrivateMode(enabled)
+
+        fun setClipboardAutoClear(duration: ClipboardAutoClearDuration) {
+            preferences.setClipboardAutoClear(duration)
+            val durationMs = duration.durationMs ?: return
+            val cutoff = System.currentTimeMillis() - durationMs
+            viewModelScope.launch(Dispatchers.IO) {
+                clipboardDao.deleteOlderThan(cutoff)
+            }
+        }
 
         fun setShowNumberRow(show: Boolean) = preferences.setShowNumberRow(show)
 
@@ -132,22 +143,6 @@ class KeyboardSettingsViewModel
             clipChipTracker?.forget(null)
             viewModelScope.launch(Dispatchers.IO) {
                 clipboardDao.deleteAll()
-            }
-        }
-
-        /**
-         * The escape hatch from a keyboard that has rendered itself unusable.
-         *
-         * Both halves in one action on purpose: a user in this state cannot read their
-         * keyboard, so they cannot be asked to work out whether it was the theme or the
-         * layout that did it. Preferences that cannot blank a keyboard -- height, bottom
-         * padding, haptics, the number row -- are deliberately left alone, so this is not a
-         * general "reset all settings" that quietly throws away unrelated choices.
-         */
-        fun resetKeyboardAppearance() {
-            viewModelScope.launch {
-                themeManager.resetToDefaults()
-                layoutManager.resetToDefaults()
             }
         }
 

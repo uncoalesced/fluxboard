@@ -76,13 +76,7 @@ object DeviceVoiceProfile {
                 else -> ChipClass.CLASS_A
             }
 
-        val recommendedModelId =
-            when (initialClass) {
-                ChipClass.CLASS_A -> VoiceModelManifest.MODEL_ID_TINY
-                ChipClass.CLASS_B, ChipClass.CLASS_C -> VoiceModelManifest.MODEL_ID_BASE
-                ChipClass.CLASS_D ->
-                    VoiceModelManifest.MODEL_ID_BASE // Promotes only after 5s benchmark passes
-            }
+        val recommendedModelId = VoiceModelManifest.MODEL_ID_TINYASR_EN
 
         val parakeetEligible = initialClass == ChipClass.CLASS_D
         val notes =
@@ -180,6 +174,7 @@ object DeviceVoiceProfile {
 
         val desired =
             when (preference) {
+                VoiceQualityPreference.TINYASR -> VoiceModelManifest.MODEL_ID_TINYASR_EN
                 VoiceQualityPreference.TINY -> VoiceModelManifest.MODEL_ID_TINY
                 VoiceQualityPreference.BASE -> VoiceModelManifest.MODEL_ID_BASE
                 VoiceQualityPreference.PARAKEET_110M -> VoiceModelManifest.MODEL_ID_PARAKEET_110M
@@ -187,7 +182,9 @@ object DeviceVoiceProfile {
                 VoiceQualityPreference.PARAKEET -> VoiceModelManifest.MODEL_ID_PARAKEET
                 VoiceQualityPreference.AUTO -> {
                     val autoCandidate =
-                        if (assessment.parakeetEligible &&
+                        if (VoiceModelManifest.MODEL_ID_TINYASR_EN in installedModelIds) {
+                            VoiceModelManifest.MODEL_ID_TINYASR_EN
+                        } else if (assessment.parakeetEligible &&
                             benchmarkModelId == VoiceModelManifest.MODEL_ID_PARAKEET &&
                             isParakeetPassingBenchmark(benchmarkLatency5sMs)
                         ) {
@@ -210,7 +207,10 @@ object DeviceVoiceProfile {
         val thermalAdjusted = applyThermalDemotion(desired, thermalStatus, installedModelIds)
         if (thermalAdjusted in installedModelIds) return thermalAdjusted
 
-        // Safe fallback chain: Parakeet v2 -> Redux -> 110M -> Base -> Tiny
+        // Safe fallback chain: TinyASR -> Parakeet Redux -> 110M -> Base -> Tiny
+        if (VoiceModelManifest.MODEL_ID_TINYASR_EN in installedModelIds) {
+            return VoiceModelManifest.MODEL_ID_TINYASR_EN
+        }
         return VoiceModelManifest.TIER_DESCENDING_ORDER
             .drop(1)
             .firstOrNull { it in installedModelIds }

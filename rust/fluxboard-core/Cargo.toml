@@ -13,6 +13,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 jni = "0.21"
+tinyasr = { path = "../third_party/tinyasr" }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

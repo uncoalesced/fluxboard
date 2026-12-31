@@ -23,10 +23,18 @@ class RustDecoderEngine(
     override val engineId: String = "rust-native-core"
 
     private val handleRef = AtomicLong(0L)
+    private val lifecycleLock = Any()
+
+    @Volatile private var closed: Boolean = false
 
     @Volatile private var activeLocaleTag: String = ""
 
-    override fun isReadyForTouch(): Boolean = FluxBoardNative.isLoaded && handleRef.get() > 0L
+    @Volatile private var lastSyncedHandle: Long = 0L
+
+    @Volatile private var lastSyncedLayoutHash: Long = Long.MIN_VALUE
+
+    override fun isReadyForTouch(): Boolean =
+        !closed && FluxBoardNative.isLoaded && handleRef.get() > 0L
 
     override fun isReadyForLiteral(): Boolean = isReadyForTouch()
 
@@ -38,17 +46,25 @@ class RustDecoderEngine(
     }
 
     override suspend fun warmup(localeTag: String) {
-        if (!FluxBoardNative.isLoaded) return
+        if (closed || !FluxBoardNative.isLoaded) return
         val normalized = normalizeDeltaLocale(localeTag)
         if (normalized == activeLocaleTag && handleRef.get() > 0L) return
 
         val deltaAsset = "dict_delta_$normalized.flc2"
         val newHandle = openAndCreateHandle(deltaAsset)
         if (newHandle > 0L) {
-            val previous = handleRef.getAndSet(newHandle)
-            activeLocaleTag = normalized
-            if (previous > 0L) {
-                DecoderNative.destroy(previous)
+            val handleToDestroy =
+                synchronized(lifecycleLock) {
+                    if (closed) {
+                        newHandle
+                    } else {
+                        val previous = handleRef.getAndSet(newHandle)
+                        activeLocaleTag = normalized
+                        previous
+                    }
+                }
+            if (handleToDestroy > 0L) {
+                DecoderNative.destroy(handleToDestroy)
             }
         }
     }
@@ -215,8 +231,61 @@ class RustDecoderEngine(
         }
     }
 
+    /**
+     * Syncs normalized key centroids to the native decoder only when the handle or geometry
+     * hash changes, avoiding steady-state JNI calls on every glide.
+     */
+    fun syncKeyLayout(keyCentroids: Map<Char, Pair<Float, Float>>) {
+        if (!isReadyForTouch() || keyCentroids.isEmpty()) return
+        val handle = handleRef.get()
+        if (handle <= 0L) return
+        val sortedKeys = keyCentroids.keys.sorted()
+        var hash = FNV1A_64_OFFSET_BASIS
+        val n = sortedKeys.size
+        for (i in 0 until n) {
+            val ch = sortedKeys[i]
+            val pt = keyCentroids[ch] ?: continue
+            hash = fnv1aMixInt(hash, ch.code)
+            hash = fnv1aMixInt(hash, pt.first.toBits())
+            hash = fnv1aMixInt(hash, pt.second.toBits())
+        }
+        if (handle == lastSyncedHandle && hash == lastSyncedLayoutHash) return
+
+        val chars = IntArray(n)
+        val xs = FloatArray(n)
+        val ys = FloatArray(n)
+        var out = 0
+        for (i in 0 until n) {
+            val ch = sortedKeys[i]
+            val pt = keyCentroids[ch] ?: continue
+            chars[out] = ch.code
+            xs[out] = pt.first
+            ys[out] = pt.second
+            out++
+        }
+        if (out == 0) return
+        val synced =
+            DecoderNative.setKeyLayout(
+                handle = handle,
+                layoutIdHash = hash,
+                chars = if (out == n) chars else chars.copyOf(out),
+                xs = if (out == n) xs else xs.copyOf(out),
+                ys = if (out == n) ys else ys.copyOf(out),
+            )
+        if (synced) {
+            lastSyncedHandle = handle
+            lastSyncedLayoutHash = hash
+        }
+    }
+
     override fun close() {
-        val handle = handleRef.getAndSet(0L)
+        val handle =
+            synchronized(lifecycleLock) {
+                closed = true
+                lastSyncedHandle = 0L
+                lastSyncedLayoutHash = Long.MIN_VALUE
+                handleRef.getAndSet(0L)
+            }
         if (handle > 0L) {
             DecoderNative.destroy(handle)
         }
@@ -254,6 +323,20 @@ class RustDecoderEngine(
     companion object {
         internal const val CORE_ASSET = "dict_en_core.flc2"
         internal const val BIGRAM_ASSET = "bigram_lm.flb2"
+        private const val FNV1A_64_OFFSET_BASIS = -3750763034362895579L
+        private const val FNV1A_64_PRIME = 1099511628211L
+
+        private fun fnv1aMixInt(
+            current: Long,
+            value: Int,
+        ): Long {
+            var h = current
+            h = (h xor (value and 0xFF).toLong()) * FNV1A_64_PRIME
+            h = (h xor ((value ushr 8) and 0xFF).toLong()) * FNV1A_64_PRIME
+            h = (h xor ((value ushr 16) and 0xFF).toLong()) * FNV1A_64_PRIME
+            h = (h xor ((value ushr 24) and 0xFF).toLong()) * FNV1A_64_PRIME
+            return h
+        }
 
         internal fun normalizeDeltaLocale(tag: String): String {
             val clean = tag.trim().replace('-', '_').uppercase()

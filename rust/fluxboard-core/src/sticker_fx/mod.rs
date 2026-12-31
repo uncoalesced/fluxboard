@@ -884,7 +884,11 @@ pub fn apply_outline_and_shadow(
     } else {
         0
     };
-    let shadow_blur_pad = if shadow_enabled { opts.shadow_blur_px } else { 0 };
+    let shadow_blur_pad = if shadow_enabled {
+        opts.shadow_blur_px * 2
+    } else {
+        0
+    };
     let pad_left = (outline_pad as isize)
         .max(outline_pad.saturating_add(shadow_blur_pad) as isize - opts.shadow_offset_x as isize)
         .max(0) as usize;
@@ -1082,10 +1086,15 @@ pub fn process_sticker_fx(
     }
 
     let mut working = vec![0u32; total];
+    let has_raw_matte = raw_matte.is_some();
     for i in 0..total {
         let px = source_rgba[i];
-        let src_a = argb_a(px) as u32;
-        let out_a = ((src_a * alpha[i] as u32 + 127) / 255) as u8;
+        let out_a = if has_raw_matte {
+            let src_a = argb_a(px) as u32;
+            ((src_a * alpha[i] as u32 + 127) / 255) as u8
+        } else {
+            alpha[i]
+        };
         working[i] = pack_argb(out_a, argb_r(px), argb_g(px), argb_b(px));
         alpha[i] = out_a;
     }
@@ -1111,7 +1120,11 @@ pub fn process_sticker_fx(
     };
     let shadow_enabled = opts.shadow_alpha > 0
         && (opts.shadow_offset_x != 0 || opts.shadow_offset_y != 0 || opts.shadow_blur_px > 0);
-    let shadow_pad = if shadow_enabled { opts.shadow_blur_px } else { 0 };
+    let shadow_pad = if shadow_enabled {
+        opts.shadow_blur_px * 2
+    } else {
+        0
+    };
     let extra_x = outline_pad * 2 + shadow_pad * 2 + opts.shadow_offset_x.unsigned_abs() as usize;
     let extra_y = outline_pad * 2 + shadow_pad * 2 + opts.shadow_offset_y.unsigned_abs() as usize;
     let pad_total = if opts.auto_crop_enabled {
@@ -1378,5 +1391,42 @@ mod tests {
         assert_eq!(out.width, 2);
         assert_eq!(out.height, 4);
         assert!(out.rgba.iter().all(|&px| argb_a(px) == 255));
+    }
+
+    #[test]
+    fn process_sticker_fx_without_matte_preserves_semi_transparent_edge_and_fills_pinhole() {
+        let w = 7;
+        let h = 7;
+        let mut src = vec![0u32; w * h];
+        // Solid 3x3 foreground block centered at (3, 3).
+        for y in 2..=4 {
+            for x in 2..=4 {
+                src[y * w + x] = pack_argb(255, 180, 90, 60);
+            }
+        }
+        // Interior 1-pixel pinhole with alpha = 0.
+        src[3 * w + 3] = pack_argb(0, 180, 90, 60);
+        // Semi-transparent edge pixel outside the solid block.
+        src[3 * w + 5] = pack_argb(128, 180, 90, 60);
+
+        let opts = StickerFxOptions {
+            feather_radius_px: 0,
+            min_speckle_area_px: 0,
+            max_hole_area_px: 4,
+            defringe_enabled: false,
+            auto_crop_enabled: false,
+            max_side_px: 512,
+            ..Default::default()
+        };
+
+        let out = process_sticker_fx(&src, w, h, None, &opts).expect("pipeline succeeds");
+        assert_eq!(out.width, w);
+        assert_eq!(out.height, h);
+        // Pinhole should be filled to opaque without being zeroed by original src_a == 0.
+        assert_eq!(argb_a(out.rgba[3 * w + 3]), 255);
+        // Semi-transparent edge should retain alpha = 128 rather than being squared to 64.
+        assert_eq!(argb_a(out.rgba[3 * w + 5]), 128);
+        // Exterior background stays transparent.
+        assert_eq!(argb_a(out.rgba[0]), 0);
     }
 }

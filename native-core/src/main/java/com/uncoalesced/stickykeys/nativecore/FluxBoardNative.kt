@@ -21,7 +21,7 @@ object FluxBoardNative {
     private var loadFailure: Throwable? = null
 
     val isLoaded: Boolean
-        get() = ensureLoaded()
+        get() = if (loadAttempted) loaded else ensureLoaded()
 
     fun lastLoadError(): Throwable? {
         ensureLoaded()
@@ -55,7 +55,6 @@ object FluxBoardNative {
     @Synchronized
     private fun ensureLoaded(): Boolean {
         if (loadAttempted) return loaded
-        loadAttempted = true
         return try {
             System.loadLibrary(LIBRARY_NAME)
             loaded = true
@@ -64,6 +63,8 @@ object FluxBoardNative {
             loadFailure = err
             loaded = false
             false
+        } finally {
+            loadAttempted = true
         }
     }
 

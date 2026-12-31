@@ -124,8 +124,8 @@ fun registerRustBuildTask(
     }
 }
 
-val debugAbis = requestedAbis ?: listOf("arm64-v8a")
-val releaseAbis = requestedAbis ?: listOf("arm64-v8a")
+val debugAbis = requestedAbis ?: listOf("arm64-v8a", "armeabi-v7a")
+val releaseAbis = requestedAbis ?: listOf("arm64-v8a", "armeabi-v7a")
 
 val buildRustDebug =
     registerRustBuildTask(
