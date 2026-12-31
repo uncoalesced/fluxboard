@@ -37,6 +37,22 @@ FluxBoard keeps it on your phone. It has no analytics, no crash reporter, no ad 
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" alt="Choosing a theme" width="19%">
 </p>
 
+</p>
+<p align="center">
+  <a href="https://rookieenough.github.io/Orion-Data/app/?id=fluxboard">
+    <img src="https://raw.githubusercontent.com/RookieEnough/Orion-Store/main/assets/orion-badge.png" alt="Get it on Orion Store" height="48">
+  </a>
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.uncoalesced.stickykeys%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Funcoalesced%2Ffluxboard%22%2C%22author%22%3A%22uncoalesced%22%2C%22name%22%3A%22FluxBoard%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Atrue%2C%5C%22autoApkFilterByArch%5C%22%3Atrue%7D%22%7D">
+    <img src="assets/badge_obtainium.png" alt="Get it on Obtainium" height="48">
+  </a>
+  <a href="https://alternativeto.net/software/fluxboard/about/">
+    <img src="https://img.shields.io/badge/AlternativeTo-FluxBoard-0092DB?style=for-the-badge&logo=alternativeto&logoColor=white" alt="FluxBoard on AlternativeTo" height="48">
+  </a>
+  <a href="https://fluxboard.en.uptodown.com/android">
+    <img src="https://img.shields.io/badge/Uptodown-FluxBoard-00AAD5?style=for-the-badge" alt="Get it on Uptodown" height="48">
+  </a>
+</p>
+
 ## Install
 
 v1.0.0-beta-03 needs Android 8.0 (API 26) or newer on 64-bit (`arm64-v8a`) or 32-bit (`armeabi-v7a`) devices.
