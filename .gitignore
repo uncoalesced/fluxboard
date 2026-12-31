@@ -92,9 +92,7 @@ keystore.properties
 # only one; a tracked duplicate can only drift out of step with it.
 dictionary-tools/*.bin
 
-graphify/*
-!graphify/graph.html
-!graphify/GRAPH_REPORT.md
+graphify/
 graphify-out/
 
 benchmark-models/
