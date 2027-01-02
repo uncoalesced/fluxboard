@@ -78,7 +78,7 @@ class EmojiSearchFullCoverageTest {
             every { prefs.recentEmoji() } returns emptyList()
             every { prefs.recentEmojiFlow } returns MutableStateFlow(emptyList())
 
-            val vm = EmojiPickerViewModel(stickerRepo, emojiRepo, prefs)
+            val vm = EmojiPickerViewModel(stickerRepo, emojiRepo, prefs, null, testDispatcher)
             val collectJob = launch { vm.filteredEmojiGroups.collect() }
 
             fun firstMatch(query: String): String {
@@ -135,7 +135,7 @@ class EmojiSearchFullCoverageTest {
             every { prefs.recentEmoji() } returns emptyList()
             every { prefs.recentEmojiFlow } returns MutableStateFlow(emptyList())
 
-            val vm = EmojiPickerViewModel(stickerRepo, emojiRepo, prefs)
+            val vm = EmojiPickerViewModel(stickerRepo, emojiRepo, prefs, null, testDispatcher)
             val collectJob = launch { vm.filteredEmojiGroups.collect() }
 
             vm.onSearchQueryChanged("pleading")

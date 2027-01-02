@@ -134,6 +134,7 @@ class WorkManagerVoiceDownloadBridge
                 }
                 WorkInfo.State.SUCCEEDED -> {
                     activeWorkIds.remove(modelId, info.id)
+                    allowMeteredByModel.remove(modelId)
                     VoiceDownloadProgress(modelId, false, 100)
                 }
                 WorkInfo.State.FAILED -> {
@@ -143,6 +144,7 @@ class WorkManagerVoiceDownloadBridge
                         VoiceDownloadProgress(modelId, false, 0)
                     } else {
                         activeWorkIds.remove(modelId, info.id)
+                        allowMeteredByModel.remove(modelId)
                         val err =
                             info.outputData.getString(VoiceModelDownloadWorker.KEY_ERROR)
                                 ?: "Download failed"
@@ -151,6 +153,7 @@ class WorkManagerVoiceDownloadBridge
                 }
                 WorkInfo.State.CANCELLED -> {
                     activeWorkIds.remove(modelId, info.id)
+                    allowMeteredByModel.remove(modelId)
                     VoiceDownloadProgress(modelId, false, 0)
                 }
             }

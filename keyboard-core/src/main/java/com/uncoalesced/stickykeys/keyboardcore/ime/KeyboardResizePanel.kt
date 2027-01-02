@@ -266,6 +266,8 @@ private fun ResizeCenterHandle(
     containerColor: androidx.compose.ui.graphics.Color,
     contentColor: androidx.compose.ui.graphics.Color,
 ) {
+    val latestOnHeightDelta by rememberUpdatedState(onHeightDelta)
+    val latestStepPx by rememberUpdatedState(stepPx)
     Surface(
         shape = CircleShape,
         color = containerColor,
@@ -284,12 +286,13 @@ private fun ResizeCenterHandle(
                         onDragEnd = { travel = 0f },
                     ) { change, drag ->
                         change.consume()
-                        if (stepPx <= 0f) return@detectDragGestures
+                        val step = latestStepPx
+                        if (step <= 0f) return@detectDragGestures
                         travel -= drag.y
-                        val steps = (travel / stepPx).toInt()
+                        val steps = (travel / step).toInt()
                         if (steps != 0) {
-                            travel -= steps * stepPx
-                            onHeightDelta(steps)
+                            travel -= steps * step
+                            latestOnHeightDelta(steps)
                         }
                     }
                 },

@@ -369,6 +369,9 @@ private data class AnimatedStickerInfo(
     val hasMediaFile: Boolean = false,
 )
 
+private val AnimatedStickerInfoCache =
+    java.util.concurrent.ConcurrentHashMap<String, AnimatedStickerInfo>()
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun StickerGridItem(
@@ -388,16 +391,28 @@ internal fun StickerGridItem(
         remember(sticker.id, sticker.mimeType, sticker.file.path, sticker.createdAt) {
             "${sticker.id}:${sticker.mimeType}:${sticker.file.path}:${sticker.createdAt}"
         }
+    val cachedAnimatedInfo = remember(animatedInfoKey) { AnimatedStickerInfoCache[animatedInfoKey] }
     val animatedInfo by
         produceState(
-            initialValue = AnimatedStickerInfo(isAnimated = isGifMime, hasMediaFile = false),
+            initialValue =
+                cachedAnimatedInfo
+                    ?: AnimatedStickerInfo(isAnimated = isGifMime, hasMediaFile = false),
             key1 = animatedInfoKey,
         ) {
+            if (cachedAnimatedInfo != null) {
+                value = cachedAnimatedInfo
+                return@produceState
+            }
             value =
                 withContext(Dispatchers.IO) {
                     val isAnim = isGifMime || isAnimatedImage(sticker.file)
                     val hasFile = sticker.file.exists() || sticker.thumbnailFile.exists()
-                    AnimatedStickerInfo(isAnimated = isAnim, hasMediaFile = hasFile)
+                    AnimatedStickerInfo(isAnimated = isAnim, hasMediaFile = hasFile).also {
+                        if (AnimatedStickerInfoCache.size >= 512) {
+                            AnimatedStickerInfoCache.clear()
+                        }
+                        AnimatedStickerInfoCache[animatedInfoKey] = it
+                    }
                 }
         }
 

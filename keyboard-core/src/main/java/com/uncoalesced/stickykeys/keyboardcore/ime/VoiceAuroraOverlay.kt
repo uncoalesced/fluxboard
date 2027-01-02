@@ -115,24 +115,33 @@ internal fun VoiceAuroraOverlay(
     val isProcessing = activeVoice is VoiceSessionState.Processing
     val reducedMotion = LocalAnimatorScale.current <= 0f
 
-    val visibility by animateFloatAsState(
-        targetValue = if (isActive) 1f else 0f,
-        animationSpec = tween(durationMillis = if (isActive) 260 else 320, easing = MotionEaseOut),
-        label = "aurora-visibility",
-    )
-    val smoothRms by animateFloatAsState(
-        targetValue = if (isProcessing) 0.40f else rawRms.coerceIn(0f, 1f),
-        animationSpec =
-            spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMediumLow,
-            ),
-        label = "aurora-rms",
-    )
+    val visibilityState =
+        animateFloatAsState(
+            targetValue = if (isActive) 1f else 0f,
+            animationSpec =
+                tween(
+                    durationMillis = if (isActive) 260 else 320,
+                    easing = MotionEaseOut,
+                ),
+            label = "aurora-visibility",
+        )
+    val smoothRmsState =
+        animateFloatAsState(
+            targetValue = if (isProcessing) 0.40f else rawRms.coerceIn(0f, 1f),
+            animationSpec =
+                spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+            label = "aurora-rms",
+        )
 
-    if (visibility <= 0.01f) return
+    val shouldDraw by remember {
+        androidx.compose.runtime.derivedStateOf { visibilityState.value > 0.01f }
+    }
+    if (!shouldDraw) return
 
-    var phase by remember { mutableFloatStateOf(0f) }
+    val phaseState = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(isActive, reducedMotion) {
         if (!isActive || reducedMotion) return@LaunchedEffect
         var lastNs = 0L
@@ -140,8 +149,9 @@ internal fun VoiceAuroraOverlay(
             withFrameNanos { nowNs ->
                 if (lastNs != 0L) {
                     val dtSec = ((nowNs - lastNs) / 1_000_000_000f).coerceIn(0f, 0.05f)
-                    val speedBoost = 1f + smoothRms * 1.4f
-                    phase = (phase + dtSec * 0.65f * speedBoost) % 1000f
+                    val speedBoost = 1f + smoothRmsState.value * 1.4f
+                    phaseState.floatValue =
+                        (phaseState.floatValue + dtSec * 0.65f * speedBoost) % 1000f
                 }
                 lastNs = nowNs
             }
@@ -150,17 +160,17 @@ internal fun VoiceAuroraOverlay(
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         AgslAuroraCanvas(
-            phase = phase,
-            rms = smoothRms,
-            visibility = visibility,
+            phaseProvider = { phaseState.floatValue },
+            rmsProvider = { smoothRmsState.value },
+            visibilityProvider = { visibilityState.value },
             palette = palette,
             modifier = modifier,
         )
     } else {
         FallbackAuroraCanvas(
-            phase = phase,
-            rms = smoothRms,
-            visibility = visibility,
+            phaseProvider = { phaseState.floatValue },
+            rmsProvider = { smoothRmsState.value },
+            visibilityProvider = { visibilityState.value },
             palette = palette,
             modifier = modifier,
         )
@@ -170,9 +180,9 @@ internal fun VoiceAuroraOverlay(
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 @Composable
 private fun AgslAuroraCanvas(
-    phase: Float,
-    rms: Float,
-    visibility: Float,
+    phaseProvider: () -> Float,
+    rmsProvider: () -> Float,
+    visibilityProvider: () -> Float,
     palette: VoiceAuroraPalette,
     modifier: Modifier = Modifier,
 ) {
@@ -191,15 +201,19 @@ private fun AgslAuroraCanvas(
         }
     if (shaderFailed || shader == null) {
         FallbackAuroraCanvas(
-            phase = phase,
-            rms = rms,
-            visibility = visibility,
+            phaseProvider = phaseProvider,
+            rmsProvider = rmsProvider,
+            visibilityProvider = visibilityProvider,
             palette = palette,
             modifier = modifier,
         )
         return
     }
     val brush = remember(shader) { ShaderBrush(shader) }
+    val color0 = remember(palette) { palette.primary.toArgbInt() }
+    val color1 = remember(palette) { palette.coral.toArgbInt() }
+    val color2 = remember(palette) { palette.plum.toArgbInt() }
+    val color3 = remember(palette) { palette.deepViolet.toArgbInt() }
 
     Canvas(modifier = modifier.fillMaxSize()) {
         if (size.width <= 1f || size.height <= 1f) return@Canvas
@@ -210,13 +224,13 @@ private fun AgslAuroraCanvas(
             },
         ) {
             shader.setFloatUniform("uResolution", size.width, size.height)
-            shader.setFloatUniform("uTime", phase)
-            shader.setFloatUniform("uRms", rms)
-            shader.setFloatUniform("uAlpha", visibility)
-            shader.setColorUniform("uColor0", palette.primary.toArgbInt())
-            shader.setColorUniform("uColor1", palette.coral.toArgbInt())
-            shader.setColorUniform("uColor2", palette.plum.toArgbInt())
-            shader.setColorUniform("uColor3", palette.deepViolet.toArgbInt())
+            shader.setFloatUniform("uTime", phaseProvider())
+            shader.setFloatUniform("uRms", rmsProvider())
+            shader.setFloatUniform("uAlpha", visibilityProvider())
+            shader.setColorUniform("uColor0", color0)
+            shader.setColorUniform("uColor1", color1)
+            shader.setColorUniform("uColor2", color2)
+            shader.setColorUniform("uColor3", color3)
             drawRect(brush = brush)
         }
     }
@@ -236,70 +250,66 @@ internal inline fun runShaderSafely(
 
 @Composable
 private fun FallbackAuroraCanvas(
-    phase: Float,
-    rms: Float,
-    visibility: Float,
+    phaseProvider: () -> Float,
+    rmsProvider: () -> Float,
+    visibilityProvider: () -> Float,
     palette: VoiceAuroraPalette,
     modifier: Modifier = Modifier,
 ) {
+    val stops = remember { arrayOf(Color.Transparent, Color.Transparent) }
+    val colorList = remember(stops) { stops.asList() }
+
     Canvas(modifier = modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
         if (w <= 1f || h <= 1f) return@Canvas
 
-        val t = phase * 0.45f
+        val t = phaseProvider() * 0.45f
+        val rms = rmsProvider()
+        val visibility = visibilityProvider()
         val energy = (0.34f + rms * 0.66f).coerceIn(0.34f, 1f)
         val baseAlpha = visibility * energy * 0.42f
         val radius = maxOf(w, h) * (0.58f + rms * 0.16f)
 
-        val blobs =
-            listOf(
-                Triple(
-                    Offset(
-                        w * (0.22f + 0.16f * sin(t * 1.1f)),
-                        h * (0.82f + 0.12f * cos(t * 0.8f)),
-                    ),
-                    palette.primary,
-                    baseAlpha,
-                ),
-                Triple(
-                    Offset(
-                        w * (0.54f + 0.20f * cos(t * 0.7f + 1.2f)),
-                        h * (0.86f + 0.10f * sin(t * 0.9f)),
-                    ),
-                    palette.coral,
-                    baseAlpha * 0.85f,
-                ),
-                Triple(
-                    Offset(
-                        w * (0.82f + 0.14f * sin(t * 0.8f + 2.3f)),
-                        h * (0.76f + 0.14f * cos(t * 0.6f)),
-                    ),
-                    palette.plum,
-                    baseAlpha * 0.90f,
-                ),
-                Triple(
-                    Offset(
-                        w * (0.48f + 0.24f * cos(t * 0.5f + PI.toFloat())),
-                        h * (0.50f + 0.18f * sin(t * 0.6f)),
-                    ),
-                    palette.crimson,
-                    baseAlpha * 0.60f,
-                ),
-            )
-
-        for ((center, color, alpha) in blobs) {
+        fun drawBlob(
+            cx: Float,
+            cy: Float,
+            color: Color,
+            alpha: Float,
+        ) {
+            stops[0] = color.copy(alpha = alpha)
+            val center = Offset(cx, cy)
             drawCircle(
-                brush =
-                    Brush.radialGradient(
-                        colors = listOf(color.copy(alpha = alpha), Color.Transparent),
-                        center = center,
-                        radius = radius,
-                    ),
+                brush = Brush.radialGradient(colors = colorList, center = center, radius = radius),
                 radius = radius,
                 center = center,
             )
         }
+
+        drawBlob(
+            w * (0.22f + 0.16f * sin(t * 1.1f)),
+            h * (0.82f + 0.12f * cos(t * 0.8f)),
+            palette.primary,
+            baseAlpha,
+        )
+        drawBlob(
+            w * (0.54f + 0.20f * cos(t * 0.7f + 1.2f)),
+            h * (0.86f + 0.10f * sin(t * 0.9f)),
+            palette.coral,
+            baseAlpha * 0.85f,
+        )
+        drawBlob(
+            w * (0.82f + 0.14f * sin(t * 0.8f + 2.3f)),
+            h * (0.76f + 0.14f * cos(t * 0.6f)),
+            palette.plum,
+            baseAlpha * 0.90f,
+        )
+        drawBlob(
+            w * (0.48f + 0.24f * cos(t * 0.5f + PI.toFloat())),
+            h * (0.50f + 0.18f * sin(t * 0.6f)),
+            palette.crimson,
+            baseAlpha * 0.60f,
+        )
     }
 }
 

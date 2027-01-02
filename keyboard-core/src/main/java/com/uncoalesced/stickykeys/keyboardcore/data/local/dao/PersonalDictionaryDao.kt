@@ -10,7 +10,8 @@ import com.uncoalesced.stickykeys.keyboardcore.data.local.entity.PersonalWordEnt
 @Dao
 interface PersonalDictionaryDao {
     @Query(
-        "SELECT * FROM personal_dictionary WHERE word LIKE :prefix || '%' ORDER BY frequency DESC LIMIT :limit",
+        "SELECT * FROM personal_dictionary " +
+            "WHERE word GLOB :prefix || '*' ORDER BY frequency DESC LIMIT :limit",
     )
     fun getSuggestionsForPrefix(
         prefix: String,

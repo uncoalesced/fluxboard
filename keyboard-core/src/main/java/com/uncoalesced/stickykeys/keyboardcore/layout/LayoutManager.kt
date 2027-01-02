@@ -2,6 +2,7 @@
 package com.uncoalesced.stickykeys.keyboardcore.layout
 
 import android.content.Context
+import android.util.Log
 import com.uncoalesced.stickykeys.keyboardcore.data.local.KeyboardPreferences
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.writeFileAtomically
 import com.uncoalesced.stickykeys.keyboardcore.ime.KeyboardLayouts
@@ -12,9 +13,13 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
@@ -38,17 +43,72 @@ class LayoutManager
         private val _activeLayout = MutableStateFlow(buildDefaultLayout())
         val activeLayout: StateFlow<KeyboardLayoutConfig> = _activeLayout.asStateFlow()
 
+        private val catalogMutex = Mutex()
+
+        @Volatile
+        private var catalogLoaded = false
+
         init {
-            coroutineScope.launch { loadLayouts() }
+            coroutineScope.launch {
+                loadActiveLayoutOnly(keyboardPreferences.activeLayoutId.value)
+            }
+            coroutineScope.launch {
+                _availableLayouts.subscriptionCount.filter { it > 0 }.first()
+                ensureCatalogLoaded()
+            }
 
             keyboardPreferences.activeLayoutId
-                .onEach { layoutId -> applyResolution(_availableLayouts.value, layoutId) }
-                .launchIn(coroutineScope)
+                .onEach { layoutId ->
+                    val layouts = _availableLayouts.value
+                    if (layouts.isNotEmpty()) {
+                        applyResolution(layouts, layoutId)
+                    } else {
+                        loadActiveLayoutOnly(layoutId)
+                    }
+                }.launchIn(coroutineScope)
 
             _availableLayouts
                 .onEach { layouts ->
                     applyResolution(layouts, keyboardPreferences.activeLayoutId.value)
                 }.launchIn(coroutineScope)
+        }
+
+        /** Idempotently loads all built-in OEM presets and custom layout files for editor UI. */
+        suspend fun ensureCatalogLoaded() {
+            if (catalogLoaded) return
+            catalogMutex.withLock {
+                if (catalogLoaded) return
+                loadLayouts()
+                catalogLoaded = true
+            }
+        }
+
+        private suspend fun loadActiveLayoutOnly(activeId: String) {
+            val resolved =
+                withContext(Dispatchers.IO) {
+                    val customFile = File(customLayoutsDir, "$activeId.json")
+                    if (customFile.exists()) {
+                        val parsed =
+                            runCatching { KeyboardLayoutConfig.fromJson(customFile.readText()) }
+                                .getOrNull()
+                        if (parsed != null &&
+                            LayoutValidator.validate(parsed) is LayoutValidationResult.Valid
+                        ) {
+                            return@withContext parsed
+                        }
+                    }
+                    when (activeId) {
+                        DEFAULT_LAYOUT_ID -> buildDefaultLayout()
+                        else -> buildPresetLayouts().firstOrNull { it.id == activeId }
+                    }
+                }
+            if (resolved != null) {
+                if (keyboardPreferences.activeLayoutId.value == activeId) {
+                    _activeLayout.value = resolved
+                }
+            } else {
+                ensureCatalogLoaded()
+            }
         }
 
         /**
@@ -89,7 +149,7 @@ class LayoutManager
                         try {
                             KeyboardLayoutConfig.fromJson(file.readText())
                         } catch (e: Exception) {
-                            e.printStackTrace()
+                            Log.w("LayoutManager", "Failed to parse custom layout ${file.name}", e)
                             null
                         }
                     // Quarantined rather than left in place, for the same reason ThemeManager
@@ -129,6 +189,7 @@ class LayoutManager
                 }
             }
 
+            applyResolution(layouts, keyboardPreferences.activeLayoutId.value)
             _availableLayouts.value = layouts
         }
 

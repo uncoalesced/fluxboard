@@ -12,6 +12,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -31,8 +34,24 @@ class ClipboardHistoryManager
 
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+        private val _hasClipboardContent = MutableStateFlow(false)
+
+        /** Whether the system clipboard currently holds non-empty pasteable content. */
+        val hasClipboardContent: StateFlow<Boolean> = _hasClipboardContent.asStateFlow()
+
+        fun refreshHasClipboardContent(): Boolean {
+            val has =
+                runCatching {
+                    clipboardManager.hasPrimaryClip() &&
+                        (clipboardManager.primaryClipDescription?.mimeTypeCount ?: 0) > 0
+                }.getOrDefault(false)
+            _hasClipboardContent.value = has
+            return has
+        }
+
         private val clipChangedListener =
             ClipboardManager.OnPrimaryClipChangedListener {
+                refreshHasClipboardContent()
                 handleClipboardChange()
             }
 
@@ -62,6 +81,7 @@ class ClipboardHistoryManager
         private var lastPruneAttemptAt = 0L
 
         fun startListening() {
+            refreshHasClipboardContent()
             clipboardManager.addPrimaryClipChangedListener(clipChangedListener)
             pruneExpired()
         }

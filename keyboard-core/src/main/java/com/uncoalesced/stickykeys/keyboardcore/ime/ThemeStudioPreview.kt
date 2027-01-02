@@ -21,9 +21,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -36,9 +33,6 @@ import com.uncoalesced.stickykeys.keyboardcore.theme.BackgroundGradient
 import com.uncoalesced.stickykeys.keyboardcore.theme.FluxMono
 import com.uncoalesced.stickykeys.keyboardcore.theme.KeyboardTheme
 import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysTheme
-import com.uncoalesced.stickykeys.keyboardcore.theme.ThemeDecorations
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
  * Interactive live keyboard preview for Theme Studio, rendered with the real [KeyboardKey]
@@ -99,39 +93,17 @@ fun ThemeStudioInteractivePreview(
             ),
         decorationId = theme.decorationId,
     ) {
-        val bgGrad = StickyKeysTheme.backgroundGradient
         val bgMod =
-            when {
-                bgBitmap != null -> Modifier
-                bgGrad.colors.size >= 2 ->
-                    Modifier.drawBehind {
-                        val rad = Math.toRadians(bgGrad.angleDegrees.toDouble())
-                        val dx = cos(rad).toFloat() * size.width * 0.5f
-                        val dy = sin(rad).toFloat() * size.height * 0.5f
-                        val center = Offset(size.width * 0.5f, size.height * 0.5f)
-                        drawRect(
-                            brush =
-                                Brush.linearGradient(
-                                    colors = bgGrad.colors,
-                                    start = Offset(center.x - dx, center.y - dy),
-                                    end = Offset(center.x + dx, center.y + dy),
-                                ),
-                        )
-                        ThemeDecorations.drawPanelBackground(
-                            this,
-                            theme.decorationId,
-                            theme.isLight,
-                        )
-                    }
-                else ->
-                    Modifier.drawBehind {
-                        drawRect(color = theme.colors.background)
-                        ThemeDecorations.drawPanelBackground(
-                            this,
-                            theme.decorationId,
-                            theme.isLight,
-                        )
-                    }
+            if (bgBitmap != null) {
+                Modifier
+            } else {
+                Modifier.keyboardPanelBackground(
+                    hasBackgroundImage = false,
+                    backgroundColor = theme.colors.background,
+                    backgroundGradient = StickyKeysTheme.backgroundGradient,
+                    decorationId = theme.decorationId,
+                    isLightTheme = theme.isLight,
+                )
             }
 
         Surface(

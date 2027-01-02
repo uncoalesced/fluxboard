@@ -43,14 +43,26 @@ class ClipboardIMEViewModel(
         clipboardEntries.value.firstOrNull { it.id == id }?.let { clipChip.forget(it.text) }
         // ClipboardDao methods are blocking; keep them off the main thread.
         viewModelScope.launch(Dispatchers.IO) {
-            clipboardDao.deleteById(id)
+            try {
+                clipboardDao.deleteById(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Best-effort delete; never crash the IME on transient SQLite errors.
+            }
         }
     }
 
     fun clearAll() {
         clipChip.forget(null)
         viewModelScope.launch(Dispatchers.IO) {
-            clipboardDao.deleteAll()
+            try {
+                clipboardDao.deleteAll()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Best-effort clear; never crash the IME on transient SQLite errors.
+            }
         }
     }
 }

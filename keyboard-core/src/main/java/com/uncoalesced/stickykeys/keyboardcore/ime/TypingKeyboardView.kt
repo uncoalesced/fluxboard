@@ -38,9 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -69,12 +67,9 @@ import com.uncoalesced.stickykeys.keyboardcore.layout.keyGlyph
 import com.uncoalesced.stickykeys.keyboardcore.theme.KeyStyle
 import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysColors
 import com.uncoalesced.stickykeys.keyboardcore.theme.StickyKeysTheme
-import com.uncoalesced.stickykeys.keyboardcore.theme.ThemeDecorations
 import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceSessionState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlin.math.cos
-import kotlin.math.sin
 
 internal fun shouldShowNavigationArrowRow(
     showArrowRow: Boolean,
@@ -491,7 +486,6 @@ fun TypingKeyboardView(
     // The quick-access toolbar grows the window upward; it never takes space from the
     // keyboard.
     val resizing by typingViewModel.resizeMode.collectAsState()
-    val heightPercent by typingViewModel.keyboardHeightPercent.collectAsState()
     val showArrowRow by typingViewModel.showArrowRow.collectAsState()
     val oneHandedMode by typingViewModel.oneHandedMode.collectAsState()
     val oneHandedWidthFraction by typingViewModel.oneHandedWidthFraction.collectAsState()
@@ -556,45 +550,14 @@ fun TypingKeyboardView(
                     )
                 }
 
-                val bgGradient = StickyKeysTheme.backgroundGradient
-                val decorationId = StickyKeysTheme.decorationId
-                val isLightTheme = StickyKeysTheme.colors.isLight
-                val bgColor = StickyKeysTheme.colors.background
                 val panelBackgroundModifier =
-                    when {
-                        bgBitmap != null -> Modifier.background(Color.Transparent)
-                        bgGradient.colors.size >= 2 -> {
-                            Modifier.drawBehind {
-                                val rad = Math.toRadians(bgGradient.angleDegrees.toDouble())
-                                val dx = cos(rad).toFloat() * size.width * 0.5f
-                                val dy = sin(rad).toFloat() * size.height * 0.5f
-                                val center = Offset(size.width * 0.5f, size.height * 0.5f)
-                                drawRect(
-                                    brush =
-                                        Brush.linearGradient(
-                                            colors = bgGradient.colors,
-                                            start = Offset(center.x - dx, center.y - dy),
-                                            end = Offset(center.x + dx, center.y + dy),
-                                        ),
-                                )
-                                ThemeDecorations.drawPanelBackground(
-                                    this,
-                                    decorationId,
-                                    isLightTheme,
-                                )
-                            }
-                        }
-                        else -> {
-                            Modifier.drawBehind {
-                                drawRect(color = bgColor)
-                                ThemeDecorations.drawPanelBackground(
-                                    this,
-                                    decorationId,
-                                    isLightTheme,
-                                )
-                            }
-                        }
-                    }
+                    Modifier.keyboardPanelBackground(
+                        hasBackgroundImage = bgBitmap != null,
+                        backgroundColor = StickyKeysTheme.colors.background,
+                        backgroundGradient = StickyKeysTheme.backgroundGradient,
+                        decorationId = StickyKeysTheme.decorationId,
+                        isLightTheme = StickyKeysTheme.colors.isLight,
+                    )
                 val stripColor =
                     StickyKeysTheme.roleColors.toolbarSurface ?: StickyKeysTheme.colors.surface
 
@@ -746,17 +709,28 @@ fun TypingKeyboardView(
                 }
 
                 if (!isEmojiSearchKeyboard && resizing) {
+                    val onHeightDelta =
+                        remember(typingViewModel) {
+                            { steps: Int ->
+                                typingViewModel.setKeyboardHeightPercent(
+                                    typingViewModel.keyboardHeightPercent.value + steps,
+                                )
+                            }
+                        }
+                    val onWidthDeltaPx =
+                        remember(typingViewModel, screenWidthPx) {
+                            { deltaPx: Float ->
+                                typingViewModel.setOneHandedWidthFraction(
+                                    typingViewModel.oneHandedWidthFraction.value +
+                                        (deltaPx / screenWidthPx),
+                                )
+                            }
+                        }
                     KeyboardResizeOverlay(
                         oneHanded = isOneHanded,
                         dockRight = oneHandedMode == OneHandedMode.RIGHT,
-                        onHeightDelta = { steps ->
-                            typingViewModel.setKeyboardHeightPercent(heightPercent + steps)
-                        },
-                        onWidthDeltaPx = { deltaPx ->
-                            typingViewModel.setOneHandedWidthFraction(
-                                oneHandedWidthFraction + (deltaPx / screenWidthPx),
-                            )
-                        },
+                        onHeightDelta = onHeightDelta,
+                        onWidthDeltaPx = onWidthDeltaPx,
                         onReset = {
                             if (isOneHanded) {
                                 typingViewModel.resetOneHandedSize()
@@ -1189,6 +1163,14 @@ private fun SuggestionAndVoiceStrip(
                     announce = true,
                     onClick = { onUndoTap(activeUndo) },
                 )
+                suggestions.take(2).forEach { suggestion ->
+                    StripChip(
+                        label = suggestion,
+                        description = "Suggestion: $suggestion",
+                        color = StickyKeysTheme.colors.onSurface,
+                        onClick = { onSuggestionTap(suggestion) },
+                    )
+                }
             } else if (shownClip != null && clipPreview != null) {
                 val clipIcon = painterResource(R.drawable.ic_key_clipboard)
                 if (suggestions.isEmpty() && emojiSuggestions.isEmpty()) {

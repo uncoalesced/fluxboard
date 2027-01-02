@@ -2,7 +2,6 @@
 package com.uncoalesced.stickykeys.ui.components
 
 import android.content.Context
-import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -56,8 +55,8 @@ fun DefaultKeyboardPrompt(appPreferences: AppPreferences) {
     var due by remember {
         mutableStateOf(
             shouldShowDefaultKeyboardPrompt(
-                keyboardEnabled = isImeEnabled(context),
-                alreadyDefault = isImeDefault(context),
+                keyboardEnabled = isKeyboardEnabled(context),
+                alreadyDefault = isKeyboardActive(context),
                 visitedCustomizer = appPreferences.hasVisitedCustomizer,
                 alreadyShown = appPreferences.hasShownDefaultKeyboardPrompt,
             ),
@@ -72,8 +71,8 @@ fun DefaultKeyboardPrompt(appPreferences: AppPreferences) {
                 if (event == Lifecycle.Event.ON_RESUME) {
                     due =
                         shouldShowDefaultKeyboardPrompt(
-                            keyboardEnabled = isImeEnabled(context),
-                            alreadyDefault = isImeDefault(context),
+                            keyboardEnabled = isKeyboardEnabled(context),
+                            alreadyDefault = isKeyboardActive(context),
                             visitedCustomizer = appPreferences.hasVisitedCustomizer,
                             alreadyShown = appPreferences.hasShownDefaultKeyboardPrompt,
                         )
@@ -110,20 +109,4 @@ fun DefaultKeyboardPrompt(appPreferences: AppPreferences) {
             }
         },
     )
-}
-
-private fun isImeEnabled(context: Context): Boolean {
-    val imm =
-        context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-            ?: return false
-    return imm.enabledInputMethodList.any { it.packageName == context.packageName }
-}
-
-private fun isImeDefault(context: Context): Boolean {
-    val current =
-        Settings.Secure.getString(
-            context.contentResolver,
-            Settings.Secure.DEFAULT_INPUT_METHOD,
-        ) ?: return false
-    return current.startsWith(context.packageName)
 }

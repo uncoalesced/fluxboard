@@ -118,11 +118,9 @@ class StickerStudioViewModel
         private val undoHistory =
             StickerStudioUndoStack<Bitmap>(
                 maxEntries = StickerStudioUndoStack.DEFAULT_MAX_ENTRIES,
-                onEvict = { bmp ->
-                    if (bmp !== _originalBitmap.value && !bmp.isRecycled) {
-                        bmp.recycle()
-                    }
-                },
+                // Rely on Android 8+ NativeAllocationRegistry rather than manual Bitmap.recycle()
+                // so evicting undo frames never races concurrent background outline preview renders.
+                onEvict = {},
             )
 
         private val _workingBitmap = MutableStateFlow<Bitmap?>(null)
@@ -841,10 +839,8 @@ class StickerStudioViewModel
 
         private fun clearAllBitmaps() {
             undoHistory.clear()
-            _workingBitmap.value?.let {
-                if (!it.isRecycled && it !== _originalBitmap.value) it.recycle()
-            }
-            _originalBitmap.value?.let { if (!it.isRecycled) it.recycle() }
+            // Clear references without manual recycle(): background ONNX inference or outline
+            // renders may still hold a snapshot reference until cancellation winds down.
             _workingBitmap.value = null
             _originalBitmap.value = null
         }

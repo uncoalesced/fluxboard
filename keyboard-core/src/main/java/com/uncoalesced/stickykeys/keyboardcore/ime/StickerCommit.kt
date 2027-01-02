@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.inputmethodservice.InputMethodService
 import android.os.Build
+import android.util.Log
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.core.content.FileProvider
@@ -67,7 +68,7 @@ internal class StickerCommit(
             } catch (e: Exception) {
                 // The file provider and the host app can both throw from here, and an exception
                 // on this path would take the keyboard down in the middle of the user's typing.
-                e.printStackTrace()
+                Log.w("StickerCommit", "Failed to deliver sticker ${sticker.id}", e)
                 StickerDelivery.Failed
             }
         val message = delivery.messageRes ?: return

@@ -64,6 +64,7 @@ class OnnxSubjectSegmenter
         private var ortEnv: OrtEnvironment? = null
 
         init {
+            activeInstance = this
             store.registerSessionReleaseHook { modelId ->
                 releaseModelIfIdle(modelId)
             }
@@ -445,13 +446,17 @@ class OnnxSubjectSegmenter
             tensorSpec: SegmentationTensorSpec,
             featherRadiusPx: Int,
         ): Bitmap? {
-            val w = source.width
-            val h = source.height
+            val workBitmap = downscaleIfNeeded(source, StickerFxParams.DEFAULT_MAX_SIDE_PX)
+            val w = workBitmap.width
+            val h = workBitmap.height
             val total = w.toLong() * h.toLong()
-            if (total <= 0L || total > Int.MAX_VALUE.toLong()) return null
+            if (total <= 0L || total > Int.MAX_VALUE.toLong()) {
+                if (workBitmap !== source && !workBitmap.isRecycled) workBitmap.recycle()
+                return null
+            }
             return try {
                 val pixels = IntArray(total.toInt())
-                source.getPixels(pixels, 0, w, 0, 0, w, h)
+                workBitmap.getPixels(pixels, 0, w, 0, 0, w, h)
                 val params =
                     StickerFxParams(
                         letterboxPadX = letterbox.padX,
@@ -487,6 +492,10 @@ class OnnxSubjectSegmenter
                 )
             } catch (_: OutOfMemoryError) {
                 null
+            } finally {
+                if (workBitmap !== source && !workBitmap.isRecycled) {
+                    workBitmap.recycle()
+                }
             }
         }
 
@@ -768,6 +777,14 @@ class OnnxSubjectSegmenter
                     }
                 }
                 return out
+            }
+
+            @Volatile
+            private var activeInstance: OnnxSubjectSegmenter? = null
+
+            /** Releases the live singleton's ONNX session if it has been constructed and is idle. */
+            fun releaseActiveIfIdle() {
+                activeInstance?.releaseIfIdle()
             }
         }
     }

@@ -116,6 +116,11 @@ class SegmentationModelStore(
                 val spec = manifest.findModel(record.modelId)
                 val dir = modelDir(record.modelId)
                 if (spec == null || !dir.isDirectory || !matchesDisk(spec, dir, record)) {
+                    if (spec != null && dir.isDirectory && verifyDirectoryIntegrity(spec, dir)) {
+                        valid.add(buildRecord(spec, dir))
+                        changed = true
+                        continue
+                    }
                     changed = true
                     if (dir.exists() && record.modelId != activeModelId) {
                         dir.deleteRecursively()

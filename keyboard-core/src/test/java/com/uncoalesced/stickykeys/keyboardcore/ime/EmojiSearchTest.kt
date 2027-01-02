@@ -75,7 +75,7 @@ class EmojiSearchTest {
         every { prefs.recentEmoji() } answers { recentFlow.value }
         every { prefs.recentEmojiFlow } returns recentFlow
         prefsOut?.add(prefs)
-        return EmojiPickerViewModel(stickers, emoji, prefs, incognitoState)
+        return EmojiPickerViewModel(stickers, emoji, prefs, incognitoState, dispatcher)
     }
 
     @Test

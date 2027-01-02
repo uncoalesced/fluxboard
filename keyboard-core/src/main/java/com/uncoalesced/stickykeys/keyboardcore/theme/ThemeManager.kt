@@ -13,9 +13,13 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
@@ -38,22 +42,89 @@ class ThemeManager
 
         private val customThemesDir = File(context.filesDir, "themes")
         private val backgroundsDir = File(context.filesDir, "theme_backgrounds")
+        private val catalogMutex = Mutex()
+
+        @Volatile
+        private var catalogLoaded = false
 
         init {
-            // Load all themes (and ensure directories exist) off the main thread.
+            // Fast IME-only boot: parse ONLY the active theme JSON so typing starts immediately
+            // without parsing 70+ unused gallery presets. Full catalog loads on demand the first
+            // time any gallery/editor subscribes to [availableThemes] or mutates themes.
             coroutineScope.launch {
-                loadThemes()
+                loadActiveThemeOnly(keyboardPreferences.activeThemeId.value)
+            }
+            coroutineScope.launch {
+                _availableThemes.subscriptionCount.filter { it > 0 }.first()
+                ensureCatalogLoaded()
             }
 
             // Observe preference changes to update the active theme flow
             keyboardPreferences.activeThemeId
-                .onEach { themeId -> resolveActive(_availableThemes.value, themeId) }
-                .launchIn(coroutineScope)
+                .onEach { themeId ->
+                    val themes = _availableThemes.value
+                    if (themes.isNotEmpty()) {
+                        resolveActive(themes, themeId)
+                    } else {
+                        loadActiveThemeOnly(themeId)
+                    }
+                }.launchIn(coroutineScope)
 
             _availableThemes
                 .onEach { themes ->
                     resolveActive(themes, keyboardPreferences.activeThemeId.value)
                 }.launchIn(coroutineScope)
+        }
+
+        /** Idempotently loads all built-in preset JSONs and custom themes for gallery/editor UI. */
+        suspend fun ensureCatalogLoaded() {
+            if (catalogLoaded) return
+            catalogMutex.withLock {
+                if (catalogLoaded) return
+                loadThemes()
+                catalogLoaded = true
+            }
+        }
+
+        private suspend fun loadActiveThemeOnly(activeId: String) {
+            val loaded =
+                withContext(Dispatchers.IO) {
+                    if (!customThemesDir.exists()) customThemesDir.mkdirs()
+                    if (!backgroundsDir.exists()) backgroundsDir.mkdirs()
+                    loadSingleTheme(activeId)
+                }
+            if (loaded != null) {
+                if (keyboardPreferences.activeThemeId.value == activeId) {
+                    _activeTheme.value = loaded.sanitized()
+                }
+            } else {
+                // Active theme id is dangling or missing from fast-path: fall back to full load
+                // so resolveActive can pick and repair the preference.
+                ensureCatalogLoaded()
+            }
+        }
+
+        private fun loadSingleTheme(themeId: String): KeyboardTheme? {
+            if (themeId.startsWith("preset_")) {
+                val candidateAsset = "${themeId.removePrefix("preset_")}.json"
+                return runCatching {
+                    val jsonStr =
+                        context.assets
+                            .open("themes/$candidateAsset")
+                            .bufferedReader()
+                            .use { it.readText() }
+                    KeyboardTheme.fromJson(jsonStr).takeIf { it.id == themeId }
+                }.getOrNull()
+            }
+            if (themeId.isNotBlank()) {
+                val activeFile = File(customThemesDir, "$themeId.json")
+                if (activeFile.exists()) {
+                    return runCatching {
+                        KeyboardTheme.fromJson(activeFile.readText()).takeIf { it.id == themeId }
+                    }.getOrNull()
+                }
+            }
+            return null
         }
 
         /**

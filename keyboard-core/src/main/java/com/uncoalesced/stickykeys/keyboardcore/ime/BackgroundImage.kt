@@ -3,6 +3,7 @@ package com.uncoalesced.stickykeys.keyboardcore.ime
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.ImageBitmap
@@ -117,7 +118,7 @@ internal fun decodeDownsampled(
         // roughly 3 MB. The intermediate is recycled rather than left for the collector.
         sampled?.let { scaleToCover(it, reqWidthPx, reqHeightPx).asImageBitmap() }
     } catch (e: Exception) {
-        e.printStackTrace()
+        Log.w("BackgroundImage", "Failed to decode keyboard background image", e)
         null
     }
 

@@ -93,7 +93,7 @@ class WorkManagerSegmentationDownloadBridge
                     )
             }
 
-        private fun mapWorkInfosToProgress(
+        internal fun mapWorkInfosToProgress(
             modelId: String,
             infos: List<WorkInfo>,
         ): SegmentationDownloadProgress {
@@ -137,22 +137,30 @@ class WorkManagerSegmentationDownloadBridge
                     val pct = info.progress.getInt(SegmentationModelDownloadWorker.KEY_PROGRESS, 0)
                     SegmentationDownloadProgress(modelId, true, pct)
                 }
-                WorkInfo.State.SUCCEEDED ->
+                WorkInfo.State.SUCCEEDED -> {
+                    activeWorkIds.remove(modelId, info.id)
+                    allowMeteredByModel.remove(modelId)
                     SegmentationDownloadProgress(modelId, false, 100)
+                }
                 WorkInfo.State.FAILED -> {
                     // Never replay a stale terminal FAILED result from a prior install/session
                     // before the user initiates a download in this process.
                     if (expectedId == null) {
                         SegmentationDownloadProgress(modelId, false, 0)
                     } else {
+                        activeWorkIds.remove(modelId, info.id)
+                        allowMeteredByModel.remove(modelId)
                         val err =
                             info.outputData.getString(SegmentationModelDownloadWorker.KEY_ERROR)
                                 ?: "Download failed"
                         SegmentationDownloadProgress(modelId, false, 0, err)
                     }
                 }
-                WorkInfo.State.CANCELLED ->
+                WorkInfo.State.CANCELLED -> {
+                    activeWorkIds.remove(modelId, info.id)
+                    allowMeteredByModel.remove(modelId)
                     SegmentationDownloadProgress(modelId, false, 0)
+                }
             }
         }
 

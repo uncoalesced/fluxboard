@@ -347,7 +347,7 @@ class GifMakerViewModel
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: OutOfMemoryError) {
-                    e.printStackTrace()
+                    Log.w("GifMakerViewModel", "Out of memory encoding $formatLabel", e)
                     _uiState.update {
                         it.copy(
                             isEncoding = false,
@@ -357,7 +357,7 @@ class GifMakerViewModel
                         )
                     }
                 } catch (e: Exception) {
-                    e.printStackTrace()
+                    Log.w("GifMakerViewModel", "Failed to encode $formatLabel", e)
                     _uiState.update {
                         it.copy(
                             isEncoding = false,
@@ -453,10 +453,10 @@ class GifMakerViewModel
             } catch (e: CancellationException) {
                 throw e
             } catch (e: OutOfMemoryError) {
-                e.printStackTrace()
+                Log.w("GifMakerViewModel", "Out of memory extracting video assets", e)
                 Result.failure(IllegalStateException("Not enough memory to load this video"))
             } catch (e: Exception) {
-                e.printStackTrace()
+                Log.w("GifMakerViewModel", "Failed to extract video assets", e)
                 Result.failure(e)
             } finally {
                 runCatching { retriever.release() }

@@ -6,8 +6,10 @@ import android.content.ComponentCallbacks2
 import android.content.Context
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
+import com.uncoalesced.stickykeys.keyboardcore.ime.StickerThumbnailCache
 import com.uncoalesced.stickykeys.stickercore.segmentation.OnnxSubjectSegmenter
 import com.uncoalesced.stickykeys.transfer.migration.StagedRestore
+import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 
@@ -16,16 +18,13 @@ class StickyKeysApplication :
     Application(),
     Configuration.Provider {
     @Inject
-    lateinit var workerFactory: HiltWorkerFactory
-
-    @Inject
-    lateinit var onnxSubjectSegmenter: OnnxSubjectSegmenter
+    lateinit var workerFactory: Lazy<HiltWorkerFactory>
 
     override val workManagerConfiguration: Configuration
         get() =
             Configuration
                 .Builder()
-                .setWorkerFactory(workerFactory)
+                .setWorkerFactory(workerFactory.get())
                 .build()
 
     /**
@@ -39,17 +38,15 @@ class StickyKeysApplication :
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN &&
-            ::onnxSubjectSegmenter.isInitialized
-        ) {
-            onnxSubjectSegmenter.releaseIfIdle()
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            OnnxSubjectSegmenter.releaseActiveIfIdle()
+            StickerThumbnailCache.evictAll()
         }
     }
 
     override fun onLowMemory() {
         super.onLowMemory()
-        if (::onnxSubjectSegmenter.isInitialized) {
-            onnxSubjectSegmenter.releaseIfIdle()
-        }
+        OnnxSubjectSegmenter.releaseActiveIfIdle()
+        StickerThumbnailCache.evictAll()
     }
 }

@@ -285,7 +285,7 @@ private fun displayCurrencyForPreview(variant: EnglishVariant): String =
     }
 
 /** True when this app's IME appears in the system's enabled input-method list. */
-private fun isKeyboardEnabled(context: Context): Boolean {
+internal fun isKeyboardEnabled(context: Context): Boolean {
     val imm =
         context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
             ?: return false
@@ -293,7 +293,7 @@ private fun isKeyboardEnabled(context: Context): Boolean {
 }
 
 /** True when this app's IME is the one currently selected system-wide. */
-private fun isKeyboardActive(context: Context): Boolean {
+internal fun isKeyboardActive(context: Context): Boolean {
     val current =
         Settings.Secure.getString(
             context.contentResolver,

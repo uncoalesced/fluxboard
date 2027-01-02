@@ -12,6 +12,7 @@ import com.uncoalesced.stickykeys.keyboardcore.theme.decorations.Batch2Decoratio
 import com.uncoalesced.stickykeys.keyboardcore.theme.decorations.Batch3Decorations
 import com.uncoalesced.stickykeys.keyboardcore.theme.decorations.Batch4Decorations
 import com.uncoalesced.stickykeys.keyboardcore.theme.decorations.Batch5Decorations
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -165,8 +166,20 @@ object ThemeDecorations {
             Batch5Decorations,
         )
 
-    private fun providerFor(decorationId: String?): ThemeDecorationProvider? =
-        if (decorationId == null) null else batchProviders.firstOrNull { it.supports(decorationId) }
+    private val providerCache = ConcurrentHashMap<String, ThemeDecorationProvider>()
+    private val unsupportedIds = ConcurrentHashMap.newKeySet<String>()
+
+    private fun providerFor(decorationId: String?): ThemeDecorationProvider? {
+        if (decorationId == null || decorationId in unsupportedIds) return null
+        providerCache[decorationId]?.let { return it }
+        val found = batchProviders.firstOrNull { it.supports(decorationId) }
+        if (found != null) {
+            providerCache[decorationId] = found
+        } else {
+            unsupportedIds.add(decorationId)
+        }
+        return found
+    }
 
     /** Keycap fill a decoration wants for this key, or null to leave the theme's colour alone. */
     fun keyFill(

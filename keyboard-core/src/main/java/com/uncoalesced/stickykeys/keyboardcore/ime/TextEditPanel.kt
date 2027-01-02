@@ -79,8 +79,6 @@ import com.uncoalesced.stickykeys.keyboardcore.theme.motionMs
 import com.uncoalesced.stickykeys.keyboardcore.theme.pressAnimationSpec
 import com.uncoalesced.stickykeys.keyboardcore.theme.pressedFill
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.math.cos
-import kotlin.math.sin
 
 private val GRID_GAP = 6.dp
 private val PANEL_PADDING = 6.dp
@@ -220,45 +218,14 @@ internal fun TextEditPanel(
     val bgHeightPx = with(density) { panelHeight.roundToPx() }
     val bgBitmap = rememberBackgroundBitmap(backgroundImagePath, bgWidthPx, bgHeightPx)
 
-    val bgGradient = StickyKeysTheme.backgroundGradient
-    val decorationId = StickyKeysTheme.decorationId
-    val isLightTheme = palette.isLight
-    val bgColor = palette.background
     val panelBackgroundModifier =
-        when {
-            bgBitmap != null -> Modifier.background(Color.Transparent)
-            bgGradient.colors.size >= 2 -> {
-                Modifier.drawBehind {
-                    val rad = Math.toRadians(bgGradient.angleDegrees.toDouble())
-                    val dx = cos(rad).toFloat() * size.width * 0.5f
-                    val dy = sin(rad).toFloat() * size.height * 0.5f
-                    val center = Offset(size.width * 0.5f, size.height * 0.5f)
-                    drawRect(
-                        brush =
-                            Brush.linearGradient(
-                                colors = bgGradient.colors,
-                                start = Offset(center.x - dx, center.y - dy),
-                                end = Offset(center.x + dx, center.y + dy),
-                            ),
-                    )
-                    ThemeDecorations.drawPanelBackground(
-                        this,
-                        decorationId,
-                        isLightTheme,
-                    )
-                }
-            }
-            else -> {
-                Modifier.drawBehind {
-                    drawRect(color = bgColor)
-                    ThemeDecorations.drawPanelBackground(
-                        this,
-                        decorationId,
-                        isLightTheme,
-                    )
-                }
-            }
-        }
+        Modifier.keyboardPanelBackground(
+            hasBackgroundImage = bgBitmap != null,
+            backgroundColor = palette.background,
+            backgroundGradient = StickyKeysTheme.backgroundGradient,
+            decorationId = StickyKeysTheme.decorationId,
+            isLightTheme = palette.isLight,
+        )
 
     Box(modifier = modifier.fillMaxWidth()) {
         if (bgBitmap != null) {
@@ -269,7 +236,7 @@ internal fun TextEditPanel(
                 alpha = backgroundImageOpacity,
                 modifier = Modifier.matchParentSize(),
             )
-            val scrimColor = if (isLightTheme) Color.White else Color.Black
+            val scrimColor = if (palette.isLight) Color.White else Color.Black
             Box(
                 modifier =
                     Modifier

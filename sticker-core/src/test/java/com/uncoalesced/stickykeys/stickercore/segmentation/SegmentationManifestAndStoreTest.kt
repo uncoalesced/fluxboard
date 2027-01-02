@@ -128,8 +128,16 @@ class SegmentationManifestAndStoreTest {
         assertTrue(store.isModelInstalled(manifest, spec.id))
         assertEquals(spec.id, store.resolveInstalledModel(manifest)?.id)
 
+        // Mtime drift on a valid file must re-verify SHA-256 and preserve the installed model.
+        val installedFile = store.modelFile(spec)
+        installedFile.setLastModified(installedFile.lastModified() - 60_000L)
+        assertTrue(
+            "Valid model with shifted mtime must stay installed",
+            store.isModelInstalled(manifest, spec.id),
+        )
+
         // Corrupting the installed file causes reconciliation to drop it.
-        store.modelFile(spec).writeBytes("corrupted".toByteArray())
+        installedFile.writeBytes("corrupted".toByteArray())
         assertFalse(store.isModelInstalled(manifest, spec.id))
         assertNull(store.resolveInstalledModel(manifest))
 

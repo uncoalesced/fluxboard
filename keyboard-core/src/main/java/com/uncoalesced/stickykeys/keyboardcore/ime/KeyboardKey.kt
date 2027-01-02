@@ -2,7 +2,7 @@
 package com.uncoalesced.stickykeys.keyboardcore.ime
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -24,6 +24,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -36,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
@@ -67,6 +69,7 @@ import com.uncoalesced.stickykeys.keyboardcore.theme.ThemeDecorations
 import com.uncoalesced.stickykeys.keyboardcore.theme.motionMs
 import com.uncoalesced.stickykeys.keyboardcore.theme.pressAnimationSpec
 import com.uncoalesced.stickykeys.keyboardcore.theme.pressedFill
+import kotlinx.coroutines.launch
 
 /**
  * A single key.
@@ -112,8 +115,74 @@ internal fun KeyboardKey(
     colCount: Int = 0,
     styleProfile: LayoutStyleProfile = LayoutStyleProfile.Default,
 ) {
+    KeyboardKey(
+        keyOutput = keyOutput,
+        glyph = glyph,
+        hint = hint,
+        isLatched = accentForKey(keyOutput, mode) != KeyAccent.None,
+        spokenState = accessibleKeyState(keyOutput, mode),
+        background = background,
+        foreground = foreground,
+        alternates = alternates,
+        preferredCellWidthPx = preferredCellWidthPx,
+        availableWidthPx = availableWidthPx,
+        onKeyPress = onKeyPress,
+        modifier = modifier,
+        keyAlternates = keyAlternates,
+        keyAlternatesDefaultIndex = keyAlternatesDefaultIndex,
+        border = border,
+        haze = haze,
+        onScrub = onScrub,
+        onTrackpadActiveChange = onTrackpadActiveChange,
+        onDeleteWord = onDeleteWord,
+        glide = glide,
+        onGlide = onGlide,
+        onKeyRevoke = onKeyRevoke,
+        drawInset = drawInset,
+        onTouchPress = onTouchPress,
+        gradientEndColor = gradientEndColor,
+        rowIndex = rowIndex,
+        rowCount = rowCount,
+        colIndex = colIndex,
+        colCount = colCount,
+        styleProfile = styleProfile,
+    )
+}
+
+@Composable
+internal fun KeyboardKey(
+    keyOutput: String,
+    glyph: KeyGlyph,
+    hint: String?,
+    isLatched: Boolean,
+    spokenState: String?,
+    background: Color,
+    foreground: Color,
+    alternates: KeyAlternatesState,
+    preferredCellWidthPx: Float,
+    availableWidthPx: Float,
+    onKeyPress: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    keyAlternates: KeyAlternatesList? = null,
+    keyAlternatesDefaultIndex: Int = 0,
+    border: Color? = null,
+    haze: Color? = null,
+    onScrub: (CursorMove?, Boolean) -> Unit = { _, _ -> },
+    onTrackpadActiveChange: (Boolean) -> Unit = {},
+    onDeleteWord: () -> Unit = {},
+    glide: GlideTracker? = null,
+    onGlide: (com.uncoalesced.stickykeys.keyboardcore.domain.engine.GlideStroke) -> Unit = {},
+    onKeyRevoke: (String) -> Unit = {},
+    drawInset: KeyDrawInset = KeyDrawInset.None,
+    onTouchPress: ((String, TouchPoint) -> Unit)? = null,
+    gradientEndColor: Color? = null,
+    rowIndex: Int = 0,
+    rowCount: Int = 0,
+    colIndex: Int = 0,
+    colCount: Int = 0,
+    styleProfile: LayoutStyleProfile = LayoutStyleProfile.Default,
+) {
     val spokenLabel = accessibleKeyLabel(keyOutput)
-    val spokenState = accessibleKeyState(keyOutput, mode)
     val liveKeyOutput = remember { mutableStateOf(keyOutput) }
     liveKeyOutput.value = keyOutput
     val keyOutputLower = remember(keyOutput) { keyOutput.lowercase() }
@@ -121,9 +190,6 @@ internal fun KeyboardKey(
         remember(keyOutputLower, hint, keyAlternates, keyAlternatesDefaultIndex) {
             longPressFor(keyOutput, hint, keyAlternates?.items, keyAlternatesDefaultIndex)
         }
-    // Sized per key rather than once for the grid: the strip's cell width depends on how many
-    // options this particular key offers, and a long strip has to shrink or its last cells
-    // land off the screen edge where they can be neither seen nor selected.
     val alternateCellWidthPx =
         remember(longPress, availableWidthPx, preferredCellWidthPx) {
             val count = (longPress as? LongPress.Alternates)?.options?.size ?: 1
@@ -141,10 +207,6 @@ internal fun KeyboardKey(
     val isBlushDecorated = decorationId == ThemeDecorations.BLUSH_PORCELAIN
     val isSmokedDecorated = decorationId == ThemeDecorations.SMOKED_GLASS
     val isSmokedEnter = isSmokedDecorated && keyOutput == "ENTER"
-    // Per-key colours a preset's decoration asks for (pastel columns, slate rows). Skipped for
-    // a latched shift, whose accent has to stay distinct from every other key, and for any
-    // fill or legend colour the user chose themselves: an explicit override outranks a preset.
-    val isLatched = accentForKey(keyOutput, mode) != KeyAccent.None
     val hasLabeledSpace =
         keyOutput == "SPACE" && glyph is KeyGlyph.Label && glyph.text.isNotBlank()
     val isBorderlessSideMod =
@@ -218,66 +280,46 @@ internal fun KeyboardKey(
     val haptics = LocalHapticsManager.current
     val pressed = remember { mutableStateOf(false) }
 
-    // Shift latching between off, on and caps lock is the one key colour that changes while
-    // the user is looking at it; snapping straight to the accent reads as a glitch.
-    //
-    // A short tween rather than the default spring. Every key on the board holds two of these,
-    // so a mode change starts ~80 animations at once; a spring keeps each of them producing
-    // frames while it settles, for a colour change nobody is watching past the first 100ms.
-    // A fixed 110ms tween ends when the eye says it has.
-    // Press feedback. Replacing `clickable` with a raw pointer state machine also removed the
-    // indication it was supplying, so keys were the only interactive surface in the app with
-    // no visual response to touch -- every Material button still had one through
-    // LocalIndication. Lifting the fill toward the accent is legible on both light and dark
-    // palettes and, unlike a ripple, cannot be missed on a key the finger is covering.
+    // Draw-phase-only press animation: snapshotFlow observes `pressed.value` inside an effect
+    // without reading it during composition, so tapping any key causes ZERO recompositions of
+    // KeyboardKey (scale, background tint, and haze elevation all update directly in draw phase).
     val accent = StickyKeysTheme.colors.primary
-    val pressTarget = if (pressed.value) pressedFill(keyBackground, accent) else keyBackground
-    val animatedBackgroundState =
-        animateColorAsState(
-            pressTarget,
-            // Down has to be immediate or the feedback arrives after the character does.
-            // Release keeps the tween so the key fades back rather than snapping.
-            animationSpec = tween(if (pressed.value) 0 else motionMs(PRESS_COLOR_ANIM_MS)),
-            label = "key-background",
-        )
-    val animatedForeground by
-        animateColorAsState(
-            keyForeground,
-            animationSpec = tween(motionMs(PRESS_COLOR_ANIM_MS)),
-            label = "key-foreground",
-        )
-
-    // Depth, alongside the colour rather than instead of it. Colour alone left the key
-    // visually flat under the one finger that cannot see it: a fingertip covers the middle of
-    // a key, so a fill change is the feedback most likely to be hidden by the thing causing
-    // it. Scale reads at the edges, which stay visible.
-    val pressScaleState =
-        animateFloatAsState(
-            targetValue = if (pressed.value) PRESS_SCALE else 1f,
-            animationSpec = pressAnimationSpec(),
-            label = "key-scale",
-        )
-    // Driven off the theme's own haze radius rather than a constant, so this compresses the
-    // shadow a preset asked for instead of imposing one. Gated on `haze` as well as `pressed`
-    // so a flat preset -- the AMOLED one, deliberately -- has a target that never changes and
-    // therefore animates nothing at all.
-    // Skip allocating an idle elevation Animatable on flat/default/AMOLED presets with no haze.
-    val restingElevation = keyStyle.hazeRadius.value
-    val pressElevationState =
-        if (effectiveHaze != null) {
-            animateFloatAsState(
-                targetValue =
-                    if (pressed.value) {
-                        restingElevation * PRESS_ELEVATION_SINK
+    val pressedBackground = remember(keyBackground, accent) { pressedFill(keyBackground, accent) }
+    val releaseAnimMs = motionMs(PRESS_COLOR_ANIM_MS)
+    val pressSpec = pressAnimationSpec()
+    val pressTintAnim = remember { Animatable(0f) }
+    val pressScaleAnim = remember { Animatable(1f) }
+    LaunchedEffect(Unit) {
+        snapshotFlow { pressed.value }.collect { isDown ->
+            if (isDown) {
+                pressTintAnim.snapTo(1f)
+                launch { pressScaleAnim.animateTo(PRESS_SCALE, pressSpec) }
+            } else {
+                launch {
+                    if (releaseAnimMs <= 0) {
+                        pressTintAnim.snapTo(0f)
                     } else {
-                        restingElevation
-                    },
-                animationSpec = tween(if (pressed.value) 0 else motionMs(PRESS_COLOR_ANIM_MS)),
-                label = "key-elevation",
-            )
-        } else {
-            null
+                        pressTintAnim.animateTo(0f, tween(releaseAnimMs))
+                    }
+                }
+                launch { pressScaleAnim.animateTo(1f, pressSpec) }
+            }
         }
+    }
+
+    // Only SHIFT changes its foreground color between latched states; every other key uses
+    // keyForeground directly to avoid ~44 idle animateColorAsState coroutines per keyboard.
+    val animatedForeground =
+        if (keyOutput == "SHIFT") {
+            animateColorAsState(
+                keyForeground,
+                animationSpec = tween(releaseAnimMs),
+                label = "shift-foreground",
+            ).value
+        } else {
+            keyForeground
+        }
+    val restingElevation = keyStyle.hazeRadius.value
 
     // Read at hold time rather than captured, so a relayout between the down event and the
     // long-press threshold cannot anchor the alternates strip to a stale rectangle.
@@ -348,7 +390,7 @@ internal fun KeyboardKey(
                 // onGloballyPositioned below with a transformed rectangle -- which would hand
                 // GlideTracker a key six percent smaller than the one on screen.
                 .graphicsLayer {
-                    val scale = pressScaleState.value
+                    val scale = pressScaleAnim.value
                     scaleX = scale
                     scaleY = scale
                 }
@@ -419,11 +461,13 @@ internal fun KeyboardKey(
                 // the draw phase without recomposing the key per frame.
                 .then(
                     if (effectiveHaze != null &&
-                        pressElevationState != null &&
+                        restingElevation > 0f &&
                         !isBorderlessSideMod
                     ) {
                         Modifier.graphicsLayer {
-                            shadowElevation = pressElevationState.value.dp.toPx()
+                            val t = pressTintAnim.value
+                            val elev = restingElevation * (1f - t * (1f - PRESS_ELEVATION_SINK))
+                            shadowElevation = elev.dp.toPx()
                             this.shape = shape
                             clip = false
                             ambientShadowColor = effectiveHaze
@@ -455,9 +499,26 @@ internal fun KeyboardKey(
                         }
                     val oneDp = 1.dp.toPx()
                     val halfDp = 0.5.dp.toPx()
-                    val neonHaloStroke = Stroke(width = keyStyle.neonGlowRadiusDp.dp.toPx())
-                    val neonInnerStroke = Stroke(width = 1.4.dp.toPx())
-                    val glassStroke = Stroke(width = oneDp)
+                    val neonHaloStroke =
+                        if (keyStyle.capStyle == KeyCapStyle.NEON_OUTLINE &&
+                            keyStyle.neonGlowRadiusDp > 0f
+                        ) {
+                            Stroke(width = keyStyle.neonGlowRadiusDp.dp.toPx())
+                        } else {
+                            null
+                        }
+                    val neonInnerStroke =
+                        if (keyStyle.capStyle == KeyCapStyle.NEON_OUTLINE) {
+                            Stroke(width = 1.4.dp.toPx())
+                        } else {
+                            null
+                        }
+                    val glassStroke =
+                        if (keyStyle.capStyle == KeyCapStyle.GLASS_PILL) {
+                            Stroke(width = oneDp)
+                        } else {
+                            null
+                        }
                     var cachedBrushFill = Color.Unspecified
                     var cachedBrush: Brush? = null
                     // Smoked Glass: a diagonal cloud sheen and an inset dark rim inside the
@@ -518,7 +579,13 @@ internal fun KeyboardKey(
                     val lipColorFactor = if (isLightTheme) 0.72f else 0.45f
 
                     onDrawBehind {
-                        val fill = animatedBackgroundState.value
+                        val tintT = pressTintAnim.value
+                        val fill =
+                            when {
+                                tintT <= 0.001f -> keyBackground
+                                tintT >= 0.999f -> pressedBackground
+                                else -> lerp(keyBackground, pressedBackground, tintT)
+                            }
                         if (isBorderlessSideMod) {
                             if (pressed.value) {
                                 drawRoundRect(
@@ -597,22 +664,22 @@ internal fun KeyboardKey(
                                         cornerRadius = cornerRadius,
                                     )
                                 }
-                                if (keyStyle.neonGlowRadiusDp > 0f) {
+                                if (neonHaloStroke != null) {
                                     drawRoundRect(
                                         color = glowColor.copy(alpha = 0.26f),
                                         cornerRadius = cornerRadius,
                                         style = neonHaloStroke,
                                     )
                                 }
-                                drawRoundRect(
-                                    color = glowColor.copy(alpha = 0.92f),
-                                    cornerRadius = cornerRadius,
-                                    style = neonInnerStroke,
-                                )
+                                if (neonInnerStroke != null) {
+                                    drawRoundRect(
+                                        color = glowColor.copy(alpha = 0.92f),
+                                        cornerRadius = cornerRadius,
+                                        style = neonInnerStroke,
+                                    )
+                                }
                             }
                             KeyCapStyle.GLASS_PILL -> {
-                                // The smoked Enter stays an opaque cobalt pill; every other
-                                // glass key is capped so the tray shows through.
                                 val glassAlpha =
                                     if (isSmokedEnter) {
                                         fill.alpha
@@ -631,12 +698,14 @@ internal fun KeyboardKey(
                                         cornerRadius = cornerRadius,
                                     )
                                 }
-                                drawRoundRect(
-                                    color = glassStrokeColor,
-                                    cornerRadius = cornerRadius,
-                                    style = glassStroke,
-                                )
-                                if (smokedSheen != null) {
+                                if (glassStroke != null) {
+                                    drawRoundRect(
+                                        color = glassStrokeColor,
+                                        cornerRadius = cornerRadius,
+                                        style = glassStroke,
+                                    )
+                                }
+                                if (smokedSheen != null && glassStroke != null) {
                                     drawRoundRect(brush = smokedSheen, cornerRadius = cornerRadius)
                                     drawRoundRect(
                                         color = ThemeDecorations.SMOKED_INNER_RIM,
@@ -835,9 +904,11 @@ internal fun KeyboardKey(
         }
         if (isZapDecorated && keyOutput == "SPACE") {
             var labelIndex by remember { mutableIntStateOf(0) }
-            LaunchedEffect(pressed.value) {
-                if (pressed.value) {
-                    labelIndex = (labelIndex + 1) % ZAP_SPACE_LABELS.size
+            LaunchedEffect(Unit) {
+                snapshotFlow { pressed.value }.collect { isDown ->
+                    if (isDown) {
+                        labelIndex = (labelIndex + 1) % ZAP_SPACE_LABELS.size
+                    }
                 }
             }
             Row(

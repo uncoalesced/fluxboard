@@ -7,6 +7,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.net.Uri
 import android.os.Build
+import android.util.Log
 import kotlinx.coroutines.CancellationException
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -31,10 +32,10 @@ internal inline fun <T> attempt(block: () -> T): Result<T> =
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        e.printStackTrace()
+        Log.w("StickerEncoding", "Sticker operation failed", e)
         Result.failure(e)
     } catch (e: OutOfMemoryError) {
-        e.printStackTrace()
+        Log.w("StickerEncoding", "Sticker operation ran out of memory", e)
         Result.failure(e)
     }
 

@@ -87,10 +87,7 @@ fun AnimatedStickerImage(
     modifier: Modifier = Modifier,
     maxTargetPx: Int = PICKER_ANIMATED_MAX_PX,
 ) {
-    val canPlayAnimated =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
-            isAnimated &&
-            stickerFile.exists()
+    val canPlayAnimated = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && isAnimated
 
     val animatedDrawable by
         produceState<Drawable?>(
@@ -102,7 +99,11 @@ fun AnimatedStickerImage(
             value =
                 if (canPlayAnimated && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     withContext(Dispatchers.IO) {
-                        decodeAnimatedDrawableSafely(stickerFile, maxTargetPx)
+                        if (stickerFile.exists()) {
+                            decodeAnimatedDrawableSafely(stickerFile, maxTargetPx)
+                        } else {
+                            null
+                        }
                     }
                 } else {
                     null

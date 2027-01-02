@@ -87,7 +87,10 @@ class SegmentationModelDownloadWorker
                         as? ConnectivityManager
                 val isMetered = cm?.isActiveNetworkMetered == true
 
-                val firstUrl = manifest.assetUrlFor(spec.files.first())
+                val firstUrl =
+                    runCatching { manifest.assetUrlFor(spec.files.first()) }.getOrElse {
+                        return@withContext Result.failure(errorData("Disallowed download URL"))
+                    }
                 when (
                     val check =
                         SegmentationDownloadPolicy.checkPreconditions(

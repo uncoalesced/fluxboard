@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.uncoalesced.stickykeys.keyboardcore.data.local.entity.PersonalBigramEntity
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -56,6 +57,18 @@ class KeyboardDatabaseMigrationTest {
             assertEquals(7, room.personalDictionaryDao().getWord("fluxboard")?.frequency)
             room.personalBigramDao().upsertBigram(PersonalBigramEntity("open", "fluxboard", 1, 1))
             assertEquals(1, room.personalBigramDao().getAllRecent(10).size)
+
+            val indexNames = mutableSetOf<String>()
+            room.openHelper.readableDatabase
+                .query("SELECT name FROM sqlite_master WHERE type = 'index'")
+                .use { cursor ->
+                    while (cursor.moveToNext()) {
+                        indexNames.add(cursor.getString(0))
+                    }
+                }
+            assertTrue("index_clipboard_entries_timestamp" in indexNames)
+            assertTrue("index_personal_dictionary_frequency" in indexNames)
+            assertTrue("index_personal_dictionary_lastUsedTimestamp" in indexNames)
         } finally {
             room.close()
         }

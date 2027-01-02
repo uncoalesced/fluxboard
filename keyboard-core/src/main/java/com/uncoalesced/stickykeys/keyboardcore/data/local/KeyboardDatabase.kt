@@ -18,7 +18,7 @@ import com.uncoalesced.stickykeys.keyboardcore.data.local.entity.PersonalWordEnt
         ClipboardEntryEntity::class,
         PersonalBigramEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class KeyboardDatabase : RoomDatabase() {
@@ -66,6 +66,23 @@ abstract class KeyboardDatabase : RoomDatabase() {
                             "CREATE INDEX IF NOT EXISTS " +
                                 "`index_personal_bigrams_lastUsedTimestamp` " +
                                 "ON `personal_bigrams` (`lastUsedTimestamp`)",
+                        )
+                    }
+                },
+                object : Migration(3, 4) {
+                    override fun migrate(db: SupportSQLiteDatabase) {
+                        db.execSQL(
+                            "CREATE INDEX IF NOT EXISTS `index_clipboard_entries_timestamp` " +
+                                "ON `clipboard_entries` (`timestamp`)",
+                        )
+                        db.execSQL(
+                            "CREATE INDEX IF NOT EXISTS `index_personal_dictionary_frequency` " +
+                                "ON `personal_dictionary` (`frequency`)",
+                        )
+                        db.execSQL(
+                            "CREATE INDEX IF NOT EXISTS " +
+                                "`index_personal_dictionary_lastUsedTimestamp` " +
+                                "ON `personal_dictionary` (`lastUsedTimestamp`)",
                         )
                     }
                 },

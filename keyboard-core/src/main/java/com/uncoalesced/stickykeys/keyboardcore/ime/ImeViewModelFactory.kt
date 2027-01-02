@@ -25,9 +25,11 @@ internal class ImeViewModelFactory(
     private val incognitoState: IncognitoState,
     private val usageLog: com.uncoalesced.stickykeys.keyboardcore.diagnostics.UsageRecorder,
     private val typingStats: com.uncoalesced.stickykeys.keyboardcore.diagnostics.TypingStatsStore,
-    private val clipboardDao: com.uncoalesced.stickykeys.keyboardcore.data.local.dao.ClipboardDao,
-    private val repository: StickerRepository,
-    private val emojiRepository: com.uncoalesced.stickykeys.keyboardcore.emoji.EmojiRepository,
+    private val clipboardDaoProvider:
+        () -> com.uncoalesced.stickykeys.keyboardcore.data.local.dao.ClipboardDao,
+    private val repositoryProvider: () -> StickerRepository,
+    private val emojiRepositoryProvider:
+        () -> com.uncoalesced.stickykeys.keyboardcore.emoji.EmojiRepository,
     private val clipChip: ClipChipTracker = ClipChipTracker(),
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
@@ -43,14 +45,14 @@ internal class ImeViewModelFactory(
                 usageLog,
                 typingStats,
                 clipChip,
-                emojiRepository,
+                emojiRepositoryProvider(),
             ) as T
         } else if (modelClass.isAssignableFrom(ClipboardIMEViewModel::class.java)) {
-            return ClipboardIMEViewModel(clipboardDao, clipChip, keyboardPreferences) as T
+            return ClipboardIMEViewModel(clipboardDaoProvider(), clipChip, keyboardPreferences) as T
         } else if (modelClass.isAssignableFrom(EmojiPickerViewModel::class.java)) {
             return EmojiPickerViewModel(
-                repository,
-                emojiRepository,
+                repositoryProvider(),
+                emojiRepositoryProvider(),
                 keyboardPreferences,
                 incognitoState,
             ) as T
