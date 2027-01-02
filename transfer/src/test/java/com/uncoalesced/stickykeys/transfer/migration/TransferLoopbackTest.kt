@@ -25,6 +25,7 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.DataOutputStream
 import java.io.File
 import java.net.ServerSocket
 import java.net.Socket
@@ -90,14 +91,41 @@ class TransferLoopbackTest {
     private fun transfer(
         sender: Phone,
         receiver: Phone,
+        includeClipboard: Boolean = true,
+        includeLearnedDictionary: Boolean = true,
+        approve: Boolean = true,
         route: (String) -> String = { it },
     ) = runBlocking {
-        val serving = launch(Dispatchers.IO) { sender.server.startServer(includeClipboard = true) }
+        val serving =
+            launch(Dispatchers.IO) {
+                sender.server.startServer(
+                    includeClipboard = includeClipboard,
+                    includeLearnedDictionary = includeLearnedDictionary,
+                )
+            }
         val waiting =
             withTimeout(10_000) {
                 sender.server.state.first { it is MigrationServerState.WaitingForConnection }
             } as MigrationServerState.WaitingForConnection
+        val approver =
+            launch(Dispatchers.IO) {
+                val awaiting =
+                    withTimeout(10_000) {
+                        sender.server.state.first {
+                            it is MigrationServerState.AwaitingConfirmation ||
+                                it is MigrationServerState.Error
+                        }
+                    }
+                if (awaiting is MigrationServerState.AwaitingConfirmation) {
+                    if (approve) {
+                        sender.server.approveTransfer()
+                    } else {
+                        sender.server.rejectTransfer()
+                    }
+                }
+            }
         withTimeout(30_000) { receiver.client.startTransfer(route(waiting.pairingToken)) }
+        approver.cancel()
         sender.server.stopServer()
         serving.join()
     }
@@ -132,13 +160,22 @@ class TransferLoopbackTest {
 
     @Test
     fun `one changed ciphertext byte fails the receive and stages nothing`() {
+        // KEM ciphertext, 12-byte IV and 8-byte length come first; flip a byte well past them.
+        assertFlippedByteFails(CryptoManager.KEM_CIPHERTEXT_BYTES + 20L + 100)
+    }
+
+    @Test
+    fun `one changed ML-KEM ciphertext byte fails the receive and stages nothing`() {
+        assertFlippedByteFails(100L)
+    }
+
+    private fun assertFlippedByteFails(flipAt: Long) {
         val sender = senderWithData()
         val receiver = Phone("receiver")
 
         transfer(sender, receiver) { token ->
             val parsed = PairingToken.fromJsonString(token)!!
-            // 12-byte IV and 8-byte length come first; flip a byte well inside the ciphertext.
-            val proxy = flippingProxy(targetPort = parsed.port, flipAt = 20L + 100)
+            val proxy = flippingProxy(targetPort = parsed.port, flipAt = flipAt)
             parsed.copy(port = proxy.localPort).toJsonString()
         }
 
@@ -167,10 +204,147 @@ class TransferLoopbackTest {
             withTimeout(10_000) { rogue.client.startTransfer(badToken) }
             assertTrue(rogue.client.state.value is MigrationClientState.Error)
 
+            val approver =
+                launch(Dispatchers.IO) {
+                    sender.server.state.first { it is MigrationServerState.AwaitingConfirmation }
+                    sender.server.approveTransfer()
+                }
             withTimeout(30_000) { victim.client.startTransfer(waiting.pairingToken) }
+            approver.join()
             assertEquals(MigrationClientState.Success, victim.client.state.value)
             sender.server.stopServer()
             serving.join()
+        }
+    }
+
+    @Test
+    fun `an old two-field receiver is dropped at once and a current one still succeeds`() {
+        val sender = senderWithData()
+        val receiver = Phone("receiver")
+        runBlocking {
+            val serving =
+                launch(Dispatchers.IO) { sender.server.startServer(includeClipboard = true) }
+            val waiting =
+                withTimeout(10_000) {
+                    sender.server.state.first { it is MigrationServerState.WaitingForConnection }
+                } as MigrationServerState.WaitingForConnection
+            val parsed = PairingToken.fromJsonString(waiting.pairingToken)!!
+
+            Socket("127.0.0.1", parsed.port).use { old ->
+                // Well under the server's 30 s read timeout.
+                old.soTimeout = 5_000
+                val out = DataOutputStream(old.getOutputStream())
+                val publicKey = CryptoManager().generateEphemeralKeyPair()
+                out.writeUTF(publicKey)
+                out.writeUTF(PairingToken.computeHmacBase64(parsed.authSecret!!, publicKey))
+                out.flush()
+                assertEquals(-1, old.getInputStream().read())
+            }
+
+            val approver =
+                launch(Dispatchers.IO) {
+                    sender.server.state.first { it is MigrationServerState.AwaitingConfirmation }
+                    sender.server.approveTransfer()
+                }
+            withTimeout(30_000) { receiver.client.startTransfer(waiting.pairingToken) }
+            approver.join()
+            assertEquals(MigrationClientState.Success, receiver.client.state.value)
+            sender.server.stopServer()
+            serving.join()
+        }
+    }
+
+    @Test
+    fun `sender rejecting confirmation aborts transfer and stages nothing on receiver`() {
+        val sender = senderWithData()
+        val receiver = Phone("receiver")
+
+        transfer(sender, receiver, approve = false)
+
+        assertTrue(receiver.client.state.value is MigrationClientState.Error)
+        assertFalse(receiver.file("files/${StagedRestore.MARKER}").exists())
+        assertFalse(receiver.file("files/${StagedRestore.STAGING_DIR}").exists())
+    }
+
+    @Test
+    fun `sender and receiver derive identical 6-digit SAS verification code`() {
+        val sender = senderWithData()
+        val receiver = Phone("receiver")
+        runBlocking {
+            val serving =
+                launch(Dispatchers.IO) { sender.server.startServer(includeClipboard = false) }
+            val waiting =
+                withTimeout(10_000) {
+                    sender.server.state.first { it is MigrationServerState.WaitingForConnection }
+                } as MigrationServerState.WaitingForConnection
+
+            val receiving =
+                launch(Dispatchers.IO) { receiver.client.startTransfer(waiting.pairingToken) }
+            val serverConfirm =
+                withTimeout(10_000) {
+                    sender.server.state.first { it is MigrationServerState.AwaitingConfirmation }
+                } as MigrationServerState.AwaitingConfirmation
+            val clientWaiting =
+                withTimeout(10_000) {
+                    receiver.client.state.first { it is MigrationClientState.WaitingForApproval }
+                } as MigrationClientState.WaitingForApproval
+
+            assertEquals(6, serverConfirm.verificationCode.length)
+            assertEquals(serverConfirm.verificationCode, clientWaiting.verificationCode)
+
+            sender.server.approveTransfer()
+            withTimeout(30_000) { receiving.join() }
+            assertEquals(MigrationClientState.Success, receiver.client.state.value)
+            sender.server.stopServer()
+            serving.join()
+        }
+    }
+
+    @Test
+    fun `excluding learned dictionary strips personal tables and Bloom files`() {
+        val sender =
+            senderWithData().apply {
+                val kbDb = context.getDatabasePath("keyboard_database")
+                SQLiteDatabase.openOrCreateDatabase(kbDb, null).use {
+                    it.execSQL("CREATE TABLE clipboard_entries (id INTEGER, text TEXT)")
+                    it.execSQL("INSERT INTO clipboard_entries VALUES (1, 'clipSecret')")
+                    it.execSQL("CREATE TABLE personal_words (word TEXT, frequency INTEGER)")
+                    it.execSQL("INSERT INTO personal_words VALUES ('learnedSecret', 5)")
+                    it.execSQL(
+                        "CREATE TABLE personal_bigrams " +
+                            "(previousWord TEXT, nextWord TEXT, count INTEGER)",
+                    )
+                    it.execSQL("INSERT INTO personal_bigrams VALUES ('hello', 'secret', 3)")
+                }
+                file("files/bloom_user_memory.bin").writeBytes(byteArrayOf(1, 2, 3, 4))
+            }
+        val receiver = Phone("receiver")
+
+        transfer(
+            sender = sender,
+            receiver = receiver,
+            includeClipboard = false,
+            includeLearnedDictionary = false,
+        )
+
+        assertEquals(MigrationClientState.Success, receiver.client.state.value)
+        StagedRestore.apply(receiver.dataDir, receiver.context.filesDir)
+
+        assertFalse(receiver.file("files/bloom_user_memory.bin").exists())
+        val restoredKb = receiver.file("databases/keyboard_database").path
+        SQLiteDatabase.openDatabase(restoredKb, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+            db.rawQuery("SELECT COUNT(*) FROM clipboard_entries", null).use {
+                assertTrue(it.moveToFirst())
+                assertEquals(0, it.getInt(0))
+            }
+            db.rawQuery("SELECT COUNT(*) FROM personal_words", null).use {
+                assertTrue(it.moveToFirst())
+                assertEquals(0, it.getInt(0))
+            }
+            db.rawQuery("SELECT COUNT(*) FROM personal_bigrams", null).use {
+                assertTrue(it.moveToFirst())
+                assertEquals(0, it.getInt(0))
+            }
         }
     }
 

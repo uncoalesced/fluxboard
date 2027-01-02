@@ -1,6 +1,7 @@
 // Engineered by uncoalesced
 package com.uncoalesced.stickykeys.transfer.migration
 
+import android.util.Base64
 import com.uncoalesced.stickykeys.transfer.crypto.CryptoManager
 import com.uncoalesced.stickykeys.transfer.pairing.PairingManager
 import com.uncoalesced.stickykeys.transfer.pairing.PairingToken
@@ -40,6 +41,13 @@ sealed interface MigrationClientState {
     data object Idle : MigrationClientState
 
     data object Connecting : MigrationClientState
+
+    /**
+     * Handshake sent; waiting for the sending device to confirm the matching 6-digit code.
+     */
+    data class WaitingForApproval(
+        val verificationCode: String,
+    ) : MigrationClientState
 
     data class Transferring(
         val progress: Float,
@@ -82,19 +90,11 @@ class MigrationClient
                     _state.value = MigrationClientState.Connecting
                     packager.purgeScratchFiles()
 
-                    // This verifies expiry and derives the shared secret implicitly if valid
-                    val verifyResult = pairingManager.verifyAndAcceptToken(tokenString)
-                    if (verifyResult.isFailure) {
-                        throw verifyResult.exceptionOrNull() ?: Exception("Invalid token")
-                    }
-
-                    val token = PairingToken.fromJsonString(tokenString)!!
-                    val myPublicKey =
-                        cryptoManager.getMyPublicKey()
-                            ?: throw IllegalStateException("Key pair missing")
-                    val secret =
-                        pairingManager.getSharedSecret()
-                            ?: throw IllegalStateException("Shared secret missing")
+                    val token = pairingManager.verifyAndAcceptToken(tokenString).getOrThrow()
+                    val authSecret = checkNotNull(token.authSecret)
+                    // Fresh keys for every receive: one CryptoManager serves the whole process.
+                    val myPublicKey = cryptoManager.generateEphemeralKeyPair()
+                    val myKemKey = cryptoManager.generateKemKeyPair()
 
                     val targetAddress = parseAllowedLocalAddress(token.ip)
                     val socket = Socket().also { this@MigrationClient.socket = it }
@@ -104,16 +104,23 @@ class MigrationClient
                     val dataOut = DataOutputStream(socket.getOutputStream())
                     val dataIn = DataInputStream(socket.getInputStream())
 
-                    // 1. Send our public key and prove knowledge of the QR pairing secret.
+                    // 1. Send our public keys and prove knowledge of the QR pairing secret.
                     dataOut.writeUTF(myPublicKey)
-                    token.authSecret?.let { secretBase64 ->
-                        dataOut.writeUTF(
-                            PairingToken.computeHmacBase64(secretBase64, myPublicKey),
-                        )
-                    }
+                    dataOut.writeUTF(myKemKey)
+                    dataOut.writeUTF(
+                        PairingToken.computeHmacBase64(authSecret, "$myPublicKey|$myKemKey"),
+                    )
                     dataOut.flush()
 
+                    val verificationCode =
+                        CryptoManager.computeVerificationCode(
+                            listOf(token.publicKeyBase64, myPublicKey, myKemKey),
+                        )
+                    _state.value = MigrationClientState.WaitingForApproval(verificationCode)
+
                     // 2. Read Metadata
+                    val kemCiphertext = ByteArray(CryptoManager.KEM_CIPHERTEXT_BYTES)
+                    dataIn.readFully(kemCiphertext)
                     val iv = ByteArray(12)
                     dataIn.readFully(iv)
                     val fileLength = dataIn.readLong()
@@ -124,6 +131,19 @@ class MigrationClient
                     socket.soTimeout = READ_TIMEOUT_MS
 
                     // 3. Setup GCM Cipher
+                    val secret =
+                        CryptoManager.deriveSessionKey(
+                            kemSecret = cryptoManager.decapsulate(kemCiphertext),
+                            ecdhSecret = cryptoManager.computeSharedSecret(token.publicKeyBase64),
+                            authSecretBase64 = authSecret,
+                            transcript =
+                                listOf(
+                                    token.publicKeyBase64,
+                                    myPublicKey,
+                                    myKemKey,
+                                    Base64.encodeToString(kemCiphertext, Base64.NO_WRAP),
+                                ),
+                        )
                     val secretKey = SecretKeySpec(secret, "AES")
                     val cipher = Cipher.getInstance("AES/GCM/NoPadding")
                     cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(128, iv))
@@ -191,6 +211,7 @@ class MigrationClient
                         _state.value = MigrationClientState.Error(e.message ?: "Transfer Error")
                     }
                 } finally {
+                    cryptoManager.clearEphemeralKeys()
                     // Closed on every exit, including a failed tag check or a timeout.
                     try {
                         socket?.close()

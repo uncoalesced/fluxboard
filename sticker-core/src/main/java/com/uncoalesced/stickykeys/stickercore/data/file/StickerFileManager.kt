@@ -28,9 +28,18 @@ class StickerFileManager
             }
         }
 
-        fun getStickerFile(id: String): File = File(stickersDir, "$id.sticker")
+        private fun validateId(id: String): String {
+            require(
+                id.isNotEmpty() && id.all { it.isLetterOrDigit() || it == '-' || it == '_' },
+            ) {
+                "Invalid sticker id"
+            }
+            return id
+        }
 
-        fun getThumbnailFile(id: String): File = File(thumbnailsDir, "$id.thumb")
+        fun getStickerFile(id: String): File = File(stickersDir, "${validateId(id)}.sticker")
+
+        fun getThumbnailFile(id: String): File = File(thumbnailsDir, "${validateId(id)}.thumb")
 
         fun saveSticker(
             id: String,

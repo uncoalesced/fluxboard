@@ -54,24 +54,35 @@ class MigrationPackager
          * the data directory, which is exactly where the receiver puts them back.
          * @param includeClipboard Whether to send clipboard history; if false it is deleted from
          *   the copy that is sent.
+         * @param includeLearnedDictionary Whether to send learned personal words, bigrams, and
+         *   Bloom profile `.bin` files; if false they are omitted from the transfer bundle.
          */
-        suspend fun packageDataToTempFile(includeClipboard: Boolean): File =
+        suspend fun packageDataToTempFile(
+            includeClipboard: Boolean,
+            includeLearnedDictionary: Boolean = true,
+        ): File =
             withContext(Dispatchers.IO) {
                 val tempZip = createScratchFile("payload.zip")
                 try {
                     ZipOutputStream(tempZip.outputStream()).use { zos ->
                         packDatabase(zos, "stickykeys_db")
-                        if (includeClipboard) {
+                        if (includeClipboard && includeLearnedDictionary) {
                             packDatabase(zos, "keyboard_database")
                         } else {
-                            packSanitizedKeyboardDatabase(zos)
+                            packSanitizedKeyboardDatabase(
+                                zos = zos,
+                                includeClipboard = includeClipboard,
+                                includeLearnedDictionary = includeLearnedDictionary,
+                            )
                         }
                         val prefsDir = File(context.dataDir, "shared_prefs")
                         TransferPaths.PREFS.forEach { name ->
                             packIfPresent(zos, File(prefsDir, name), "shared_prefs/$name")
                         }
-                        TransferPaths.FILES.forEach { name ->
-                            packIfPresent(zos, File(context.filesDir, name), "files/$name")
+                        if (includeLearnedDictionary) {
+                            TransferPaths.FILES.forEach { name ->
+                                packIfPresent(zos, File(context.filesDir, name), "files/$name")
+                            }
                         }
                         TransferPaths.FILE_DIRS.forEach { dir ->
                             File(context.filesDir, dir).listFiles()?.forEach { file ->
@@ -108,7 +119,11 @@ class MigrationPackager
             }
         }
 
-        private fun packSanitizedKeyboardDatabase(zos: ZipOutputStream) {
+        private fun packSanitizedKeyboardDatabase(
+            zos: ZipOutputStream,
+            includeClipboard: Boolean,
+            includeLearnedDictionary: Boolean,
+        ) {
             val originalDb = context.getDatabasePath("keyboard_database")
             if (!originalDb.exists()) return
             checkpointOrFail("keyboard_database")
@@ -123,7 +138,13 @@ class MigrationPackager
                         SQLiteDatabase.OPEN_READWRITE,
                     )
                 try {
-                    sanitizedDb.execSQL("DELETE FROM clipboard_entries")
+                    if (!includeClipboard) {
+                        clearTableIfExists(sanitizedDb, "clipboard_entries")
+                    }
+                    if (!includeLearnedDictionary) {
+                        clearTableIfExists(sanitizedDb, "personal_words")
+                        clearTableIfExists(sanitizedDb, "personal_bigrams")
+                    }
                     sanitizedDb.execSQL("VACUUM")
                 } finally {
                     sanitizedDb.close()
@@ -133,6 +154,21 @@ class MigrationPackager
                 tempDb.delete()
                 File(tempDb.path + "-wal").delete()
                 File(tempDb.path + "-shm").delete()
+            }
+        }
+
+        private fun clearTableIfExists(
+            db: SQLiteDatabase,
+            tableName: String,
+        ) {
+            val exists =
+                db
+                    .rawQuery(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                        arrayOf(tableName),
+                    ).use { it.moveToFirst() }
+            if (exists) {
+                db.execSQL("DELETE FROM $tableName")
             }
         }
 

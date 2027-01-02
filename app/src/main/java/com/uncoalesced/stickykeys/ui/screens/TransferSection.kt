@@ -101,10 +101,24 @@ class DevicePairingViewModel
         private val _uiState = MutableStateFlow<DevicePairingUiState>(DevicePairingUiState.Idle)
         val uiState: StateFlow<DevicePairingUiState> = _uiState.asStateFlow()
 
-        fun startSenderFlow(includeClipboard: Boolean) {
+        fun startSenderFlow(
+            includeClipboard: Boolean,
+            includeLearnedDictionary: Boolean = true,
+        ) {
             viewModelScope.launch {
-                migrationServer.startServer(includeClipboard)
+                migrationServer.startServer(
+                    includeClipboard = includeClipboard,
+                    includeLearnedDictionary = includeLearnedDictionary,
+                )
             }
+        }
+
+        fun approveTransfer() {
+            migrationServer.approveTransfer()
+        }
+
+        fun rejectTransfer() {
+            migrationServer.rejectTransfer()
         }
 
         // Called when the server successfully bounds and creates a token
@@ -170,6 +184,7 @@ fun TransferSection(
     val clientState by viewModel.migrationClient.state.collectAsStateWithLifecycle()
 
     var includeClipboard by rememberSaveable { mutableStateOf(false) }
+    var includeLearnedDictionary by rememberSaveable { mutableStateOf(true) }
 
     val scanQrLauncher =
         rememberLauncherForActivityResult(ScanContract()) { result ->
@@ -277,7 +292,13 @@ fun TransferSection(
                 ClientProgressView(clientState, viewModel::reset)
             }
             serverState !is MigrationServerState.Idle -> {
-                ServerProgressView(serverState, state, viewModel::reset)
+                ServerProgressView(
+                    serverState = serverState,
+                    uiState = state,
+                    onApprove = viewModel::approveTransfer,
+                    onReject = viewModel::rejectTransfer,
+                    onReset = viewModel::reset,
+                )
             }
             else -> {
                 Text(
@@ -286,6 +307,21 @@ fun TransferSection(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
                 )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(
+                        checked = includeLearnedDictionary,
+                        onCheckedChange = { includeLearnedDictionary = it },
+                        colors = brandCheckboxColors(),
+                    )
+                    Text(
+                        text = "Include learned dictionary & typing profile",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
@@ -309,7 +345,12 @@ fun TransferSection(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Button(
-                        onClick = { viewModel.startSenderFlow(includeClipboard) },
+                        onClick = {
+                            viewModel.startSenderFlow(
+                                includeClipboard = includeClipboard,
+                                includeLearnedDictionary = includeLearnedDictionary,
+                            )
+                        },
                         // The one primary action here, so the accent fill with a black label
                         // (5.18), as the brand kit draws an accent button.
                         colors =
@@ -347,6 +388,8 @@ private fun Context.findActivity(): Activity? {
 fun ServerProgressView(
     serverState: MigrationServerState,
     uiState: DevicePairingUiState,
+    onApprove: () -> Unit,
+    onReject: () -> Unit,
     onReset: () -> Unit,
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -381,6 +424,51 @@ fun ServerProgressView(
                 }
                 Spacer(modifier = Modifier.height(32.dp))
                 TextButton(onClick = onReset) { Text(stringResource(R.string.text_cancel)) }
+            }
+            is MigrationServerState.AwaitingConfirmation -> {
+                val formattedCode =
+                    serverState.verificationCode.chunked(3).joinToString(" ")
+                Text(
+                    text = "Confirm transfer code",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = formattedCode,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = StickyKeysTheme.colors.accentText,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text =
+                        "Make sure this 6-digit code matches the receiving phone before " +
+                            "sending your data.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = onReject,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("Reject")
+                    }
+                    Button(
+                        onClick = onApprove,
+                        colors =
+                            ButtonDefaults.buttonColors(
+                                containerColor = StickyKeysTheme.colors.primary,
+                                contentColor = StickyKeysTheme.colors.onPrimary,
+                            ),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("Approve")
+                    }
+                }
             }
             is MigrationServerState.PackagingData -> {
                 CircularProgressIndicator()
@@ -428,6 +516,25 @@ fun ClientProgressView(
                 CircularProgressIndicator()
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(stringResource(R.string.text_connecting_to_sender))
+            }
+            is MigrationClientState.WaitingForApproval -> {
+                val formattedCode =
+                    clientState.verificationCode.chunked(3).joinToString(" ")
+                CircularProgressIndicator()
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = formattedCode,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = StickyKeysTheme.colors.accentText,
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Approve this code on the sending device to begin.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                TextButton(onClick = onReset) { Text(stringResource(R.string.text_cancel)) }
             }
             is MigrationClientState.Transferring -> {
                 LinearProgressIndicator(

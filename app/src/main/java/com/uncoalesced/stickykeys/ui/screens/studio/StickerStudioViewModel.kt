@@ -700,11 +700,18 @@ class StickerStudioViewModel
                                     val encoded = encodeStickerWithConfig(bmp, config)
                                     val thumb = encodeStickerThumbnail(bmp)
                                     if (overwrite && existing != null) {
-                                        repository.updateStickerData(
-                                            existing.copy(mimeType = "image/webp"),
-                                            encoded,
-                                            thumb,
-                                        )
+                                        // Mint a fresh UUID on overwrite so any previously
+                                        // granted URI permission to the old sticker file cannot
+                                        // read the newly edited sticker contents.
+                                        val replacement =
+                                            existing.copy(
+                                                id = UUID.randomUUID().toString(),
+                                                mimeType = "image/webp",
+                                                file = File(""),
+                                                thumbnailFile = File(""),
+                                            )
+                                        repository.saveSticker(replacement, encoded, thumb)
+                                        repository.deleteSticker(existing.id)
                                     } else {
                                         repository.saveSticker(
                                             Sticker(

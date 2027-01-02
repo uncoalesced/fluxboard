@@ -58,11 +58,13 @@ class MigrationClientLimitsTest {
             runCatching {
                 server.accept().use { socket ->
                     val dataIn = DataInputStream(socket.getInputStream())
-                    // Consume client public key + HMAC proof.
+                    // Consume client public keys + HMAC proof.
                     dataIn.readUTF()
+                    val kemKey = dataIn.readUTF()
                     dataIn.readUTF()
 
                     val dataOut = DataOutputStream(socket.getOutputStream())
+                    dataOut.write(CryptoManager().encapsulate(kemKey).encapsulation)
                     dataOut.write(ByteArray(12))
                     dataOut.writeLong(declaredLength)
                     dataOut.flush()
@@ -105,7 +107,11 @@ class MigrationClientLimitsTest {
                     ip = "127.0.0.1",
                     port = server.localPort,
                     timestamp = System.currentTimeMillis(),
-                    authSecret = "AQIDBA==",
+                    authSecret =
+                        android.util.Base64.encodeToString(
+                            ByteArray(CryptoManager.AUTH_SECRET_BYTES) { 1 },
+                            android.util.Base64.NO_WRAP,
+                        ),
                 ).toJsonString()
 
             withTimeout(10_000) {
@@ -134,7 +140,11 @@ class MigrationClientLimitsTest {
                     ip = "127.0.0.1",
                     port = server.localPort,
                     timestamp = System.currentTimeMillis(),
-                    authSecret = "AQIDBA==",
+                    authSecret =
+                        android.util.Base64.encodeToString(
+                            ByteArray(CryptoManager.AUTH_SECRET_BYTES) { 1 },
+                            android.util.Base64.NO_WRAP,
+                        ),
                 ).toJsonString()
 
             withTimeout(10_000) {

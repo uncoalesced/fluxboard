@@ -64,10 +64,42 @@ internal fun writeFileAtomically(
  * word, so two can be in flight at once, and both write the same temp file.
  */
 object BloomMemoryVault {
-    private const val MAGIC = 0x424D454D // "BMEM"
+    private const val MAGIC = 0x424D454D // "BMEM" (legacy plaintext + SHA-256)
+    private const val MAGIC_ENCRYPTED = 0x424D4534 // "BME4" (AES-256-GCM AEAD)
     private const val VERSION = 3
     private const val NUM_FLOATS = 52
+    private const val GCM_IV_BYTES = 12
+    private const val GCM_TAG_BYTES = 16
+    private const val MIN_PLAIN_VAULT_BYTES = (8 + NUM_FLOATS * 8 + 8 + 32).toLong()
+    private const val MIN_ENC_VAULT_BYTES = (8 + GCM_IV_BYTES + GCM_TAG_BYTES + 1).toLong()
+    internal const val MAX_VAULT_BYTES = 4L * 1024L * 1024L
     private const val THIRTY_DAYS_MS = 30L * 24 * 60 * 60 * 1000
+
+    @Volatile
+    internal var cipherOverride: BloomVaultCipher? = null
+
+    private fun activeCipher(): BloomVaultCipher = cipherOverride ?: AndroidKeyStoreVaultCipher
+
+    /** Read-only vault format label for local diagnostics. */
+    fun inspectDefaultVaultFormat(filesDir: File): String =
+        inspectVaultFormat(File(filesDir, BloomStateFiles.USER_MEMORY))
+
+    fun inspectVaultFormat(file: File): String {
+        if (!file.exists() || file.length() < 4L) return "Absent"
+        val magic =
+            runCatching {
+                FileInputStream(file).use { input ->
+                    val header = ByteArray(4)
+                    if (input.read(header) != 4) return "Unknown"
+                    ByteBuffer.wrap(header).order(ByteOrder.BIG_ENDIAN).int
+                }
+            }.getOrNull() ?: return "Unknown"
+        return when (magic) {
+            MAGIC_ENCRYPTED -> "Encrypted (AES-256-GCM / BME4)"
+            MAGIC -> "Legacy plaintext (BMEM)"
+            else -> "Unknown"
+        }
+    }
 
     private val ioLock = Any()
 
@@ -229,6 +261,31 @@ object BloomMemoryVault {
         payloadOut.flush()
 
         val payloadBytes = payloadStream.toByteArray()
+        val cipher = activeCipher()
+        if (cipher.isAvailable()) {
+            val aad =
+                ByteBuffer
+                    .allocate(8)
+                    .order(ByteOrder.BIG_ENDIAN)
+                    .putInt(MAGIC_ENCRYPTED)
+                    .putInt(VERSION)
+                    .array()
+            val encrypted = cipher.encrypt(payloadBytes, aad)
+            if (encrypted != null) {
+                val (iv, ciphertext) = encrypted
+                if (iv.size == GCM_IV_BYTES) {
+                    val out =
+                        ByteBuffer
+                            .allocate(8 + GCM_IV_BYTES + ciphertext.size)
+                            .order(ByteOrder.BIG_ENDIAN)
+                    out.put(aad)
+                    out.put(iv)
+                    out.put(ciphertext)
+                    return out.array()
+                }
+            }
+        }
+
         val digest = MessageDigest.getInstance("SHA-256").digest(payloadBytes)
 
         val totalSize = 4 + 4 + payloadBytes.size + 32
@@ -255,24 +312,44 @@ object BloomMemoryVault {
 
     /** Caller holds [ioLock]. */
     private fun loadLocked(file: File): Snapshot? {
-        if (!file.exists() || file.length() < (8 + NUM_FLOATS * 8 + 8 + 32).toLong()) return null
+        if (!file.exists()) return null
+        val fileLength = file.length()
+        if (fileLength < MIN_ENC_VAULT_BYTES || fileLength > MAX_VAULT_BYTES) return null
         return try {
             val bytes = FileInputStream(file).use { it.readBytes() }
             val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.BIG_ENDIAN)
 
-            if (buffer.int != MAGIC) return null
+            val magic = buffer.int
             val version = buffer.int
             if (version < 1) return null
 
-            val payloadLen = bytes.size - 8 - 32
-            if (payloadLen <= 0) return null
-            val payloadBytes = ByteArray(payloadLen)
-            buffer.get(payloadBytes)
+            val payloadBytes =
+                when (magic) {
+                    MAGIC_ENCRYPTED -> {
+                        val minLen = 8 + GCM_IV_BYTES + GCM_TAG_BYTES + 1
+                        if (bytes.size < minLen) return null
+                        val iv = ByteArray(GCM_IV_BYTES)
+                        buffer.get(iv)
+                        val ciphertext = ByteArray(bytes.size - 8 - GCM_IV_BYTES)
+                        buffer.get(ciphertext)
+                        val aad = bytes.copyOfRange(0, 8)
+                        activeCipher().decrypt(iv, ciphertext, aad) ?: return null
+                    }
+                    MAGIC -> {
+                        if (bytes.size < MIN_PLAIN_VAULT_BYTES) return null
+                        val payloadLen = bytes.size - 8 - 32
+                        if (payloadLen <= 0) return null
+                        val plain = ByteArray(payloadLen)
+                        buffer.get(plain)
 
-            val expectedDigest = ByteArray(32)
-            buffer.get(expectedDigest)
-            val actualDigest = MessageDigest.getInstance("SHA-256").digest(payloadBytes)
-            if (!actualDigest.contentEquals(expectedDigest)) return null
+                        val expectedDigest = ByteArray(32)
+                        buffer.get(expectedDigest)
+                        val actualDigest = MessageDigest.getInstance("SHA-256").digest(plain)
+                        if (!actualDigest.contentEquals(expectedDigest)) return null
+                        plain
+                    }
+                    else -> return null
+                }
 
             val pBuf = ByteBuffer.wrap(payloadBytes).order(ByteOrder.BIG_ENDIAN)
             val glideOffsets = finiteOrZero(FloatArray(NUM_FLOATS) { Float.fromBits(pBuf.int) })
@@ -282,6 +359,7 @@ object BloomMemoryVault {
                 pBuf.int.coerceIn(0, BloomPersonalLexicon.MAX_UNIGRAMS)
             val unigrams = ArrayList<PersonalWordEntity>(unigramCount)
             for (i in 0 until unigramCount) {
+                if (pBuf.remaining() < 2) break
                 val len = pBuf.short.toInt() and 0xFFFF
                 if (len <= 0 || pBuf.remaining() < len + 12) break
                 val wordBytes = ByteArray(len)

@@ -12,9 +12,12 @@ data class PairingToken(
     val port: Int,
     val timestamp: Long,
     val authSecret: String? = null,
+    /** Wire protocol. 1 was ECDH only; 2 adds ML-KEM-768. */
+    val version: Int = VERSION,
 ) {
     fun toJsonString(): String {
         val json = JSONObject()
+        json.put("v", version)
         json.put("pk", publicKeyBase64)
         json.put("ip", ip)
         json.put("port", port)
@@ -24,6 +27,8 @@ data class PairingToken(
     }
 
     companion object {
+        const val VERSION = 2
+
         fun fromJsonString(jsonString: String): PairingToken? =
             try {
                 val json = JSONObject(jsonString)
@@ -33,6 +38,7 @@ data class PairingToken(
                     port = json.getInt("port"),
                     timestamp = json.getLong("ts"),
                     authSecret = json.optString("sec", "").ifBlank { null },
+                    version = json.optInt("v", 1),
                 )
             } catch (e: Exception) {
                 null

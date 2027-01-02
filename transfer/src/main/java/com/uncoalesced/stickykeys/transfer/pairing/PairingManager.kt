@@ -19,8 +19,6 @@ class PairingManager
             private const val TOKEN_EXPIRY_MS = 5 * 60 * 1000L
         }
 
-        private var sharedSecret: ByteArray? = null
-
         /**
          * Generates a new pairing token string to be displayed as a QR code.
          * @param port The bound ServerSocket port.
@@ -30,9 +28,14 @@ class PairingManager
                 networkDiscoveryManager.getLocalIpAddress()
                     ?: throw IllegalStateException("Connect to Wi-Fi to transfer")
             val publicKey = cryptoManager.generateEphemeralKeyPair()
-            val secretBytes = ByteArray(16)
+            val secretBytes = ByteArray(CryptoManager.AUTH_SECRET_BYTES)
             SecureRandom().nextBytes(secretBytes)
-            val authSecret = Base64.encodeToString(secretBytes, Base64.NO_WRAP)
+            val authSecret =
+                try {
+                    Base64.encodeToString(secretBytes, Base64.NO_WRAP)
+                } finally {
+                    secretBytes.fill(0)
+                }
 
             val token =
                 PairingToken(
@@ -46,30 +49,31 @@ class PairingManager
         }
 
         /**
-         * Parses and verifies a scanned QR token. If valid and not expired, derives the shared secret.
+         * Parses and checks a scanned QR token. The key is derived later, in MigrationClient,
+         * because the ML-KEM ciphertext only arrives once the two phones are connected.
          */
-        fun verifyAndAcceptToken(tokenString: String): Result<Unit> {
+        fun verifyAndAcceptToken(tokenString: String): Result<PairingToken> {
             val token =
                 PairingToken.fromJsonString(tokenString)
                     ?: return Result.failure(IllegalArgumentException("Invalid QR Code format"))
 
-            val now = System.currentTimeMillis()
-            if (now - token.timestamp > TOKEN_EXPIRY_MS) {
+            val authSecret = token.authSecret
+            if (token.version != PairingToken.VERSION || authSecret == null) {
+                return Result.failure(
+                    IllegalStateException("Update FluxBoard on both phones, then try again"),
+                )
+            }
+
+            val decodedSecretLen =
+                runCatching { Base64.decode(authSecret, Base64.NO_WRAP).size }.getOrNull()
+            if (decodedSecretLen != CryptoManager.AUTH_SECRET_BYTES) {
+                return Result.failure(IllegalArgumentException("Invalid pairing secret"))
+            }
+
+            if (System.currentTimeMillis() - token.timestamp > TOKEN_EXPIRY_MS) {
                 return Result.failure(IllegalStateException("Pairing code has expired"))
             }
 
-            // Derive shared secret
-            return try {
-                // A fresh key for every receive. With one CryptoManager per process, a phone that
-                // once sent would otherwise reuse that old key here.
-                cryptoManager.generateEphemeralKeyPair()
-
-                sharedSecret = cryptoManager.computeSharedSecret(token.publicKeyBase64)
-                Result.success(Unit)
-            } catch (e: Exception) {
-                Result.failure(e)
-            }
+            return Result.success(token)
         }
-
-        fun getSharedSecret(): ByteArray? = sharedSecret
     }
