@@ -54,10 +54,19 @@ Removed legacy sources:
   - `https://www2.census.gov/topics/genealogy/1990surnames/dist.female.first`
 - **Usage:** Folded into `dict_en_core.flc2` as Tier 2 entries flagged with `IS_PROPER_NOUN` (`0x04`).
 
-### 6. GammaCorpus v2 50k (`gammacorpus-v2-50k.jsonl`)
-- **License:** Apache License 2.0
-- **Source URL:** `https://huggingface.co/datasets/rubenroy/GammaCorpus-v2-50k`
-- **Usage:** Clean English conversational bigram frequency model (`bigram_lm.flb2`), filtered strictly so both words belong to the verified `"FLC2"` vocabulary.
+### 6. Conversational Bigram Language Model (`bigram_lm.flb2`)
+- **Anthropic `hh-rlhf` (helpful splits only: `helpful-base`, `helpful-online`, `helpful-rejection-sampled`)**
+  - **License:** MIT License (`Copyright (c) 2022 Anthropic`)
+  - **Source URLs:**
+    - `https://github.com/anthropics/hh-rlhf/blob/master/LICENSE`
+    - `https://huggingface.co/datasets/Anthropic/hh-rlhf`
+  - **Usage:** Primary conversational English bigram backbone (`chosen` turns only, code blocks excluded, human turns weighted 3x, strict sentence-boundary splitting, filtered to `"FLC2"` vocabulary).
+- **Google Research `GoEmotions` (`train.tsv`, `dev.tsv`, `test.tsv`)**
+  - **License:** Apache License 2.0
+  - **Source URLs:**
+    - `https://github.com/google-research/google-research/blob/master/LICENSE`
+    - `https://github.com/google-research/google-research/tree/master/goemotions`
+  - **Usage:** Casual everyday conversational register booster (5x weighted, placeholders stripped, filtered to `"FLC2"` vocabulary). Only aggregated bigram weights are compiled into `bigram_lm.flb2`.
 
 ### 7. Formal Indian English Delta (`dictionary-tools/build_en_in_dict.py`)
 - **License:** MIT License (original repository-authored word list).

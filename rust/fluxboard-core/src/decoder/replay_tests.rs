@@ -139,7 +139,12 @@ fn flb2_binary_search_returns_expected_followers() {
     let table = Flb2Table::parse(&bytes).expect("flb2");
     assert!(table.record_count() > 0);
     assert!(table.follower_weight("thank", "you") > 150);
-    assert!(table.follower_weight("okay", "bye") > 0);
+    assert!(table.follower_weight("going", "to") > 100);
+    assert!(table.follower_weight("i", "am") > 100);
+    assert!(table.follower_weight("hello", "there") > 0);
+    // Clean conversational corpus must not carry Wikipedia/chemistry noise as top followers.
+    assert_eq!(table.follower_weight("the", "reaction"), 0);
+    assert_eq!(table.follower_weight("i", "is"), 0);
     assert_eq!(table.follower_weight("nonexistentwordxyz", "you"), 0);
 }
 

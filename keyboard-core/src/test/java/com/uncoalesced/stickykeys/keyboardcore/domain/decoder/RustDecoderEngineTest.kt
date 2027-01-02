@@ -108,4 +108,28 @@ class RustDecoderEngineTest {
             assertEquals(1, memoryClearedCount)
             assertEquals(1, nativeBloomClearedCount)
         }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun buildBloomHydrationWireSerializesUnigramsBigramsTrigramsAndRejections() =
+        runTest {
+            val learning =
+                PersonalLearningEngine(
+                    personalDao = mockk<PersonalDictionaryDao>(relaxed = true),
+                    scope = this,
+                )
+            learning.lexicon.recordOccurrence("fluxboard", increment = 2)
+            learning.bigramCache.recordTransition("love", "fluxboard")
+            learning.trigramCache.recordTransition("i", "love", "fluxboard")
+            learning.rejectionCache.recordRejection("bhai", "bye")
+
+            val wire = RustDecoderEngine.buildBloomHydrationWire(learning)
+            assertTrue("Expected unigram line in:\n$wire", wire.contains("U\tfluxboard\t2\t1"))
+            assertTrue("Expected bigram line in:\n$wire", wire.contains("B\tlove\tfluxboard\t1\t"))
+            assertTrue(
+                "Expected trigram line in:\n$wire",
+                wire.contains("T\ti\tlove\tfluxboard\t1\t"),
+            )
+            assertTrue("Expected rejection line in:\n$wire", wire.contains("R\tbhai\tbye\t1\t"))
+        }
 }

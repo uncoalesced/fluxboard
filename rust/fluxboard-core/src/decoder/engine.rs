@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::RwLock;
+use std::sync::{Arc, RwLock};
 
 use super::bloom::BloomOverlay;
 use super::flb2::Flb2Table;
@@ -148,7 +148,7 @@ pub struct NativeDecoder {
     delta: Option<MappedAsset>,
     bigram: Option<MappedAsset>,
     bloom: RwLock<BloomOverlay>,
-    layout: RwLock<KeyLayout>,
+    layout: RwLock<Arc<KeyLayout>>,
     privacy_mode: AtomicU8,
 }
 
@@ -171,7 +171,7 @@ impl NativeDecoder {
             delta,
             bigram,
             bloom: RwLock::new(BloomOverlay::new()),
-            layout: RwLock::new(KeyLayout::default_qwerty()),
+            layout: RwLock::new(Arc::new(KeyLayout::default_qwerty())),
             privacy_mode: AtomicU8::new(PrivacyMode::Normal as u8),
         })
     }
@@ -239,7 +239,7 @@ impl NativeDecoder {
 
     pub fn set_key_layout(&self, layout: KeyLayout) {
         if let Ok(mut guard) = self.layout.write() {
-            *guard = layout;
+            *guard = Arc::new(layout);
         }
     }
 
@@ -266,6 +266,15 @@ impl NativeDecoder {
     pub fn clear_bloom(&self) {
         if let Ok(mut guard) = self.bloom.write() {
             guard.clear_all();
+        }
+    }
+
+    pub fn hydrate_bloom(&self, wire: &str) {
+        if wire.is_empty() {
+            return;
+        }
+        if let Ok(mut guard) = self.bloom.write() {
+            guard.hydrate_wire(wire);
         }
     }
 
@@ -384,8 +393,8 @@ impl NativeDecoder {
         let layout = self
             .layout
             .read()
-            .map(|g| g.clone())
-            .unwrap_or_else(|_| KeyLayout::default_qwerty());
+            .map(|g| Arc::clone(&*g))
+            .unwrap_or_else(|_| Arc::new(KeyLayout::default_qwerty()));
         let bloom = match self.bloom.read() {
             Ok(g) => g,
             Err(_) => return DecodeResponse::empty(),
@@ -731,8 +740,8 @@ impl NativeDecoder {
         let layout = self
             .layout
             .read()
-            .map(|g| g.clone())
-            .unwrap_or_else(|_| KeyLayout::default_qwerty());
+            .map(|g| Arc::clone(&*g))
+            .unwrap_or_else(|_| Arc::new(KeyLayout::default_qwerty()));
         let bloom = match self.bloom.read() {
             Ok(g) => g,
             Err(_) => return DecodeResponse::empty(),
@@ -947,7 +956,15 @@ impl NativeDecoder {
                     );
                 }
                 if let Some(table) = flb2 {
-                    if let Some(iter) = table.followers(prev) {
+                    let iter = table.followers(prev).or_else(|| {
+                        if prev.contains('\'') {
+                            let stripped: String = prev.chars().filter(|&c| c != '\'').collect();
+                            table.followers(&stripped)
+                        } else {
+                            None
+                        }
+                    });
+                    if let Some(iter) = iter {
                         for (word, wt) in iter {
                             let s = 0.30 + (wt as f32 / 255.0) * 0.60;
                             let display = apply_casing(word, options.cap_sentence, "");
@@ -1066,7 +1083,11 @@ fn flb2_context_bonus(table: Option<Flb2Table<'_>>, prev: Option<&str>, word: &s
     let (Some(tbl), Some(p)) = (table, prev) else {
         return 0.0;
     };
-    let wt = tbl.follower_weight(p, word);
+    let mut wt = tbl.follower_weight(p, word);
+    if wt == 0 && p.contains('\'') {
+        let stripped: String = p.chars().filter(|&c| c != '\'').collect();
+        wt = tbl.follower_weight(&stripped, word);
+    }
     if wt == 0 {
         0.0
     } else {

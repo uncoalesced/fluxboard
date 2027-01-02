@@ -721,6 +721,31 @@ pub extern "system" fn Java_com_uncoalesced_stickykeys_nativecore_DecoderNative_
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_uncoalesced_stickykeys_nativecore_DecoderNative_nativeHydrateBloom<
+    'local,
+>(
+    mut env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    handle: jlong,
+    wire_payload: JString<'local>,
+) {
+    jni_guard::guard_jni_call(&mut env, (), |env| {
+        let Some(decoder) = get_handle(handle) else {
+            return;
+        };
+        let payload = match read_opt_string(env, &wire_payload) {
+            Ok(Some(v)) => v,
+            Ok(None) => return,
+            Err(e) => {
+                clear_and_throw(env, &e);
+                return;
+            }
+        };
+        decoder.hydrate_bloom(&payload);
+    });
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_uncoalesced_stickykeys_nativecore_DecoderNative_nativeUpdateThreshold(
     mut env: JNIEnv,
     _class: JClass,

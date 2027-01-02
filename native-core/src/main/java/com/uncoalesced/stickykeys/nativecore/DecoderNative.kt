@@ -104,10 +104,10 @@ object DecoderNative {
         typedText: String,
         prevWord: String?,
         twoWordsBack: String?,
-        tapChars: IntArray,
-        tapOffXs: FloatArray,
-        tapOffYs: FloatArray,
-        tapTimestamps: LongArray,
+        tapChars: IntArray? = null,
+        tapOffXs: FloatArray? = null,
+        tapOffYs: FloatArray? = null,
+        tapTimestamps: LongArray? = null,
         maxCandidates: Int,
         flags: Int,
         privacyMode: Int,
@@ -265,6 +265,16 @@ object DecoderNative {
         }
     }
 
+    fun hydrateBloom(
+        handle: Long,
+        wirePayload: String,
+    ) {
+        if (handle <= 0L || wirePayload.isEmpty()) return
+        FluxBoardNative.runOrFallback(fallback = { Unit }) {
+            nativeHydrateBloom(handle = handle, wirePayload = wirePayload)
+        }
+    }
+
     fun updateThreshold(
         handle: Long,
         offset: Float,
@@ -324,10 +334,10 @@ object DecoderNative {
         typedText: String,
         prevWord: String?,
         twoWordsBack: String?,
-        tapChars: IntArray,
-        tapOffXs: FloatArray,
-        tapOffYs: FloatArray,
-        tapTimestamps: LongArray,
+        tapChars: IntArray?,
+        tapOffXs: FloatArray?,
+        tapOffYs: FloatArray?,
+        tapTimestamps: LongArray?,
         maxCandidates: Int,
         flags: Int,
         privacyMode: Int,
@@ -399,6 +409,12 @@ object DecoderNative {
 
     @JvmStatic
     private external fun nativeClearBloom(handle: Long)
+
+    @JvmStatic
+    private external fun nativeHydrateBloom(
+        handle: Long,
+        wirePayload: String,
+    )
 
     @JvmStatic
     private external fun nativeUpdateThreshold(

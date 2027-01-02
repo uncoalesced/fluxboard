@@ -1,14 +1,17 @@
 # Engineered by uncoalesced
 """Build FluxBoard's zero-copy `"FLB2"` bigram language model (`bigram_lm.flb2`).
 
-Replaces the removed non-permissive corpus bigram pipeline. Uses strictly
-Apache-2.0 / MIT / Public Domain data:
-- `GammaCorpus-v2-50k` (`gammacorpus-v2-50k.jsonl`) [Apache-2.0] conversational English
-- Formal English & formal Indian English conversational/cultural pairs [MIT, repo-authored]
-  (zero Hinglish/romanized Hindi or slang entries)
+Uses strictly MIT and Apache-2.0 everyday conversational English corpora:
+- `Anthropic/hh-rlhf` helpful splits (`helpful-base`, `helpful-online`,
+  `helpful-rejection-sampled`) [MIT License, Copyright (c) 2022 Anthropic],
+  reading `chosen` turns only, skipping code blocks, weighting human turns 3x.
+- `google-research-datasets/go_emotions` (`train.tsv`, `dev.tsv`, `test.tsv`)
+  [Apache-2.0 License, Google Research], weighted 5x for casual texting register.
+- Formal English & formal Indian English conversational pairs [MIT, repo-authored].
 
-Both halves of every bigram must exist in our clean `"FLC2"` vocabulary (`dict_en_core.flc2`
-or `dict_delta_en_IN.flc2`) so typos never pollute next-word prediction.
+Both halves of every bigram must exist in our clean `"FLC2"` vocabulary
+(`dict_en_core.flc2` or `dict_delta_en_IN.flc2`), and tokenization strictly splits
+on sentence boundaries so bigrams never cross sentence endings.
 
 `"FLB2"` binary layout (all integers little-endian):
   [4]  "FLB2"
@@ -27,6 +30,7 @@ or `dict_delta_en_IN.flc2`) so typos never pollute next-word prediction.
 
 import argparse
 from collections import Counter, defaultdict
+import gzip
 import json
 import math
 import os
@@ -43,47 +47,63 @@ MAX_PREV_WORDS = 20_000
 MAX_WORD_BYTES = 255
 
 TOKEN_RE = re.compile(r"[a-z]+(?:'[a-z]+)?")
+SENT_SPLIT_RE = re.compile(r'[.!?\n\r;:()\[\]"`]+')
 
-# Formal English & formal Indian English conversational bigram boosts (MIT, repo-authored).
-# Zero Hinglish/romanized Hindi or slang.
+# Exclude assistant/coding-benchmark artifacts that skew greetings in mobile typing.
+EXCLUDED_BIGRAMS = {
+    ("hello", "human"),
+    ("hello", "world"),
+    ("hello", "using"),
+    ("hi", "human"),
+    ("hey", "human"),
+}
+
+# Everyday conversational & formal Indian English bigram boosts (MIT, repo-authored).
 SEEDED_FORMAL_BIGRAMS = [
-    ("good", "morning", 500),
-    ("good", "afternoon", 250),
-    ("good", "evening", 300),
-    ("good", "night", 450),
-    ("happy", "birthday", 400),
-    ("happy", "anniversary", 250),
-    ("happy", "diwali", 200),
-    ("happy", "holi", 160),
-    ("happy", "onam", 150),
-    ("happy", "pongal", 150),
-    ("happy", "eid", 180),
-    ("thank", "you", 1200),
-    ("okay", "bye", 300),
-    ("see", "you", 500),
-    ("going", "to", 1200),
-    ("going", "home", 400),
-    ("going", "office", 180),
-    ("flight", "to", 350),
-    ("flight", "delhi", 120),
-    ("flight", "mumbai", 120),
-    ("flight", "bengaluru", 120),
-    ("flight", "hyderabad", 100),
-    ("flight", "chennai", 100),
-    ("flight", "kochi", 90),
-    ("train", "to", 250),
-    ("masala", "dosa", 140),
-    ("masala", "chai", 130),
-    ("paneer", "tikka", 120),
-    ("butter", "chicken", 150),
-    ("butter", "naan", 130),
-    ("in", "delhi", 180),
-    ("in", "mumbai", 180),
-    ("in", "bengaluru", 160),
-    ("in", "chennai", 150),
-    ("in", "hyderabad", 150),
-    ("in", "kolkata", 150),
-    ("in", "kerala", 140),
+    ("hello", "there", 600),
+    ("hello", "everyone", 400),
+    ("hello", "how", 320),
+    ("hey", "there", 600),
+    ("hey", "everyone", 350),
+    ("hey", "how", 300),
+    ("good", "morning", 1400),
+    ("good", "afternoon", 600),
+    ("good", "evening", 700),
+    ("good", "night", 1200),
+    ("happy", "birthday", 900),
+    ("happy", "anniversary", 350),
+    ("happy", "diwali", 300),
+    ("happy", "holi", 220),
+    ("happy", "onam", 200),
+    ("happy", "pongal", 200),
+    ("happy", "eid", 250),
+    ("thank", "you", 2500),
+    ("okay", "bye", 500),
+    ("see", "you", 1200),
+    ("going", "to", 3500),
+    ("going", "home", 800),
+    ("going", "back", 700),
+    ("going", "office", 250),
+    ("flight", "to", 500),
+    ("flight", "delhi", 150),
+    ("flight", "mumbai", 150),
+    ("flight", "bengaluru", 150),
+    ("flight", "hyderabad", 120),
+    ("flight", "chennai", 120),
+    ("flight", "kochi", 100),
+    ("train", "to", 400),
+    ("masala", "dosa", 180),
+    ("masala", "chai", 160),
+    ("paneer", "tikka", 150),
+    ("butter", "chicken", 180),
+    ("butter", "naan", 150),
+    ("in", "delhi", 220),
+    ("in", "mumbai", 220),
+    ("in", "bengaluru", 200),
+    ("in", "chennai", 180),
+    ("in", "hyderabad", 180),
+    ("in", "kolkata", 180),
+    ("in", "kerala", 160),
 ]
 
 
@@ -116,25 +136,62 @@ def normalize_weight(count, local_max):
     return max(1, min(255, int((math.log(count + 1) / math.log(local_max + 1)) * 255)))
 
 
-def collect_gamma_bigrams(jsonl_path, allowed):
-    """Extract word bigrams from Apache-2.0 GammaCorpus-v2-50k JSONL."""
-    counts = Counter()
-    with open(jsonl_path, "r", encoding="utf-8") as f:
-        for raw in f:
-            line = raw.strip()
-            if not line:
-                continue
-            obj = json.loads(line)
-            for turn in obj.get("conversation", ()):
-                for role in ("input", "output"):
-                    text = turn.get(role, "")
-                    if not text:
+def add_sentences(counts, text, allowed, weight=1):
+    """Extract clean within-sentence bigrams after normalizing curly apostrophes."""
+    text = text.replace("\u2019", "'").replace("\u2018", "'")
+    for sent in SENT_SPLIT_RE.split(text):
+        tokens = TOKEN_RE.findall(sent.lower())
+        for a, b in zip(tokens, tokens[1:]):
+            if a != b and (a, b) not in EXCLUDED_BIGRAMS and a in allowed and b in allowed:
+                counts[(a, b)] += weight
+
+
+def collect_hh_rlhf_helpful(gz_paths, counts, allowed, human_weight=3, asst_weight=1):
+    """Extract conversational bigrams from Anthropic/hh-rlhf helpful splits [MIT]."""
+    seen = set()
+    turns = 0
+    for path in gz_paths:
+        if not os.path.exists(path):
+            raise FileNotFoundError(f"Missing hh-rlhf split: {path}")
+        with gzip.open(path, "rt", encoding="utf-8") as f:
+            for raw in f:
+                line = raw.strip()
+                if not line:
+                    continue
+                obj = json.loads(line)
+                chosen = obj.get("chosen", "")
+                if not chosen:
+                    continue
+                parts = re.split(r"\n\n(Human|Assistant): ", chosen)
+                for idx in range(1, len(parts), 2):
+                    role = parts[idx]
+                    utt = parts[idx + 1].strip()
+                    if not utt or "```" in utt:
                         continue
-                    tokens = TOKEN_RE.findall(text.lower())
-                    for a, b in zip(tokens, tokens[1:]):
-                        if a != b and a in allowed and b in allowed:
-                            counts[(a, b)] += 1
-    return counts
+                    key = hash((role, utt))
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    turns += 1
+                    w = human_weight if role == "Human" else asst_weight
+                    add_sentences(counts, utt, allowed, weight=w)
+    return turns
+
+
+def collect_go_emotions(tsv_paths, counts, allowed, weight=5):
+    """Extract casual everyday human bigrams from Google GoEmotions TSVs [Apache-2.0]."""
+    rows = 0
+    for path in tsv_paths:
+        if not os.path.exists(path):
+            raise FileNotFoundError(f"Missing GoEmotions split: {path}")
+        with open(path, "r", encoding="utf-8") as f:
+            for raw in f:
+                if not raw.strip():
+                    continue
+                txt = raw.split("\t", 1)[0].replace("[NAME]", "").replace("[RELIGION]", "")
+                rows += 1
+                add_sentences(counts, txt, allowed, weight=weight)
+    return rows
 
 
 def build_table(counts, max_prev_words=MAX_PREV_WORDS, max_followers=MAX_FOLLOWERS):
@@ -151,7 +208,6 @@ def build_table(counts, max_prev_words=MAX_PREV_WORDS, max_followers=MAX_FOLLOWE
     table = {}
     for prev_w in selected_prevs:
         followers = grouped[prev_w]
-        # Filter noisy singletons once a previous word has enough evidence
         top = sorted(followers.items(), key=lambda kv: (-kv[1], kv[0]))
         if prev_totals[prev_w] >= 10:
             filtered = [(w, c) for w, c in top if c >= 2]
@@ -199,9 +255,9 @@ def write_flb2(table, output_path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--corpus",
-        default=r"E:\gtmp\dict-sources\gammacorpus-v2-50k.jsonl",
-        help="Path to Apache-2.0 GammaCorpus-v2-50k JSONL",
+        "--sources-dir",
+        default=r"E:\gtmp\dict-sources\conv-bigrams",
+        help="Directory holding downloaded Anthropic/hh-rlhf helpful splits and GoEmotions TSVs",
     )
     parser.add_argument(
         "--assets-dir",
@@ -219,18 +275,33 @@ def main():
         allowed.update(load_flc2_vocab(en_in_path))
     print(f"Allowed vocabulary from FLC2 assets: {len(allowed)} words")
 
-    counts = collect_gamma_bigrams(args.corpus, allowed)
-    print(f"Collected {len(counts)} unique clean bigrams from GammaCorpus-v2-50k [Apache-2.0]")
+    hh_paths = [
+        os.path.join(args.sources_dir, "hh_helpful_base_train.jsonl.gz"),
+        os.path.join(args.sources_dir, "hh_helpful_online_train.jsonl.gz"),
+        os.path.join(args.sources_dir, "hh_helpful_rejection_train.jsonl.gz"),
+    ]
+    ge_paths = [
+        os.path.join(args.sources_dir, "goemotions_train.tsv"),
+        os.path.join(args.sources_dir, "goemotions_dev.tsv"),
+        os.path.join(args.sources_dir, "goemotions_test.tsv"),
+    ]
+
+    counts = Counter()
+    hh_turns = collect_hh_rlhf_helpful(hh_paths, counts, allowed, human_weight=3, asst_weight=1)
+    ge_rows = collect_go_emotions(ge_paths, counts, allowed, weight=5)
+    print(
+        f"Collected {len(counts)} unique clean bigrams "
+        f"(hh-rlhf helpful={hh_turns} turns [MIT], go_emotions={ge_rows} rows [Apache-2.0])"
+    )
 
     for a, b, w in SEEDED_FORMAL_BIGRAMS:
         if a in allowed and b in allowed:
             counts[(a, b)] = max(counts[(a, b)], w)
 
     table = build_table(counts)
-    # Keep FLB2 around ~1 MB so core + 5 deltas + FLB2 stay comfortably under the 6 MB total budget.
     write_flb2(table, out_path)
 
-    for sample in ("thank", "how", "going", "good", "okay"):
+    for sample in ("i", "the", "going", "hello", "don't", "how", "what", "thank", "good", "sorry"):
         print(f"  {sample!r}: {table.get(sample, [])}")
 
 

@@ -115,10 +115,12 @@ impl DecodeResponse {
     /// Serializes candidates into compact newline/tab-delimited UTF-8:
     /// `text\tscore\tmargin\tsource_u8\tflags_u8\tedit_cost`
     pub fn to_wire_string(&self) -> String {
+        use std::fmt::Write as _;
+
         if self.candidates.is_empty() {
             return String::new();
         }
-        let mut out = String::with_capacity(self.candidates.len() * 32);
+        let mut out = String::with_capacity(self.candidates.len() * 48);
         for (i, c) in self.candidates.iter().enumerate() {
             if i > 0 {
                 out.push('\n');
@@ -130,9 +132,9 @@ impl DecodeResponse {
                     out.push(ch);
                 }
             }
-            out.push('\t');
-            out.push_str(&format!(
-                "{:.5}\t{:.5}\t{}\t{}\t{:.5}",
+            let _ = write!(
+                out,
+                "\t{:.5}\t{:.5}\t{}\t{}\t{:.5}",
                 if c.score.is_finite() { c.score } else { 0.0 },
                 if c.confidence_margin.is_finite() {
                     c.confidence_margin
@@ -146,7 +148,7 @@ impl DecodeResponse {
                 } else {
                     0.0
                 },
-            ));
+            );
         }
         out
     }

@@ -3,6 +3,8 @@ package com.uncoalesced.stickykeys.keyboardcore.domain.decoder
 
 import android.content.Context
 import android.content.res.AssetFileDescriptor
+import com.uncoalesced.stickykeys.keyboardcore.domain.engine.BloomPersonalLexicon
+import com.uncoalesced.stickykeys.keyboardcore.domain.engine.PersonalLearningEngine
 import com.uncoalesced.stickykeys.nativecore.DecoderNative
 import com.uncoalesced.stickykeys.nativecore.FluxBoardNative
 import java.io.Closeable
@@ -109,16 +111,15 @@ class RustDecoderEngine(
         val wire =
             when (request.mode) {
                 DecodeMode.TAP -> {
-                    val taps = request.inputHistory.taps
                     DecoderNative.decodeTap(
                         handle = handle,
                         typedText = request.typedText,
                         prevWord = request.context.previousWord,
                         twoWordsBack = request.context.twoWordsBack,
-                        tapChars = IntArray(taps.size) { taps[it].char.code },
-                        tapOffXs = FloatArray(taps.size) { taps[it].normalizedX },
-                        tapOffYs = FloatArray(taps.size) { taps[it].normalizedY },
-                        tapTimestamps = LongArray(taps.size) { taps[it].timestampMs },
+                        tapChars = null,
+                        tapOffXs = null,
+                        tapOffYs = null,
+                        tapTimestamps = null,
                         maxCandidates = request.options.maxCandidates,
                         flags = flags,
                         privacyMode = privacyInt,
@@ -232,6 +233,24 @@ class RustDecoderEngine(
     }
 
     /**
+     * Bulk-hydrates the native `BloomOverlay` once from Kotlin's persisted [PersonalLearningEngine]
+     * caches over a single JNI string call so learned words, bigrams, trigrams, and rejections
+     * survive IME process restarts.
+     */
+    fun hydrateBloomFrom(
+        learning: PersonalLearningEngine,
+        nowMs: Long = System.currentTimeMillis(),
+    ) {
+        if (!learning.isEnabled || learning.isIncognitoOrPassword) return
+        val handle = handleRef.get()
+        if (!FluxBoardNative.isLoaded || handle <= 0L) return
+        val payload = buildBloomHydrationWire(learning, nowMs)
+        if (payload.isNotEmpty()) {
+            DecoderNative.hydrateBloom(handle, payload)
+        }
+    }
+
+    /**
      * Syncs normalized key centroids to the native decoder only when the handle or geometry
      * hash changes, avoiding steady-state JNI calls on every glide.
      */
@@ -336,6 +355,101 @@ class RustDecoderEngine(
             h = (h xor ((value ushr 16) and 0xFF).toLong()) * FNV1A_64_PRIME
             h = (h xor ((value ushr 24) and 0xFF).toLong()) * FNV1A_64_PRIME
             return h
+        }
+
+        internal fun buildBloomHydrationWire(
+            learning: PersonalLearningEngine,
+            nowMs: Long = System.currentTimeMillis(),
+        ): String {
+            val unigrams = learning.lexicon.snapshot()
+            val bigrams = learning.bigramCache.snapshot()
+            val trigrams = learning.trigramCache.snapshot()
+            val rejections = learning.rejectionCache.snapshot()
+            if (unigrams.isEmpty() &&
+                bigrams.isEmpty() &&
+                trigrams.isEmpty() &&
+                rejections.isEmpty()
+            ) {
+                return ""
+            }
+            val sb = StringBuilder((unigrams.size + trigrams.size + rejections.size) * 24 + 256)
+            for ((word, count) in unigrams) {
+                if (count <= 0 || hasWireDelimiter(word)) continue
+                val shielded =
+                    if (count >= BloomPersonalLexicon.SHIELD_STRIKE_THRESHOLD) '1' else '0'
+                sb
+                    .append("U\t")
+                    .append(word)
+                    .append('\t')
+                    .append(count)
+                    .append('\t')
+                    .append(shielded)
+                    .append('\t')
+                    .append(nowMs)
+                    .append('\n')
+            }
+            for ((prev, followers) in bigrams) {
+                if (hasWireDelimiter(prev)) continue
+                for ((next, count) in followers) {
+                    if (count <= 0 || hasWireDelimiter(next)) continue
+                    sb
+                        .append("B\t")
+                        .append(prev)
+                        .append('\t')
+                        .append(next)
+                        .append('\t')
+                        .append(count)
+                        .append('\t')
+                        .append(nowMs)
+                        .append('\n')
+                }
+            }
+            for (t in trigrams) {
+                if (t.count <= 0 ||
+                    hasWireDelimiter(t.w1) ||
+                    hasWireDelimiter(t.w2) ||
+                    hasWireDelimiter(t.w3)
+                ) {
+                    continue
+                }
+                sb
+                    .append("T\t")
+                    .append(t.w1)
+                    .append('\t')
+                    .append(t.w2)
+                    .append('\t')
+                    .append(t.w3)
+                    .append('\t')
+                    .append(t.count)
+                    .append('\t')
+                    .append(t.lastUsedMs)
+                    .append('\n')
+            }
+            for (r in rejections) {
+                if (r.count <= 0 || hasWireDelimiter(r.typed) || hasWireDelimiter(r.rejected)) {
+                    continue
+                }
+                sb
+                    .append("R\t")
+                    .append(r.typed)
+                    .append('\t')
+                    .append(r.rejected)
+                    .append('\t')
+                    .append(r.count)
+                    .append('\t')
+                    .append(r.lastUsedMs)
+                    .append('\n')
+            }
+            return sb.toString()
+        }
+
+        private fun hasWireDelimiter(s: String): Boolean {
+            if (s.isEmpty()) return true
+            for (i in 0 until s.length) {
+                val c = s[i]
+                if (c == '\t' || c == '\n' || c == '\r') return true
+            }
+            return false
         }
 
         internal fun normalizeDeltaLocale(tag: String): String {

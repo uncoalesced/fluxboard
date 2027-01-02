@@ -166,12 +166,19 @@ impl AdaptiveSpatialModel {
 }
 
 /// Personal adaptation overlay held under `RwLock` inside `NativeDecoder`.
+///
+/// Bigrams, trigrams, and rejections are nested by lookup prefix so hot-path
+/// scoring and next-word predictions run in O(1) with zero heap `String`
+/// allocations per lookup.
 #[derive(Debug, Default)]
 pub struct BloomOverlay {
     unigrams: HashMap<String, UnigramEntry>,
-    bigrams: HashMap<(String, String), CountEntry>,
-    trigrams: HashMap<(String, String, String), CountEntry>,
-    rejections: HashMap<(String, String), RejectionEntry>,
+    bigrams: HashMap<String, HashMap<String, CountEntry>>,
+    bigram_total: usize,
+    trigrams: HashMap<String, HashMap<String, HashMap<String, CountEntry>>>,
+    trigram_total: usize,
+    rejections: HashMap<String, HashMap<String, RejectionEntry>>,
+    rejection_total: usize,
     revert_ring: VecDeque<RevertEntry>,
     adaptive_threshold_offset: f32,
     pub spatial: AdaptiveSpatialModel,
@@ -185,8 +192,11 @@ impl BloomOverlay {
     pub fn clear_all(&mut self) {
         self.unigrams.clear();
         self.bigrams.clear();
+        self.bigram_total = 0;
         self.trigrams.clear();
+        self.trigram_total = 0;
         self.rejections.clear();
+        self.rejection_total = 0;
         self.revert_ring.clear();
         self.adaptive_threshold_offset = 0.0;
         self.spatial.clear();
@@ -211,19 +221,125 @@ impl BloomOverlay {
     }
 
     pub fn bigram_count(&self) -> usize {
-        self.bigrams.len()
+        self.bigram_total
     }
 
     pub fn trigram_count(&self) -> usize {
-        self.trigrams.len()
+        self.trigram_total
     }
 
     pub fn rejection_count(&self) -> usize {
-        self.rejections.len()
+        self.rejection_total
     }
 
     pub fn revert_ring_len(&self) -> usize {
         self.revert_ring.len()
+    }
+
+    /// Bulk-hydrates persisted personal unigrams, bigrams, trigrams, and rejections from
+    /// a compact tab/newline wire payload in a single write-lock acquisition:
+    /// - `U\t<word>\t<count>\t<shielded 0|1>\t<last_used_ms>`
+    /// - `B\t<prev>\t<next>\t<count>\t<last_used_ms>`
+    /// - `T\t<two>\t<prev>\t<next>\t<count>\t<last_used_ms>`
+    /// - `R\t<typed>\t<rejected>\t<count>\t<last_used_ms>`
+    pub fn hydrate_wire(&mut self, payload: &str) {
+        for raw_line in payload.lines() {
+            let line = raw_line.trim_end_matches('\r');
+            if line.is_empty() {
+                continue;
+            }
+            let mut parts = line.split('\t');
+            let Some(kind) = parts.next() else {
+                continue;
+            };
+            match kind {
+                "U" => {
+                    let (Some(word), Some(cnt_s), Some(sh_s), Some(ts_s)) =
+                        (parts.next(), parts.next(), parts.next(), parts.next())
+                    else {
+                        continue;
+                    };
+                    let w = word.trim().to_lowercase();
+                    let count = cnt_s.parse::<u32>().unwrap_or(0);
+                    let shielded = sh_s == "1";
+                    let ts = ts_s.parse::<i64>().unwrap_or(0);
+                    if w.is_empty() || count == 0 {
+                        continue;
+                    }
+                    let existing = self.unigrams.get(&w).map_or(0, |e| e.count);
+                    if count > existing || (shielded && !self.is_shielded_unigram(&w)) {
+                        let delta = count.saturating_sub(existing);
+                        self.upsert_unigram(&w, delta, shielded, ts);
+                    }
+                }
+                "B" => {
+                    let (Some(prev), Some(next), Some(cnt_s), Some(ts_s)) =
+                        (parts.next(), parts.next(), parts.next(), parts.next())
+                    else {
+                        continue;
+                    };
+                    let p = prev.trim().to_lowercase();
+                    let n = next.trim().to_lowercase();
+                    let count = cnt_s.parse::<u32>().unwrap_or(0);
+                    let ts = ts_s.parse::<i64>().unwrap_or(0);
+                    if p.is_empty() || n.is_empty() || count == 0 {
+                        continue;
+                    }
+                    let existing = self
+                        .bigrams
+                        .get(&p)
+                        .and_then(|m| m.get(&n))
+                        .map_or(0, |e| e.count);
+                    if count > existing {
+                        self.upsert_bigram(&p, &n, count - existing, ts);
+                    }
+                }
+                "T" => {
+                    let (Some(two), Some(prev), Some(next), Some(cnt_s), Some(ts_s)) = (
+                        parts.next(),
+                        parts.next(),
+                        parts.next(),
+                        parts.next(),
+                        parts.next(),
+                    ) else {
+                        continue;
+                    };
+                    let t = two.trim().to_lowercase();
+                    let p = prev.trim().to_lowercase();
+                    let n = next.trim().to_lowercase();
+                    let count = cnt_s.parse::<u32>().unwrap_or(0);
+                    let ts = ts_s.parse::<i64>().unwrap_or(0);
+                    if t.is_empty() || p.is_empty() || n.is_empty() || count == 0 {
+                        continue;
+                    }
+                    let existing = self
+                        .trigrams
+                        .get(&p)
+                        .and_then(|m| m.get(&t))
+                        .and_then(|m| m.get(&n))
+                        .map_or(0, |e| e.count);
+                    if count > existing {
+                        self.upsert_trigram(&t, &p, &n, count - existing, ts);
+                    }
+                }
+                "R" => {
+                    let (Some(typed), Some(rejected), Some(cnt_s), Some(ts_s)) =
+                        (parts.next(), parts.next(), parts.next(), parts.next())
+                    else {
+                        continue;
+                    };
+                    let t = typed.trim().to_lowercase();
+                    let r = rejected.trim().to_lowercase();
+                    let count = cnt_s.parse::<u32>().unwrap_or(0).min(MAX_REJECTION_COUNT as u32) as u8;
+                    let ts = ts_s.parse::<i64>().unwrap_or(0);
+                    if t.is_empty() || r.is_empty() || count == 0 {
+                        continue;
+                    }
+                    self.hydrate_rejection(&t, &r, count, ts);
+                }
+                _ => {}
+            }
+        }
     }
 
     /// Records a committed word and its n-gram context. No-op outside `PrivacyMode::Normal`.
@@ -301,13 +417,20 @@ impl BloomOverlay {
 
         // 3. Roll back wrong contextual bigram and accelerate (prev, typed) with increment = 2.
         if let Some(p) = prev_l.as_deref() {
-            let wrong_key = (p.to_string(), r);
-            if let Some(entry) = self.bigrams.get_mut(&wrong_key) {
-                if entry.count <= 2 {
-                    self.bigrams.remove(&wrong_key);
-                } else {
-                    entry.count -= 2;
+            let mut remove_prev = false;
+            if let Some(followers) = self.bigrams.get_mut(p) {
+                if let Some(entry) = followers.get_mut(&r) {
+                    if entry.count <= 2 {
+                        followers.remove(&r);
+                        self.bigram_total = self.bigram_total.saturating_sub(1);
+                    } else {
+                        entry.count -= 2;
+                    }
                 }
+                remove_prev = followers.is_empty();
+            }
+            if remove_prev {
+                self.bigrams.remove(p);
             }
             self.upsert_bigram(p, &t, 2, now_ms);
             if let Some(two) = two_l.as_deref() {
@@ -335,8 +458,18 @@ impl BloomOverlay {
         if !privacy.allows_bloom_write() {
             return;
         }
-        let key = (typed.trim().to_lowercase(), accepted.trim().to_lowercase());
-        self.rejections.remove(&key);
+        let t = typed.trim().to_lowercase();
+        let a = accepted.trim().to_lowercase();
+        let mut remove_outer = false;
+        if let Some(inner) = self.rejections.get_mut(&t) {
+            if inner.remove(&a).is_some() {
+                self.rejection_total = self.rejection_total.saturating_sub(1);
+            }
+            remove_outer = inner.is_empty();
+        }
+        if remove_outer {
+            self.rejections.remove(&t);
+        }
     }
 
     pub fn is_shielded_unigram(&self, word: &str) -> bool {
@@ -350,10 +483,7 @@ impl BloomOverlay {
     }
 
     pub fn effective_rejection_count(&self, typed: &str, candidate: &str, now_ms: i64) -> f32 {
-        let Some(rec) = self
-            .rejections
-            .get(&(typed.to_string(), candidate.to_string()))
-        else {
+        let Some(rec) = self.rejections.get(typed).and_then(|m| m.get(candidate)) else {
             return 0.0;
         };
         Self::decayed_count(rec, now_ms)
@@ -398,7 +528,7 @@ impl BloomOverlay {
         let Some(prev) = prev_word else {
             return 0.0;
         };
-        match self.bigrams.get(&(prev.to_string(), candidate.to_string())) {
+        match self.bigrams.get(prev).and_then(|m| m.get(candidate)) {
             Some(e) => ((e.count as f32).ln_1p() * 0.08).min(0.26),
             None => 0.0,
         }
@@ -415,7 +545,9 @@ impl BloomOverlay {
         };
         match self
             .trigrams
-            .get(&(two.to_string(), prev.to_string(), candidate.to_string()))
+            .get(prev)
+            .and_then(|m| m.get(two))
+            .and_then(|m| m.get(candidate))
         {
             Some(e) => ((e.count as f32).ln_1p() * 0.10).min(0.30),
             None => 0.0,
@@ -448,22 +580,25 @@ impl BloomOverlay {
         two_words_back: Option<&str>,
         max_results: usize,
     ) -> Vec<(String, f32)> {
-        let mut scores: HashMap<String, f32> = HashMap::new();
-        for ((p, next), e) in &self.bigrams {
-            if p == prev_word {
+        let mut scores: HashMap<&str, f32> = HashMap::new();
+        if let Some(followers) = self.bigrams.get(prev_word) {
+            for (next, e) in followers {
                 let s = 0.45 + ((e.count as f32).ln_1p() * 0.14).min(0.50);
-                *scores.entry(next.clone()).or_insert(0.0) += s;
+                *scores.entry(next.as_str()).or_insert(0.0) += s;
             }
         }
         if let Some(two) = two_words_back {
-            for ((t, p, next), e) in &self.trigrams {
-                if t == two && p == prev_word {
+            if let Some(followers) = self.trigrams.get(prev_word).and_then(|m| m.get(two)) {
+                for (next, e) in followers {
                     let s = 0.30 + ((e.count as f32).ln_1p() * 0.16).min(0.45);
-                    *scores.entry(next.clone()).or_insert(0.0) += s;
+                    *scores.entry(next.as_str()).or_insert(0.0) += s;
                 }
             }
         }
-        let mut out: Vec<(String, f32)> = scores.into_iter().collect();
+        let mut out: Vec<(String, f32)> = scores
+            .into_iter()
+            .map(|(w, s)| (w.to_string(), s))
+            .collect();
         out.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
         out.truncate(max_results);
         out
@@ -479,31 +614,84 @@ impl BloomOverlay {
     }
 
     fn record_rejection(&mut self, typed: &str, rejected: &str, now_ms: i64) {
-        let key = (typed.to_string(), rejected.to_string());
-        if !self.rejections.contains_key(&key) && self.rejections.len() >= MAX_REJECTIONS {
+        let exists = self
+            .rejections
+            .get(typed)
+            .is_some_and(|m| m.contains_key(rejected));
+        if !exists && self.rejection_total >= MAX_REJECTIONS {
             self.evict_one_rejection(now_ms);
         }
-        let entry = self.rejections.entry(key).or_insert(RejectionEntry {
-            count: 0,
-            last_used_ms: now_ms,
-        });
-        entry.count = entry.count.saturating_add(1).min(MAX_REJECTION_COUNT);
-        entry.last_used_ms = now_ms;
+        let inner = if let Some(m) = self.rejections.get_mut(typed) {
+            m
+        } else {
+            self.rejections.entry(typed.to_string()).or_default()
+        };
+        if let Some(entry) = inner.get_mut(rejected) {
+            entry.count = entry.count.saturating_add(1).min(MAX_REJECTION_COUNT);
+            entry.last_used_ms = now_ms;
+        } else {
+            inner.insert(
+                rejected.to_string(),
+                RejectionEntry {
+                    count: 1,
+                    last_used_ms: now_ms,
+                },
+            );
+            self.rejection_total += 1;
+        }
+    }
+
+    fn hydrate_rejection(&mut self, typed: &str, rejected: &str, count: u8, last_used_ms: i64) {
+        let exists = self
+            .rejections
+            .get(typed)
+            .is_some_and(|m| m.contains_key(rejected));
+        if !exists && self.rejection_total >= MAX_REJECTIONS {
+            self.evict_one_rejection(last_used_ms);
+        }
+        let inner = if let Some(m) = self.rejections.get_mut(typed) {
+            m
+        } else {
+            self.rejections.entry(typed.to_string()).or_default()
+        };
+        if let Some(entry) = inner.get_mut(rejected) {
+            entry.count = entry.count.max(count);
+            entry.last_used_ms = entry.last_used_ms.max(last_used_ms);
+        } else {
+            inner.insert(
+                rejected.to_string(),
+                RejectionEntry {
+                    count,
+                    last_used_ms,
+                },
+            );
+            self.rejection_total += 1;
+        }
     }
 
     fn evict_one_rejection(&mut self, now_ms: i64) {
         let victim = self
             .rejections
             .iter()
+            .flat_map(|(t, inner)| inner.iter().map(move |(r, rec)| (t, r, rec)))
             .min_by(|a, b| {
-                let ea = Self::decayed_count(a.1, now_ms);
-                let eb = Self::decayed_count(b.1, now_ms);
+                let ea = Self::decayed_count(a.2, now_ms);
+                let eb = Self::decayed_count(b.2, now_ms);
                 ea.total_cmp(&eb)
-                    .then_with(|| a.1.last_used_ms.cmp(&b.1.last_used_ms))
+                    .then_with(|| a.2.last_used_ms.cmp(&b.2.last_used_ms))
             })
-            .map(|(k, _)| k.clone());
-        if let Some(k) = victim {
-            self.rejections.remove(&k);
+            .map(|(t, r, _)| (t.clone(), r.clone()));
+        if let Some((t, r)) = victim {
+            let mut remove_outer = false;
+            if let Some(inner) = self.rejections.get_mut(&t) {
+                if inner.remove(&r).is_some() {
+                    self.rejection_total = self.rejection_total.saturating_sub(1);
+                }
+                remove_outer = inner.is_empty();
+            }
+            if remove_outer {
+                self.rejections.remove(&t);
+            }
         }
     }
 
@@ -542,27 +730,52 @@ impl BloomOverlay {
     }
 
     fn upsert_bigram(&mut self, prev: &str, next: &str, increment: u32, now_ms: i64) {
-        let key = (prev.to_string(), next.to_string());
-        if !self.bigrams.contains_key(&key) && self.bigrams.len() >= MAX_PERSONAL_BIGRAMS {
+        let exists = self
+            .bigrams
+            .get(prev)
+            .is_some_and(|m| m.contains_key(next));
+        if !exists && self.bigram_total >= MAX_PERSONAL_BIGRAMS {
             let victim = self
                 .bigrams
                 .iter()
+                .flat_map(|(p, inner)| inner.iter().map(move |(n, e)| (p, n, e)))
                 .min_by(|a, b| {
-                    a.1.count
-                        .cmp(&b.1.count)
-                        .then_with(|| a.1.last_used_ms.cmp(&b.1.last_used_ms))
+                    a.2.count
+                        .cmp(&b.2.count)
+                        .then_with(|| a.2.last_used_ms.cmp(&b.2.last_used_ms))
                 })
-                .map(|(k, _)| k.clone());
-            if let Some(k) = victim {
-                self.bigrams.remove(&k);
+                .map(|(p, n, _)| (p.clone(), n.clone()));
+            if let Some((p, n)) = victim {
+                let mut remove_outer = false;
+                if let Some(inner) = self.bigrams.get_mut(&p) {
+                    if inner.remove(&n).is_some() {
+                        self.bigram_total = self.bigram_total.saturating_sub(1);
+                    }
+                    remove_outer = inner.is_empty();
+                }
+                if remove_outer {
+                    self.bigrams.remove(&p);
+                }
             }
         }
-        let entry = self.bigrams.entry(key).or_insert(CountEntry {
-            count: 0,
-            last_used_ms: now_ms,
-        });
-        entry.count = entry.count.saturating_add(increment);
-        entry.last_used_ms = now_ms;
+        let inner = if let Some(m) = self.bigrams.get_mut(prev) {
+            m
+        } else {
+            self.bigrams.entry(prev.to_string()).or_default()
+        };
+        if let Some(entry) = inner.get_mut(next) {
+            entry.count = entry.count.saturating_add(increment);
+            entry.last_used_ms = now_ms;
+        } else {
+            inner.insert(
+                next.to_string(),
+                CountEntry {
+                    count: increment,
+                    last_used_ms: now_ms,
+                },
+            );
+            self.bigram_total += 1;
+        }
     }
 
     fn upsert_trigram(
@@ -573,26 +786,95 @@ impl BloomOverlay {
         increment: u32,
         now_ms: i64,
     ) {
-        let key = (two.to_string(), prev.to_string(), next.to_string());
-        if !self.trigrams.contains_key(&key) && self.trigrams.len() >= MAX_PERSONAL_TRIGRAMS {
+        let exists = self
+            .trigrams
+            .get(prev)
+            .and_then(|m| m.get(two))
+            .is_some_and(|m| m.contains_key(next));
+        if !exists && self.trigram_total >= MAX_PERSONAL_TRIGRAMS {
             let victim = self
                 .trigrams
                 .iter()
-                .min_by(|a, b| {
-                    a.1.count
-                        .cmp(&b.1.count)
-                        .then_with(|| a.1.last_used_ms.cmp(&b.1.last_used_ms))
+                .flat_map(|(p, by_two)| {
+                    by_two
+                        .iter()
+                        .flat_map(move |(t, by_next)| by_next.iter().map(move |(n, e)| (p, t, n, e)))
                 })
-                .map(|(k, _)| k.clone());
-            if let Some(k) = victim {
-                self.trigrams.remove(&k);
+                .min_by(|a, b| {
+                    a.3.count
+                        .cmp(&b.3.count)
+                        .then_with(|| a.3.last_used_ms.cmp(&b.3.last_used_ms))
+                })
+                .map(|(p, t, n, _)| (p.clone(), t.clone(), n.clone()));
+            if let Some((p, t, n)) = victim {
+                let mut remove_prev = false;
+                if let Some(by_two) = self.trigrams.get_mut(&p) {
+                    let mut remove_two = false;
+                    if let Some(by_next) = by_two.get_mut(&t) {
+                        if by_next.remove(&n).is_some() {
+                            self.trigram_total = self.trigram_total.saturating_sub(1);
+                        }
+                        remove_two = by_next.is_empty();
+                    }
+                    if remove_two {
+                        by_two.remove(&t);
+                    }
+                    remove_prev = by_two.is_empty();
+                }
+                if remove_prev {
+                    self.trigrams.remove(&p);
+                }
             }
         }
-        let entry = self.trigrams.entry(key).or_insert(CountEntry {
-            count: 0,
-            last_used_ms: now_ms,
-        });
-        entry.count = entry.count.saturating_add(increment);
-        entry.last_used_ms = now_ms;
+        let by_two = if let Some(m) = self.trigrams.get_mut(prev) {
+            m
+        } else {
+            self.trigrams.entry(prev.to_string()).or_default()
+        };
+        let by_next = if let Some(m) = by_two.get_mut(two) {
+            m
+        } else {
+            by_two.entry(two.to_string()).or_default()
+        };
+        if let Some(entry) = by_next.get_mut(next) {
+            entry.count = entry.count.saturating_add(increment);
+            entry.last_used_ms = now_ms;
+        } else {
+            by_next.insert(
+                next.to_string(),
+                CountEntry {
+                    count: increment,
+                    last_used_ms: now_ms,
+                },
+            );
+            self.trigram_total += 1;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nested_maps_serve_o1_predictions_and_hydrate_wire() {
+        let mut bloom = BloomOverlay::new();
+        bloom.hydrate_wire(
+            "U\tfluxboard\t4\t1\t1000\n\
+             B\tgood\tmorning\t5\t1000\n\
+             T\thave\ta\tgreat\t3\t1000\n\
+             R\tbhai\tbye\t2\t1000\n",
+        );
+        assert_eq!(bloom.unigram_count(), 1);
+        assert_eq!(bloom.bigram_count(), 1);
+        assert_eq!(bloom.trigram_count(), 1);
+        assert_eq!(bloom.rejection_count(), 1);
+        assert!(bloom.is_shielded_unigram("fluxboard"));
+        assert!(bloom.bigram_boost(Some("good"), "morning") > 0.0);
+        assert!(bloom.trigram_boost(Some("have"), Some("a"), "great") > 0.0);
+        assert!(bloom.is_rejected("bhai", "bye", 1000));
+
+        let next = bloom.next_word_predictions("a", Some("have"), 3);
+        assert_eq!(next.first().map(|(w, _)| w.as_str()), Some("great"));
     }
 }
