@@ -303,6 +303,108 @@ class PersonalLearningEngine(
     }
 
     /**
+     * Batched commit path: updates L1 unigram, bigram, and style/trigram caches in memory and
+     * persists both Room tables inside a single [writeAsync] job (cutting SQLite lock traffic
+     * and coroutine churn in half compared to separate calls).
+     */
+    fun onWordCommittedBatched(
+        twoWordsBack: String?,
+        previousWord: String?,
+        rawWord: String,
+        atSentenceStart: Boolean = false,
+    ) {
+        if (!isEnabled || isIncognitoOrPassword) return
+        val trimmed = rawWord.trim()
+        if (!isLearnable(trimmed)) return
+
+        val lower = trimmed.lowercase()
+        var persistedUnigramCount: Int? = null
+        if (isLikelyCoreTypo?.invoke(lower) == true && !lexicon.isShielded(lower)) {
+            if (quarantinedTypos.size >= MAX_QUARANTINED && !quarantinedTypos.containsKey(lower)) {
+                quarantinedTypos.clear()
+            }
+            val strikes =
+                quarantinedTypos.compute(lower) { _, count -> (count ?: 0) + 1 } ?: 1
+            if (strikes >= QUARANTINE_STRIKE_THRESHOLD) {
+                quarantinedTypos.remove(lower)
+                persistedUnigramCount = lexicon.recordOccurrence(lower, QUARANTINE_STRIKE_THRESHOLD)
+            }
+        } else {
+            persistedUnigramCount = lexicon.recordOccurrence(lower)
+        }
+
+        val prevTrimmed = previousWord?.trim()
+        val prevLower =
+            if (!prevTrimmed.isNullOrBlank() && isLearnable(prevTrimmed)) {
+                prevTrimmed.lowercase()
+            } else {
+                null
+            }
+        if (prevLower != null) {
+            bigramCache.recordTransition(prevLower, lower)
+        }
+
+        surfaceForms.recordSurfaceForm(trimmed, atSentenceStart = atSentenceStart)
+        if (atSentenceStart) {
+            styleProfile.recordSentenceStartCase(trimmed.firstOrNull()?.isUpperCase() == true)
+        }
+        val bareContraction = bareContractionFor(trimmed)
+        if (bareContraction != null) {
+            styleProfile.recordContractionChoice(bareContraction, usedApostrophe = true)
+        } else if (isBareContractionForm(trimmed)) {
+            styleProfile.recordContractionChoice(trimmed, usedApostrophe = false)
+        }
+        if (!twoWordsBack.isNullOrBlank() &&
+            prevLower != null &&
+            isLearnable(twoWordsBack)
+        ) {
+            trigramCache.recordTransition(twoWordsBack, prevLower, trimmed)
+        }
+        styleSaveDirty.set(true)
+
+        val uniCount = persistedUnigramCount
+        if (uniCount != null || prevLower != null) {
+            writeAsync {
+                val now = System.currentTimeMillis()
+                if (uniCount != null) {
+                    val dbFreq = personalDao.getWord(lower)?.frequency ?: 0
+                    val mergedFreq = maxOf(uniCount, dbFreq + 1).coerceAtMost(255)
+                    if (mergedFreq > uniCount) {
+                        lexicon.recordOccurrence(lower, mergedFreq - uniCount)
+                    }
+                    personalDao.insertOrUpdate(
+                        PersonalWordEntity(
+                            word = lower,
+                            frequency = mergedFreq,
+                            lastUsedTimestamp = now,
+                        ),
+                    )
+                }
+                if (prevLower != null) {
+                    val updated =
+                        personalBigramDao?.incrementBigram(
+                            prev = prevLower,
+                            next = lower,
+                            timestamp = now,
+                        ) ?: 0
+                    if (updated == 0) {
+                        personalBigramDao?.upsertBigram(
+                            PersonalBigramEntity(
+                                previousWord = prevLower,
+                                nextWord = lower,
+                                count = 1,
+                                lastUsedTimestamp = now,
+                            ),
+                        )
+                    }
+                }
+            }
+        } else {
+            scheduleStyleSave()
+        }
+    }
+
+    /**
      * Records Bloom v2 style signals (surface casing, elongations, trigram transitions,
      * contraction habits) alongside standard learning.
      */

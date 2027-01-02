@@ -134,8 +134,13 @@ class PredictionEngine
             if (languageModel is BigramLanguageModel) {
                 languageModel.personalBigramCache = personalLearningEngine.bigramCache
             }
-            personalLearningEngine.isLikelyCoreTypo = {
-                spellingCorrector.isLikelyTypoOfHighFreqCoreWord(it)
+            personalLearningEngine.isLikelyCoreTypo = { word ->
+                // Skip legacy Kotlin trie DFS when the legacy dictionary is not loaded (Rust active).
+                if (isReadyForTouch()) {
+                    spellingCorrector.isLikelyTypoOfHighFreqCoreWord(word)
+                } else {
+                    false
+                }
             }
             personalLearningEngine.onMemoryMutated = {
                 syncMemoryVaultAsync()
@@ -590,6 +595,27 @@ class PredictionEngine
                 if (normalized.any { it.isWhitespace() }) return@withContext
                 personalLearningEngine.onUnigramCommitted(normalized)
             }
+
+        /**
+         * Single-dispatch learning entry for a committed word: updates L1 caches and batches
+         * unigram + bigram Room persistence into one background write instead of 3 coroutines.
+         */
+        suspend fun learnWordAndBigram(
+            previousWord: String?,
+            word: String,
+            twoWordsBack: String? = null,
+            atSentenceStart: Boolean = false,
+        ) = withContext(Dispatchers.IO) {
+            if (word.isBlank() || word.length > 30) return@withContext
+            val normalized = word.lowercase().trim()
+            if (normalized.any { it.isWhitespace() }) return@withContext
+            personalLearningEngine.onWordCommittedBatched(
+                twoWordsBack = twoWordsBack,
+                previousWord = previousWord,
+                rawWord = word,
+                atSentenceStart = atSentenceStart,
+            )
+        }
 
         suspend fun learnBigram(
             previousWord: String,

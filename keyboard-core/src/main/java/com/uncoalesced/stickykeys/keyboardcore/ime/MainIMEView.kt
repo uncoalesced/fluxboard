@@ -24,7 +24,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,6 +68,12 @@ internal fun rememberInterceptingController(
 ): KeyboardController =
     remember(delegate, appModeState) {
         object : KeyboardController {
+            override val phantomSpace
+                get() = delegate.phantomSpace
+
+            override val allowsAutoSpace
+                get() = delegate.allowsAutoSpace
+
             override fun commitText(text: String) = delegate.commitText(text)
 
             override fun setComposingText(text: String) = delegate.setComposingText(text)
@@ -77,6 +82,9 @@ internal fun rememberInterceptingController(
 
             override fun textBeforeCursor(maxChars: Int): String =
                 delegate.textBeforeCursor(maxChars)
+
+            override fun readTextBeforeCursorOrNull(maxChars: Int): String? =
+                delegate.readTextBeforeCursorOrNull(maxChars)
 
             override fun replaceTextBeforeCursor(
                 charCount: Int,
@@ -120,6 +128,33 @@ fun MainIMEView(
     clipboardIMEViewModel: ClipboardIMEViewModel,
     emojiPickerViewModel: EmojiPickerViewModel,
     fileManager: StickerFileManager,
+    onStickerClick: (Sticker) -> Unit,
+    voiceState: StateFlow<VoiceSessionState> = IdleVoiceStateFlow,
+    onMicClick: () -> Unit = {},
+    onVoiceStopClick: () -> Unit = {},
+    onVoiceCancelClick: () -> Unit = {},
+) {
+    MainIMEView(
+        keyboardController = keyboardController,
+        typingViewModel = typingViewModel,
+        clipboardIMEViewModelProvider = { clipboardIMEViewModel },
+        emojiPickerViewModelProvider = { emojiPickerViewModel },
+        fileManagerProvider = { fileManager },
+        onStickerClick = onStickerClick,
+        voiceState = voiceState,
+        onMicClick = onMicClick,
+        onVoiceStopClick = onVoiceStopClick,
+        onVoiceCancelClick = onVoiceCancelClick,
+    )
+}
+
+@Composable
+fun MainIMEView(
+    keyboardController: KeyboardController,
+    typingViewModel: TypingViewModel,
+    clipboardIMEViewModelProvider: () -> ClipboardIMEViewModel,
+    emojiPickerViewModelProvider: () -> EmojiPickerViewModel,
+    fileManagerProvider: () -> StickerFileManager,
     onStickerClick: (Sticker) -> Unit,
     voiceState: StateFlow<VoiceSessionState> = IdleVoiceStateFlow,
     onMicClick: () -> Unit = {},
@@ -250,7 +285,7 @@ fun MainIMEView(
             // light icons while light-ground themes get dark ones.
             val hostView = LocalView.current
             val lightNavBar = StickyKeysTheme.colors.background.luminance() > 0.5f
-            SideEffect {
+            LaunchedEffect(hostView, lightNavBar) {
                 applyLightNavigationBarAppearance(hostView, lightNavBar)
             }
 
@@ -299,11 +334,14 @@ fun MainIMEView(
                                 )
                             }
                             AppMode.EMOJI_PICKER, AppMode.STICKER_PICKER -> {
-                                // One view, two doors. The emoji key lands on Recent and the
-                                // stickers key on the stickers tab, in both cases overriding
-                                // whatever tab was left selected last time. Keyed on entering the
-                                // mode rather than on composition, so scrolling within the picker
-                                // does not reset it.
+                                val emojiPickerViewModel =
+                                    remember(emojiPickerViewModelProvider) {
+                                        emojiPickerViewModelProvider()
+                                    }
+                                val fileManager =
+                                    remember(fileManagerProvider) {
+                                        fileManagerProvider()
+                                    }
                                 LaunchedEffect(Unit) {
                                     if (targetMode == AppMode.STICKER_PICKER) {
                                         emojiPickerViewModel.openAtStickersTab()
@@ -353,6 +391,10 @@ fun MainIMEView(
                                 )
                             }
                             AppMode.EMOJI_SEARCH -> {
+                                val emojiPickerViewModel =
+                                    remember(emojiPickerViewModelProvider) {
+                                        emojiPickerViewModelProvider()
+                                    }
                                 val searchController =
                                     remember(
                                         interceptingController,
@@ -414,6 +456,10 @@ fun MainIMEView(
                                 )
                             }
                             AppMode.CLIPBOARD -> {
+                                val clipboardIMEViewModel =
+                                    remember(clipboardIMEViewModelProvider) {
+                                        clipboardIMEViewModelProvider()
+                                    }
                                 ClipboardIMEView(
                                     viewModel = clipboardIMEViewModel,
                                     onPasteText = { text ->

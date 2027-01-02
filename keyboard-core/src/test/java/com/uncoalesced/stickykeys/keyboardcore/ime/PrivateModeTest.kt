@@ -131,7 +131,7 @@ class PrivateModeTest {
             viewModel.onAutoCorrected("sonething", "something")
             advanceUntilIdle()
 
-            coVerify(exactly = 0) { engine.learnWord(any()) }
+            coVerify(exactly = 0) { engine.learnWordAndBigram(any(), any(), any(), any()) }
         }
 
     @Test
@@ -228,7 +228,7 @@ class PrivateModeTest {
 
             viewModel.onWordFinished("hi")
             advanceUntilIdle()
-            coVerify(exactly = 1) { engine.learnWord("hi") }
+            coVerify(exactly = 1) { engine.learnWordAndBigram(any(), "hi", any(), any()) }
         }
 
     @Test

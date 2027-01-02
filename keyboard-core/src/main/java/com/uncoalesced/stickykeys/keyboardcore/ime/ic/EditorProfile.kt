@@ -5,6 +5,7 @@ import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import com.uncoalesced.stickykeys.keyboardcore.ime.FieldKind
 import com.uncoalesced.stickykeys.keyboardcore.ime.fieldKindFor
+import com.uncoalesced.stickykeys.keyboardcore.ime.isNoSuggestionsField
 import com.uncoalesced.stickykeys.keyboardcore.ime.isTerminalLike
 import com.uncoalesced.stickykeys.keyboardcore.ime.isTypeNull
 import com.uncoalesced.stickykeys.keyboardcore.ime.isUriOrEmailOrCode
@@ -44,6 +45,7 @@ data class EditorProfile(
     val fieldKind: FieldKind,
     val isTypeNull: Boolean,
     val isUriOrEmailOrCode: Boolean,
+    val isNoSuggestions: Boolean = false,
     val noPersonalizedLearning: Boolean,
     val supportsComposing: Boolean,
     val supportsAutoSpace: Boolean,
@@ -124,6 +126,7 @@ data class EditorProfile(
                     fieldKind = FieldKind.NORMAL,
                     isTypeNull = true,
                     isUriOrEmailOrCode = false,
+                    isNoSuggestions = false,
                     noPersonalizedLearning = false,
                     supportsComposing = false,
                     supportsAutoSpace = false,
@@ -138,6 +141,7 @@ data class EditorProfile(
             val fieldKind = fieldKindFor(inputType)
             val typeNull = isTypeNull(inputType)
             val uriEmailCode = isUriOrEmailOrCode(inputType)
+            val noSuggestions = isNoSuggestionsField(inputType)
             val noLearning = (imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
             val sensitive = fieldKind.isSensitive
             val quirkClass =
@@ -159,10 +163,12 @@ data class EditorProfile(
                 fieldKind = fieldKind,
                 isTypeNull = typeNull,
                 isUriOrEmailOrCode = uriEmailCode,
+                isNoSuggestions = noSuggestions,
                 noPersonalizedLearning = noLearning,
                 supportsComposing = allowComposing,
                 supportsAutoSpace = allowComposing && !sensitive,
-                supportsAutoCorrect = allowComposing && !sensitive && !uriEmailCode,
+                supportsAutoCorrect =
+                    allowComposing && !sensitive && !uriEmailCode && !noSuggestions,
                 isSensitive = sensitive,
             )
         }

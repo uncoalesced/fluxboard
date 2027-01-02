@@ -297,7 +297,7 @@ class WordContextTest {
             viewModel.onWordAbandoned()
             advanceUntilIdle()
 
-            coVerify(exactly = 0) { engine.learnWord(any()) }
+            coVerify(exactly = 0) { engine.learnWordAndBigram(any(), any(), any(), any()) }
             assertEquals("", viewModel.getCurrentWord())
         }
 
@@ -310,7 +310,7 @@ class WordContextTest {
             viewModel.onWordFinished("hi")
             advanceUntilIdle()
 
-            coVerify(exactly = 1) { engine.learnWord("hi") }
+            coVerify(exactly = 1) { engine.learnWordAndBigram(any(), "hi", any(), any()) }
         }
 
     @Test
@@ -326,7 +326,7 @@ class WordContextTest {
             viewModel.onSymbolCommitted(".")
             advanceUntilIdle()
 
-            coVerify(exactly = 0) { engine.learnWord(any()) }
+            coVerify(exactly = 0) { engine.learnWordAndBigram(any(), any(), any(), any()) }
             assertEquals("", viewModel.getCurrentWord())
         }
 

@@ -164,7 +164,7 @@ class EnterLearningTest {
             viewModel.onWordAbandoned()
             advanceUntilIdle()
 
-            coVerify(exactly = 0) { engine.learnWord(any()) }
+            coVerify(exactly = 0) { engine.learnWordAndBigram(any(), any(), any(), any()) }
         }
 
     @Test
@@ -178,11 +178,11 @@ class EnterLearningTest {
             viewModel.onKeyPressed("x")
             viewModel.onWordFinished("")
             advanceUntilIdle()
-            coVerify(exactly = 0) { engine.learnWord(any()) }
+            coVerify(exactly = 0) { engine.learnWordAndBigram(any(), any(), any(), any()) }
 
             viewModel.onWordFinished("hello")
             advanceUntilIdle()
-            coVerify(exactly = 1) { engine.learnWord("hello") }
+            coVerify(exactly = 1) { engine.learnWordAndBigram(any(), "hello", any(), any()) }
         }
 
     // --- auto-capitalize on credential fields ------------------------------------------------

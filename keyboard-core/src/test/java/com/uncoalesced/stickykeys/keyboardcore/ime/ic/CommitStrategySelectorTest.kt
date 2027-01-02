@@ -143,13 +143,12 @@ class CommitStrategySelectorTest {
     }
 
     @Test
-    fun `URI, email, and no-suggestions fields select TerminalLiteralStrategy as non-sensitive`() {
+    fun `URI, email, and filter fields select TerminalLiteralStrategy as non-sensitive`() {
         val types =
             listOf(
                 InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
                 InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
                 InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
-                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
                 InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_FILTER,
             )
         types.forEach { type ->
@@ -162,6 +161,19 @@ class CommitStrategySelectorTest {
             assertFalse(profile.supportsComposing)
             assertFalse(profile.supportsAutoCorrect)
         }
+    }
+
+    @Test
+    fun `NO_SUGGESTIONS prose disables auto-commit without blocking strip predictions`() {
+        val type = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        val (profile, strategy) =
+            selector.select(editorInfo(pkg = "com.example.notes", inputType = type))
+        assertEquals(EditorQuirkClass.STANDARD, profile.quirkClass)
+        assertTrue(strategy is StandardComposingStrategy)
+        assertFalse(profile.isUriOrEmailOrCode)
+        assertFalse(profile.isSensitive)
+        assertTrue(profile.isNoSuggestions)
+        assertFalse(profile.supportsAutoCorrect)
     }
 
     private fun editorInfo(

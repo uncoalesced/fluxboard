@@ -179,23 +179,48 @@ class SensitiveFieldTest {
         }
 
     @Test
-    fun `URL, email and no-suggestion fields are literal, and not sensitive`() {
+    fun `URL, email and filter are literal while NO_SUGGESTIONS disables auto-commit`() {
         val text = InputType.TYPE_CLASS_TEXT
         listOf(
             text or InputType.TYPE_TEXT_VARIATION_URI,
             text or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
             text or InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
-            text or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
+            text or InputType.TYPE_TEXT_VARIATION_FILTER,
         ).forEach { type ->
             assertTrue("$type should be literal", isLiteralField(type))
             assertEquals(FieldKind.NORMAL, fieldKindFor(type))
         }
+        val noSuggestions = text or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        assertTrue("NO_SUGGESTIONS sets noAutoCommit flag", isNoSuggestionsField(noSuggestions))
+        assertTrue("NO_SUGGESTIONS prose is not literal", !isLiteralField(noSuggestions))
+        assertEquals(FieldKind.NORMAL, fieldKindFor(noSuggestions))
+
         listOf(
             text,
             text or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES,
             InputType.TYPE_CLASS_NUMBER,
-        ).forEach { type -> assertTrue("$type is not literal", !isLiteralField(type)) }
+        ).forEach { type ->
+            assertTrue("$type is not literal", !isLiteralField(type))
+            assertTrue("$type is not no-suggestions", !isNoSuggestionsField(type))
+        }
     }
+
+    @Test
+    fun `a noAutoCommit field suppresses auto-commit but still serves strip suggestions`() =
+        runTest(dispatcher) {
+            io.mockk.coEvery { engine.getNextWordSuggestions("hello") } returns
+                listOf("there", "friend")
+            viewModel.onInputStarted(initialCapsMode = 0, noAutoCommit = true)
+
+            "helo".forEach { viewModel.onKeyPressed(it.toString()) }
+            assertNull(viewModel.getAutoCorrectionFor("helo"))
+            coVerify(exactly = 0) { engine.getAutoCorrection(any(), any(), any(), any()) }
+
+            viewModel.onSpacePressed()
+            viewModel.onWordAccepted("hello")
+            advanceUntilIdle()
+            assertEquals(listOf("there", "friend"), viewModel.suggestions.value)
+        }
 
     @Test
     fun `a literal field gets no autocorrect, no suggestions and learns nothing`() =
@@ -211,6 +236,7 @@ class SensitiveFieldTest {
             assertTrue(viewModel.suggestions.value.isEmpty())
             coVerify(exactly = 0) { engine.getAutoCorrection(any(), any(), any(), any()) }
             coVerify(exactly = 0) { engine.learnWord(any()) }
+            coVerify(exactly = 0) { engine.learnWordAndBigram(any(), any(), any(), any()) }
             assertEquals(FieldKind.NORMAL, viewModel.fieldKind.value)
         }
 

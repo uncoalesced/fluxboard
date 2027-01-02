@@ -17,7 +17,6 @@ import com.uncoalesced.stickykeys.keyboardcore.domain.decoder.DecodeMode
 import com.uncoalesced.stickykeys.keyboardcore.domain.decoder.DecodeOptions
 import com.uncoalesced.stickykeys.keyboardcore.domain.decoder.DecodeRequest
 import com.uncoalesced.stickykeys.keyboardcore.domain.decoder.DecodeResponse
-import com.uncoalesced.stickykeys.keyboardcore.domain.decoder.DecodeTapSample
 import com.uncoalesced.stickykeys.keyboardcore.domain.decoder.DecoderEngine
 import com.uncoalesced.stickykeys.keyboardcore.domain.decoder.KotlinBloomDecoderEngine
 import com.uncoalesced.stickykeys.keyboardcore.domain.decoder.PrivacyMode
@@ -51,6 +50,16 @@ data class UndoAction(
     val corrected: String,
     val priorWord: String? = null,
     val suffix: String = " ",
+)
+
+/**
+ * Single-pass word-boundary decode outcome carried from Space/punctuation evaluation into
+ * commit handling so `offerCorrectionsOrPredict` never issues a redundant (or wrong-mode)
+ * decode call.
+ */
+data class BoundaryDecodeOutcome(
+    val autoCommit: String? = null,
+    val declinedOffers: List<String> = emptyList(),
 )
 
 @HiltViewModel
@@ -108,7 +117,7 @@ class TypingViewModel
         private val autoCorrectPolicy = AutoCorrectPolicy()
         private val kotlinDecoderEngine: DecoderEngine =
             KotlinBloomDecoderEngine(predictionEngine)
-        private val decodeCoordinator = DecodeCoordinator(kotlinEngine = kotlinDecoderEngine)
+        private var decodeCoordinator = DecodeCoordinator(kotlinEngine = kotlinDecoderEngine)
 
         @Volatile
         private var rustDecoderEngine: RustDecoderEngine? = null
@@ -125,6 +134,10 @@ class TypingViewModel
             viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching { engine.warmup(localeTag) }
                 if (engine.isReadyForTouch()) {
+                    runCatching {
+                        predictionEngine.initializePersonalOnly()
+                        engine.hydrateBloomFrom(predictionEngine.personalLearningEngine)
+                    }
                     android.util.Log.i(
                         "FluxBoardDecoder",
                         "RustDecoderEngine active for locale=$localeTag",
@@ -139,6 +152,14 @@ class TypingViewModel
             }
         }
 
+        /** Syncs keyboard geometry centroids into the native decoder for tap & glide scoring. */
+        fun syncNativeKeyLayout(keyCentroids: Map<Char, Pair<Float, Float>>) {
+            if (keyCentroids.isEmpty()) return
+            val engine = rustDecoderEngine ?: return
+            if (!engine.isReadyForTouch()) return
+            engine.syncKeyLayout(keyCentroids)
+        }
+
         /** Detaches the native Rust decoder engine cleanly (e.g. on service teardown). */
         fun detachNativeDecoderEngine() {
             predictionEngine.personalLearningEngine.onNativeBloomCleared = null
@@ -146,8 +167,32 @@ class TypingViewModel
             rustDecoderEngine = null
         }
 
+        /**
+         * Test/internal hook allowing unit tests to inject a fake native [DecoderEngine]
+         * without requiring JNI library loading on the JVM.
+         */
+        internal fun attachDecoderEngineForTest(
+            engine: DecoderEngine?,
+            decodeDispatcher: kotlinx.coroutines.CoroutineDispatcher? = null,
+        ) {
+            if (decodeDispatcher != null) {
+                decodeCoordinator =
+                    DecodeCoordinator(
+                        kotlinEngine = kotlinDecoderEngine,
+                        nativeEngine = engine,
+                        decodeDispatcher = decodeDispatcher,
+                    )
+            } else {
+                decodeCoordinator.attachNativeEngine(engine)
+            }
+            nativeDecoderOverrideForTest = engine
+        }
+
+        @Volatile
+        private var nativeDecoderOverrideForTest: DecoderEngine? = null
+
         private fun isNativeDecoderActive(): Boolean {
-            val engine = rustDecoderEngine ?: return false
+            val engine = rustDecoderEngine ?: nativeDecoderOverrideForTest ?: return false
             return decodeCoordinator.useNativeDecoder && engine.isReadyForTouch()
         }
 
@@ -282,49 +327,6 @@ class TypingViewModel
             return entry
         }
 
-        /** Runtime toggle routing [decodeRequest] / [preemptiveWarm] to the native decoder. */
-        fun setUseNativeDecoder(enabled: Boolean) {
-            decodeCoordinator.useNativeDecoder = enabled
-        }
-
-        /** Cancels any in-flight request on the confined decode lane. */
-        fun cancelPendingDecode() {
-            decodeCoordinator.cancelActive()
-        }
-
-        /** Lightweight finger-down warm-up hint dispatched off Main on the decode lane. */
-        fun preemptiveWarm(firstChar: Char?) {
-            if (_fieldKind.value.isSensitive || literalField) return
-            val ctx =
-                ContextSequence(
-                    previousWord = previousWord,
-                    twoWordsBack = twoWordsBack,
-                    textBeforeCaret = textTail.ifEmpty { null },
-                    atSentenceStart = atSentenceStart,
-                )
-            viewModelScope.launch {
-                decodeCoordinator.preemptiveWarm(ctx, firstChar)
-            }
-        }
-
-        /** Runs an immutable [DecodeRequest] through the confined [DecodeCoordinator]. */
-        suspend fun decodeRequest(request: DecodeRequest): DecodeResponse {
-            val effectivePrivacy =
-                when {
-                    request.privacyMode == PrivacyMode.SENSITIVE_PASSWORD ||
-                        _fieldKind.value.isSensitive -> PrivacyMode.SENSITIVE_PASSWORD
-                    incognitoState.active.value -> PrivacyMode.INCOGNITO
-                    else -> request.privacyMode
-                }
-            return decodeCoordinator.decode(
-                request.copy(
-                    sessionId = _inputSession.value,
-                    generation = generation,
-                    privacyMode = effectivePrivacy,
-                ),
-            )
-        }
-
         /** Evaluates [AutoCorrectPolicy] purely against live ViewModel gates. */
         fun evaluateAutoCorrectPolicy(
             response: DecodeResponse,
@@ -336,7 +338,8 @@ class TypingViewModel
                 response = response,
                 context =
                     PolicyContext(
-                        autoCorrectEnabled = keyboardPreferences.autoCorrectEnabled.value,
+                        autoCorrectEnabled =
+                            keyboardPreferences.autoCorrectEnabled.value && !noAutoCommitField,
                         isSensitiveOrLiteral = _fieldKind.value.isSensitive || literalField,
                         isRevertedVerbatim = isRevertedVerbatim,
                         isComposingPreviewAllowed = isComposingPreviewAllowed,
@@ -562,6 +565,10 @@ class TypingViewModel
                 val engine = rustDecoderEngine ?: return@launch
                 runCatching { engine.warmup(variant.tag) }
                 if (engine.isReadyForTouch()) {
+                    runCatching {
+                        predictionEngine.initializePersonalOnly()
+                        engine.hydrateBloomFrom(predictionEngine.personalLearningEngine)
+                    }
                     android.util.Log.i(
                         "FluxBoardDecoder",
                         "RustDecoderEngine active for locale=${variant.tag}",
@@ -596,8 +603,12 @@ class TypingViewModel
 
         /** The caret sits after a sentence end ("Hello. |"), or at the start of the field. */
         private fun pastSentenceEnd(): Boolean {
-            val last = textTail.trimEnd(' ').lastOrNull() ?: return true
-            return last in SENTENCE_ENDINGS || last == '\n'
+            val trimmed = textTail.trimEnd()
+            if (trimmed.isEmpty()) return false
+            val last = trimmed.last()
+            if (last == '!' || last == '?') return true
+            if (last != '.') return false
+            return capsModeAt("$trimmed ", InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) != 0
         }
 
         /**
@@ -640,10 +651,16 @@ class TypingViewModel
         private var hostNoLearning = false
 
         /**
-         * A URL, email or no-suggestions field: text the user means letter for letter. No
-         * autocorrect, key swap, suggestions or learning, but not sensitive -- see [isLiteralField].
+         * A URL, email, terminal, or `TYPE_NULL` field: text the user means letter for letter.
+         * No autocorrect, key swap, suggestions or learning, but not sensitive.
          */
         private var literalField = false
+
+        /**
+         * A prose field carrying `TYPE_TEXT_FLAG_NO_SUGGESTIONS`: disables automatic autocorrect
+         * commits on Space while keeping non-intrusive strip suggestions and next-word prediction.
+         */
+        private var noAutoCommitField = false
 
         init {
             // The switch can be thrown from the keyboard mid-sentence or from the settings
@@ -667,10 +684,12 @@ class TypingViewModel
             enterAction: Int = EditorInfo.IME_ACTION_UNSPECIFIED,
             literalField: Boolean = false,
             numpadColumn: List<String>? = null,
+            noAutoCommit: Boolean = false,
         ) {
             _resizeMode.value = false
             _numpadColumn.value = numpadColumn
             this.literalField = literalField
+            this.noAutoCommitField = noAutoCommit || literalField
             backspacedWord = null
             currentWord = ""
             currentNumericToken = ""
@@ -745,6 +764,9 @@ class TypingViewModel
             detectedFieldKind = FieldKind.NORMAL
             hostNoLearning = false
             literalField = false
+            noAutoCommitField = false
+            twoWordsBack = null
+            previousWord = null
             synchronized(currentWordTouches) {
                 currentWordTouches.clear()
             }
@@ -853,10 +875,7 @@ class TypingViewModel
                             "RustDecoderEngine served live glide decode",
                         )
                     }
-                    if (!resp.metadata.degraded &&
-                        !resp.metadata.usedFallback &&
-                        resp.candidates.isNotEmpty()
-                    ) {
+                    if (!resp.metadata.degraded && !resp.metadata.usedFallback) {
                         return resp.candidates.map { it.text }
                     }
                 }
@@ -910,10 +929,15 @@ class TypingViewModel
             // where the user is already looking turns a wrong guess into one tap instead of
             // deleting a word and gliding again. This is what the decoder keeps five
             // candidates *for*; without it they were computed and thrown away.
-            _suggestions.value = alternatives.filter { it != word }.take(MAX_STRIP_SUGGESTIONS)
+            val runnersUp = alternatives.filter { it != word }.take(MAX_STRIP_SUGGESTIONS)
             lastGlideCommit = word
             lastGlideGeneration = generation
             lastGlideStroke = stroke
+            if (runnersUp.isNotEmpty()) {
+                _suggestions.value = runnersUp
+            } else {
+                updateSuggestions()
+            }
         }
 
         private var lastGlideCommit: String? = null
@@ -1035,10 +1059,33 @@ class TypingViewModel
         ) {
             typingStats.recordWord()
             clipChipTracker.onWordFinished()
-            if (incognitoState.active.value || literalField) return
+            if (_fieldKind.value.isSensitive || literalField) return
             val prev = previousWord
             val twoBack = twoWordsBack
             val wasSentenceStart = atSentenceStartBeforeKey
+
+            // Update transient in-session sentence context even in IME_FLAG_NO_PERSONALIZED_LEARNING
+            // fields (read-only next-word predictions stay functional without persisting a single byte).
+            // Cleared on onInputStarted/onInputFinished; never written to disk or Rust BloomOverlay.
+            if (updateContext) {
+                if (word.contains(' ')) {
+                    val parts = word.trim().split(' ').filter { it.isNotBlank() }
+                    if (parts.isEmpty()) return
+                    var t2 = twoBack
+                    var p = prev
+                    for (part in parts) {
+                        t2 = p
+                        p = part.lowercase()
+                    }
+                    twoWordsBack = t2
+                    previousWord = p
+                } else {
+                    twoWordsBack = prev
+                    previousWord = word.lowercase()
+                }
+            }
+
+            if (incognitoState.active.value) return
             rustDecoderEngine?.recordCommit(
                 word = word,
                 prevWord = prev,
@@ -1048,30 +1095,15 @@ class TypingViewModel
             if (word.contains(' ')) {
                 val parts = word.trim().split(' ').filter { it.isNotBlank() }
                 if (parts.isEmpty()) return
-                if (updateContext) {
-                    var t2 = twoBack
-                    var p = prev
-                    for (part in parts) {
-                        val lowerPart = part.lowercase()
-                        t2 = p
-                        p = lowerPart
-                    }
-                    twoWordsBack = t2
-                    previousWord = p
-                }
                 viewModelScope.launch {
                     var bt2 = twoBack
                     var bp = prev
                     var first = true
                     for (part in parts) {
-                        predictionEngine.learnWord(part)
-                        if (!bp.isNullOrBlank()) {
-                            predictionEngine.learnBigram(bp, part)
-                        }
-                        predictionEngine.learnStyleSignals(
-                            twoWordsBack = bt2,
+                        predictionEngine.learnWordAndBigram(
                             previousWord = bp,
-                            rawWord = part,
+                            word = part,
+                            twoWordsBack = bt2,
                             atSentenceStart = first && wasSentenceStart,
                         )
                         first = false
@@ -1081,19 +1113,11 @@ class TypingViewModel
                 }
                 return
             }
-            if (updateContext) {
-                twoWordsBack = prev
-                previousWord = word.lowercase()
-            }
             viewModelScope.launch {
-                predictionEngine.learnWord(word)
-                if (!prev.isNullOrBlank()) {
-                    predictionEngine.learnBigram(prev, word)
-                }
-                predictionEngine.learnStyleSignals(
-                    twoWordsBack = twoBack,
+                predictionEngine.learnWordAndBigram(
                     previousWord = prev,
-                    rawWord = word,
+                    word = word,
+                    twoWordsBack = twoBack,
                     atSentenceStart = wasSentenceStart,
                 )
             }
@@ -1390,7 +1414,7 @@ class TypingViewModel
         internal fun canDeleteLocally(): Boolean =
             lastGlideCommit == null &&
                 undoCoordinator.current() == null &&
-                currentWord.length >= 2 &&
+                currentWord.isNotEmpty() &&
                 textTail.isNotEmpty()
 
         internal fun localLastTwoChars(): String = textTail.takeLast(2)
@@ -1600,16 +1624,45 @@ class TypingViewModel
         }
 
         /**
+         * Refreshes strip suggestions (next-word predictions when no word is in progress),
+         * e.g. after Space following a comma or closing bracket.
+         */
+        fun refreshSuggestions() {
+            updateSuggestions()
+        }
+
+        /**
+         * Updates transient in-memory next-word context when the host editor declined
+         * `getTextBeforeCursor` (returning `null`). Deliberately performs NO dictionary write
+         * and NO destructive rewrite -- read-only next-word suggestions only.
+         */
+        fun onUnansweredEditorWordEnded(localWord: String) {
+            currentWord = ""
+            if (_fieldKind.value.isSensitive || literalField || localWord.isBlank()) {
+                updateSuggestions()
+                return
+            }
+            twoWordsBack = previousWord
+            previousWord = localWord.lowercase()
+            updateSuggestions()
+        }
+
+        /**
          * Learns a word the user kept as-is (no correction applied).
          *
          * [offerCorrections] is true only when a space ended the word, because only then does
          * the text end in exactly "word " -- the span a tapped offer replaces.
+         *
+         * [precomputedOffers], when non-null, carries the declined spelling offers already
+         * evaluated by [evaluateBoundaryWord] on the same Space press, avoiding a second JNI
+         * decode call and ensuring valid words proceed straight to next-word prediction.
          */
         fun onWordAccepted(
             word: String,
             offerCorrections: Boolean = false,
             touchesSnapshot: List<TouchPoint>? = null,
             updateContext: Boolean = true,
+            precomputedOffers: List<String>? = null,
         ) {
             if (word.isNotBlank()) {
                 val touches = touchesSnapshot ?: consumeWordTouches()
@@ -1626,17 +1679,13 @@ class TypingViewModel
                 val priorWordBeforeLearn = previousWord
                 learn(word, updateContext = updateContext)
                 if (offerCorrections && !_fieldKind.value.isSensitive && !literalField) {
-                    offerCorrectionsOrPredict(word, priorWordBeforeLearn)
+                    if (precomputedOffers != null) {
+                        applyOffersOrPredict(word, priorWordBeforeLearn, precomputedOffers)
+                    } else {
+                        offerCorrectionsOrPredict(word, priorWordBeforeLearn)
+                    }
                     return
                 }
-                // The word just became the context, so ask what usually follows it. This is the
-                // exact moment issue #17 describes: a word finished, space pressed, and a strip
-                // that had nothing to say because the completion path short-circuits on an empty
-                // prefix before it ever consults the context.
-                //
-                // Here rather than inside `learn` on purpose. A glide also learns, and it fills
-                // the strip with its own losing readings straight afterwards -- a refresh hidden
-                // in `learn` would dispatch under the same generation token and overwrite them.
                 if (updateContext) {
                     updateSuggestions()
                 }
@@ -1647,13 +1696,31 @@ class TypingViewModel
             }
         }
 
+        private fun applyOffersOrPredict(
+            word: String,
+            priorWord: String?,
+            offers: List<String>,
+        ) {
+            if (offers.isEmpty()) {
+                clearOfferedCorrections()
+                updateSuggestions()
+                return
+            }
+            _suggestions.value = offers.take(MAX_STRIP_SUGGESTIONS)
+            lastOfferedWord = word
+            lastOfferedWordForOverride = word
+            lastOfferedCorrections = offers
+            lastOfferedPriorWord = priorWord
+            lastOfferedGeneration = generation
+        }
+
         /**
          * Puts the corrections autocorrect declined for [word] in the strip, or the ordinary
          * next-word predictions when there are none.
          *
-         * Restraint (roadmap 4R.3) means "helo" is no longer rewritten to "help", but the user
-         * should still be one tap from either "help" or "hello". A tap replaces "helo " the way
-         * a tapped glide alternative replaces the glided word; see [consumeOfferedWord].
+         * Uses [DecodeMode.TAP] + [AutoCorrectPolicy] (never [DecodeMode.COMPLETION], which
+         * returns prefix extensions of already-finished valid words and blocks next-word
+         * prediction).
          */
         private fun offerCorrectionsOrPredict(
             word: String,
@@ -1667,7 +1734,7 @@ class TypingViewModel
                             DecodeRequest(
                                 sessionId = _inputSession.value,
                                 generation = token,
-                                mode = DecodeMode.COMPLETION,
+                                mode = DecodeMode.TAP,
                                 typedText = word,
                                 context =
                                     ContextSequence(
@@ -1679,16 +1746,27 @@ class TypingViewModel
                                 options =
                                     DecodeOptions(
                                         maxCandidates = MAX_STRIP_SUGGESTIONS,
-                                        autoCorrectEnabled = false,
+                                        autoCorrectEnabled = true,
                                         localeTag = _englishVariant.value.tag,
                                     ),
                             )
                         val resp = decodeCoordinator.decode(req)
-                        if (!resp.metadata.degraded &&
-                            !resp.metadata.usedFallback &&
-                            resp.candidates.isNotEmpty()
-                        ) {
-                            resp.candidates.map { it.text }
+                        if (!resp.metadata.degraded && !resp.metadata.usedFallback) {
+                            when (
+                                val decision =
+                                    evaluateAutoCorrectPolicy(
+                                        response = resp,
+                                        typedText = word,
+                                        isRevertedVerbatim =
+                                            predictionEngine.isReverted(word.lowercase()),
+                                    )
+                            ) {
+                                is PolicyDecision.OfferInStrip ->
+                                    decision.candidates
+                                        .map { it.replacementText }
+                                        .filter { !it.equals(word, ignoreCase = true) }
+                                else -> emptyList()
+                            }
                         } else {
                             predictionEngine.getCorrectionOffers(word)
                         }
@@ -1698,17 +1776,7 @@ class TypingViewModel
                 if (token != generation || _fieldKind.value.isSensitive || literalField) {
                     return@launch
                 }
-                if (offers.isEmpty()) {
-                    clearOfferedCorrections()
-                    updateSuggestions()
-                    return@launch
-                }
-                _suggestions.value = offers.take(MAX_STRIP_SUGGESTIONS)
-                lastOfferedWord = word
-                lastOfferedWordForOverride = word
-                lastOfferedCorrections = offers
-                lastOfferedPriorWord = priorWord
-                lastOfferedGeneration = generation
+                applyOffersOrPredict(word, priorWord, offers)
             }
         }
 
@@ -1738,19 +1806,20 @@ class TypingViewModel
         }
 
         /**
-         * Autocorrect lookup against an explicit word, so it cannot race [currentWord].
-         * [startsClause] is read from the editor by the caller; see `startsClause`.
+         * Single-pass word-boundary evaluation returning both an optional auto-commit replacement
+         * and any declined spelling offers, eliminating a second decode on Space.
          */
-        suspend fun getAutoCorrectionFor(
+        suspend fun evaluateBoundaryWord(
             word: String,
             startsClause: Boolean = false,
             touchesSnapshot: List<TouchPoint>? = null,
-        ): String? {
-            // Never on a secret, for two separate reasons: the lookup itself puts the password
-            // through the dictionary, and a correction that fired would silently rewrite what
-            // the user typed into a field where they cannot see it to check.
-            if (_fieldKind.value.isSensitive || literalField) return null
-            if (word.isBlank() || !keyboardPreferences.autoCorrectEnabled.value) return null
+        ): BoundaryDecodeOutcome {
+            if (_fieldKind.value.isSensitive || literalField || word.isBlank()) {
+                return BoundaryDecodeOutcome()
+            }
+            if (!keyboardPreferences.autoCorrectEnabled.value) {
+                return BoundaryDecodeOutcome()
+            }
             val touches =
                 touchesSnapshot ?: synchronized(currentWordTouches) { currentWordTouches.toList() }
             if (isNativeDecoderActive()) {
@@ -1769,15 +1838,7 @@ class TypingViewModel
                             ),
                         inputHistory =
                             DecodeInputHistory(
-                                taps =
-                                    touches.map {
-                                        DecodeTapSample(
-                                            char = it.char,
-                                            normalizedX = it.normalizedX,
-                                            normalizedY = it.normalizedY,
-                                            timestampMs = it.timestamp,
-                                        )
-                                    },
+                                taps = emptyList(),
                                 rawTouches = touches,
                             ),
                         privacyMode = effectivePrivacyMode(),
@@ -1800,19 +1861,50 @@ class TypingViewModel
                             isRevertedVerbatim = predictionEngine.isReverted(word.lowercase()),
                         )
                     return when (decision) {
-                        is PolicyDecision.AutoCommit -> decision.candidate.replacementText
-                        else -> null
+                        is PolicyDecision.AutoCommit ->
+                            BoundaryDecodeOutcome(autoCommit = decision.candidate.replacementText)
+                        is PolicyDecision.OfferInStrip ->
+                            BoundaryDecodeOutcome(
+                                declinedOffers =
+                                    decision.candidates
+                                        .map { it.replacementText }
+                                        .filter { !it.equals(word, ignoreCase = true) },
+                            )
+                        else -> BoundaryDecodeOutcome()
                     }
                 }
             }
-            return predictionEngine.getAutoCorrection(
-                word,
-                previousWord,
-                startsClause,
-                touches,
-                twoWordsBack,
-            )
+            if (noAutoCommitField) {
+                return BoundaryDecodeOutcome(
+                    declinedOffers = predictionEngine.getCorrectionOffers(word),
+                )
+            }
+            val corrected =
+                predictionEngine.getAutoCorrection(
+                    word,
+                    previousWord,
+                    startsClause,
+                    touches,
+                    twoWordsBack,
+                )
+            return if (corrected != null) {
+                BoundaryDecodeOutcome(autoCommit = corrected)
+            } else {
+                BoundaryDecodeOutcome(
+                    declinedOffers = predictionEngine.getCorrectionOffers(word),
+                )
+            }
         }
+
+        /**
+         * Autocorrect lookup against an explicit word, so it cannot race [currentWord].
+         * [startsClause] is read from the editor by the caller; see `startsClause`.
+         */
+        suspend fun getAutoCorrectionFor(
+            word: String,
+            startsClause: Boolean = false,
+            touchesSnapshot: List<TouchPoint>? = null,
+        ): String? = evaluateBoundaryWord(word, startsClause, touchesSnapshot).autoCommit
 
         fun onAutoCorrected(
             original: String,
@@ -1852,6 +1944,7 @@ class TypingViewModel
                 )
             }
             learn(corrected)
+            updateSuggestions()
         }
 
         /**
@@ -1880,7 +1973,8 @@ class TypingViewModel
                 revertLearnedWords(undoneAction.priorWord, undoneAction.corrected)
             }
             keep(original)
-            previousWord = original
+            previousWord = original.lowercase()
+            updateSuggestions()
         }
 
         /**
@@ -2087,6 +2181,7 @@ class TypingViewModel
             // caret is no longer in, and ranking the next word off it is worse than having no
             // context at all.
             previousWord = precedingWord(textBeforeCursor)
+            twoWordsBack = twoWordsBackOf(textBeforeCursor)
             // Anything in flight was computed against text that has since moved.
             generation++
             clearUndoState()
@@ -2257,10 +2352,7 @@ class TypingViewModel
                                                 ),
                                         ),
                                     )
-                                if (!resp.metadata.degraded &&
-                                    !resp.metadata.usedFallback &&
-                                    resp.candidates.isNotEmpty()
-                                ) {
+                                if (!resp.metadata.degraded && !resp.metadata.usedFallback) {
                                     resp.candidates.map { it.text }
                                 } else {
                                     predictionEngine.getNextWordSuggestions(
@@ -2293,10 +2385,7 @@ class TypingViewModel
                                             ),
                                     ),
                                 )
-                            if (!resp.metadata.degraded &&
-                                !resp.metadata.usedFallback &&
-                                resp.candidates.isNotEmpty()
-                            ) {
+                            if (!resp.metadata.degraded && !resp.metadata.usedFallback) {
                                 resp.candidates.map { it.text }
                             } else {
                                 predictionEngine.getSuggestions(prefix, previousWord)

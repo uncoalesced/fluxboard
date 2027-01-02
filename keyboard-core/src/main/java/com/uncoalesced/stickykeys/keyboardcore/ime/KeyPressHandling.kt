@@ -55,7 +55,7 @@ internal fun handleKeyPress(
             // Binder IPC altogether.
             if (viewModel.canDeleteLocally()) {
                 val deleteLen = backspaceLengthFor(viewModel.localLastTwoChars())
-                if (deleteLen in 1 until viewModel.getCurrentWord().length) {
+                if (deleteLen in 1..viewModel.getCurrentWord().length) {
                     phantomSpace?.reset()
                     viewModel.onDeleteLocal(deleteLen)
                     controller.deleteBefore(deleteLen)
@@ -166,23 +166,13 @@ internal fun handleKeyPress(
             setMode(sentenceStartMode(viewModel, currentMode))
         }
         "SPACE" -> {
-            // Read from the editor, not from the running buffer, and read before the space is
-            // committed so the word is still the last thing before the caret. A field that
-            // filtered the keystrokes out reports nothing here, which is exactly right: it
-            // has no word to correct and none to learn.
-            val textBefore = controller.textBeforeCursor(WORD_CONTEXT_CHARS)
+            val rawTextBefore = controller.readTextBeforeCursorOrNull(WORD_CONTEXT_CHARS)
+            val textBefore = rawTextBefore ?: ""
+            val localFallbackWord = if (rawTextBefore == null) viewModel.getCurrentWord() else ""
             val typedWord = wordUnderCaret(textBefore)
             val clauseStart = startsClause(textBefore)
 
-            // Two quick spaces become a full stop. Decided from the text rather than from the
-            // taps alone: the pure decision reads what is actually before the caret, so it
-            // cannot produce ".. " after a sentence that already ended, or a stray period at
-            // the start of a field. Handled before the ordinary commit because it *replaces*
-            // the space already there rather than adding to it.
-            // Not on the number pad: two spaces between groups of digits are a separator the
-            // user typed, not the end of a sentence.
             if (currentMode != KeyboardMode.NUMPAD && viewModel.consumeDoubleSpace()) {
-                // Nothing has changed since textBefore was read, so no second editor read.
                 val replacement = doubleSpaceReplacement(textBefore)
                 if (replacement != null) {
                     phantomSpace?.reset()
@@ -197,15 +187,9 @@ internal fun handleKeyPress(
             val touches = viewModel.consumeWordTouches()
             phantomSpace?.consume()
             // Commit the space FIRST, synchronously, so key order can never invert.
-            // Waiting on the autocorrect lookup here used to let a following letter
-            // commit before the space ("a b" arriving as "ab ").
             controller.commitText(" ")
             val token = viewModel.onSpacePressed()
 
-            // A space ends a word, and the next word is almost never more symbols. Leaving the
-            // board on the symbols page meant the following word was typed on the wrong plane
-            // and the user had to notice and press ABC. Enter already reset the page for the
-            // same reason; space did not, which made the two inconsistent as well as wrong.
             if (currentMode == KeyboardMode.SYMBOLS ||
                 currentMode == KeyboardMode.SYMBOLS_SHIFTED
             ) {
@@ -213,22 +197,17 @@ internal fun handleKeyPress(
             }
 
             if (typedWord.isNotBlank()) {
-                // The lookup suspends. If the field changed meanwhile (hidden, refocused, or an
-                // incognito tab closed), the result belongs to a session that is gone: learning
-                // it would bypass that session's incognito flag.
                 val session = viewModel.inputSession.value
                 coroutineScope.launch {
-                    val corrected =
-                        viewModel.getAutoCorrectionFor(
+                    val outcome =
+                        viewModel.evaluateBoundaryWord(
                             typedWord,
                             clauseStart,
                             touchesSnapshot = touches,
                         )
                     if (viewModel.inputSession.value != session) return@launch
-                    // Only rewrite if nothing else touched the text meanwhile -- otherwise
-                    // the replace would eat characters the user typed during the lookup.
+                    val corrected = outcome.autoCommit
                     if (corrected != null && viewModel.isCurrent(token)) {
-                        // Replace "<typedWord> " with "<corrected> " in one round-trip.
                         controller.replaceTextBeforeCursor(typedWord.length + 1, "$corrected ")
                         viewModel.onAutoCorrected(
                             typedWord,
@@ -241,9 +220,15 @@ internal fun handleKeyPress(
                             typedWord,
                             offerCorrections = true,
                             touchesSnapshot = touches,
+                            precomputedOffers = outcome.declinedOffers,
                         )
                     }
                 }
+            } else if (rawTextBefore == null && localFallbackWord.isNotBlank()) {
+                viewModel.onUnansweredEditorWordEnded(localFallbackWord)
+            } else {
+                // Comma / closing bracket / quote followed by Space: refresh next-word predictions.
+                viewModel.refreshSuggestions()
             }
         }
         else -> {
@@ -255,17 +240,23 @@ internal fun handleKeyPress(
                 viewModel.onKeyPressed(resolvedLabel, resolvedTouch)
                 controller.commitText(resolvedLabel)
             } else {
-                // Editor-derived, same as the space bar and for the same reason.
-                val textBefore = controller.textBeforeCursor(WORD_CONTEXT_CHARS)
+                // Only pay the blocking getTextBeforeCursor Binder IPC when this symbol actually
+                // terminates a word or can collapse a live phantom space (skips IPC on every
+                // PIN/numpad digit and interior punctuation like apostrophe/hyphen).
+                val wordEnding = endsAWord(keyLabel)
+                val needsEditorRead = wordEnding || phantomSpace?.isArmed == true
+                val textBefore =
+                    if (needsEditorRead) {
+                        controller.textBeforeCursor(WORD_CONTEXT_CHARS)
+                    } else {
+                        ""
+                    }
                 val eatPhantomSpace =
                     phantomSpace?.onPunctuation(keyLabel) == true && textBefore.endsWith(" ")
                 val contextBefore = if (eatPhantomSpace) textBefore.dropLast(1) else textBefore
-                val typedWord = wordUnderCaret(contextBefore)
-                val clauseStart = startsClause(contextBefore)
+                val typedWord = if (wordEnding) wordUnderCaret(contextBefore) else ""
+                val clauseStart = if (wordEnding) startsClause(contextBefore) else false
                 val touches = viewModel.consumeWordTouches()
-                // Committed first and synchronously, for the same reason the space bar is:
-                // waiting on the correction lookup here would let a following key land before
-                // this one and invert what the user typed.
                 if (eatPhantomSpace) {
                     controller.replaceTextBeforeCursor(1, keyLabel)
                 } else {
@@ -273,22 +264,18 @@ internal fun handleKeyPress(
                 }
                 val token = viewModel.onSymbolCommitted(keyLabel)
 
-                if (typedWord.isNotBlank() && endsAWord(keyLabel)) {
-                    // Autocorrect used to fire on the space bar and nowhere else, so anyone
-                    // who ends sentences with punctuation -- which is everyone -- saw it work
-                    // on some words and not others with no discernible pattern.
+                if (typedWord.isNotBlank() && wordEnding) {
                     val session = viewModel.inputSession.value
                     coroutineScope.launch {
-                        val corrected =
-                            viewModel.getAutoCorrectionFor(
+                        val outcome =
+                            viewModel.evaluateBoundaryWord(
                                 typedWord,
                                 clauseStart,
                                 touchesSnapshot = touches,
                             )
                         if (viewModel.inputSession.value != session) return@launch
+                        val corrected = outcome.autoCommit
                         if (corrected != null && viewModel.isCurrent(token)) {
-                            // Replace "<typed><punctuation>" in one round-trip, so the
-                            // punctuation the user just saw appear never flickers.
                             controller.replaceTextBeforeCursor(
                                 typedWord.length + keyLabel.length,
                                 corrected + keyLabel,
@@ -323,9 +310,6 @@ internal fun handleKeyPress(
                         }
                     }
                 }
-                // Anything else (' - @ a digit) usually sits inside a word: "don't", "e-mail",
-                // "jdoe@". Learning here stored the fragment; the word is learned whole when a
-                // space or terminator ends it.
             }
 
             // One-shot shift is consumed by any key -- unless the key that consumed it also

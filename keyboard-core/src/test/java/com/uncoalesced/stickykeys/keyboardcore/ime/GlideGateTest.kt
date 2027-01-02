@@ -107,7 +107,7 @@ class GlideGateTest {
             viewModel.onInputStarted(initialCapsMode = 0, fieldKind = FieldKind.NORMAL)
             viewModel.onGlideCommitted("hello", listOf("hello", "hell"))
             advanceUntilIdle()
-            coVerify(exactly = 1) { engine.learnWord("hello") }
+            coVerify(exactly = 1) { engine.learnWordAndBigram(any(), "hello", any(), any()) }
         }
 
     @Test
@@ -117,7 +117,7 @@ class GlideGateTest {
             viewModel.onIncognitoChanged(true)
             viewModel.onGlideCommitted("secret", listOf("secret"))
             advanceUntilIdle()
-            coVerify(exactly = 0) { engine.learnWord(any()) }
+            coVerify(exactly = 0) { engine.learnWordAndBigram(any(), any(), any(), any()) }
         }
 
     @Test

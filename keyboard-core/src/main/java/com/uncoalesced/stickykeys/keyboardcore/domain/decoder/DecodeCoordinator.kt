@@ -38,9 +38,12 @@ class DecodeCoordinator(
     }
 
     private val requestCounter = AtomicLong(0L)
+    private val stripRequestCounter = AtomicLong(0L)
+    private val boundaryRequestCounter = AtomicLong(0L)
     private val cancelEpoch = AtomicLong(0L)
     private val jobLock = Any()
-    private var activeJob: Job? = null
+    private var stripActiveJob: Job? = null
+    private var boundaryActiveJob: Job? = null
 
     /** Returns the highest request id assigned so far. */
     fun lastRequestId(): Long = requestCounter.get()
@@ -57,8 +60,10 @@ class DecodeCoordinator(
     fun cancelActive() {
         cancelEpoch.incrementAndGet()
         synchronized(jobLock) {
-            activeJob?.cancel()
-            activeJob = null
+            stripActiveJob?.cancel()
+            stripActiveJob = null
+            boundaryActiveJob?.cancel()
+            boundaryActiveJob = null
         }
     }
 
@@ -106,13 +111,24 @@ class DecodeCoordinator(
             )
         }
 
+        val isStripPreview =
+            taggedRequest.mode == DecodeMode.COMPLETION ||
+                taggedRequest.mode == DecodeMode.NEXT_WORD
+        val laneCounter = if (isStripPreview) stripRequestCounter else boundaryRequestCounter
+        val laneId = laneCounter.incrementAndGet()
         val epoch = cancelEpoch.get()
         val callerJob = currentCoroutineContext().job
         val priorJob =
             synchronized(jobLock) {
-                val prev = activeJob
-                activeJob = callerJob
-                prev
+                if (isStripPreview) {
+                    val prev = stripActiveJob
+                    stripActiveJob = callerJob
+                    prev
+                } else {
+                    val prev = boundaryActiveJob
+                    boundaryActiveJob = callerJob
+                    prev
+                }
             }
         if (priorJob !== callerJob) {
             priorJob?.cancel()
@@ -121,13 +137,19 @@ class DecodeCoordinator(
         return withContext(decodeDispatcher) {
             val myJob = currentCoroutineContext().job
             synchronized(jobLock) {
-                if (activeJob === callerJob) {
-                    activeJob = myJob
+                if (isStripPreview) {
+                    if (stripActiveJob === callerJob) {
+                        stripActiveJob = myJob
+                    }
+                } else {
+                    if (boundaryActiveJob === callerJob) {
+                        boundaryActiveJob = myJob
+                    }
                 }
             }
             try {
                 currentCoroutineContext().ensureActive()
-                if (assignedId < requestCounter.get() || cancelEpoch.get() != epoch) {
+                if (laneId < laneCounter.get() || cancelEpoch.get() != epoch) {
                     throw CancellationException(
                         "Superseded or cancelled decode request $assignedId",
                     )
@@ -137,8 +159,14 @@ class DecodeCoordinator(
                 throw e
             } finally {
                 synchronized(jobLock) {
-                    if (activeJob === myJob || activeJob === callerJob) {
-                        activeJob = null
+                    if (isStripPreview) {
+                        if (stripActiveJob === myJob || stripActiveJob === callerJob) {
+                            stripActiveJob = null
+                        }
+                    } else {
+                        if (boundaryActiveJob === myJob || boundaryActiveJob === callerJob) {
+                            boundaryActiveJob = null
+                        }
                     }
                 }
             }

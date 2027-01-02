@@ -41,6 +41,7 @@ import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceSessionController
 import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceSessionState
 import com.uncoalesced.stickykeys.stickercore.data.file.StickerFileManager
 import com.uncoalesced.stickykeys.stickercore.domain.repository.StickerRepository
+import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -60,10 +61,10 @@ class StickyKeysIME :
     SavedStateRegistryOwner,
     KeyboardController {
     @Inject
-    lateinit var fileManager: StickerFileManager
+    lateinit var fileManager: Lazy<StickerFileManager>
 
     @Inject
-    lateinit var repository: StickerRepository
+    lateinit var repository: Lazy<StickerRepository>
 
     @Inject
     lateinit var predictionEngine: PredictionEngine
@@ -85,7 +86,8 @@ class StickyKeysIME :
     lateinit var clipChipTracker: com.uncoalesced.stickykeys.keyboardcore.clipboard.ClipChipTracker
 
     @Inject
-    lateinit var clipboardDao: com.uncoalesced.stickykeys.keyboardcore.data.local.dao.ClipboardDao
+    lateinit var clipboardDao:
+        Lazy<com.uncoalesced.stickykeys.keyboardcore.data.local.dao.ClipboardDao>
 
     @Inject
     lateinit var hapticsManager: com.uncoalesced.stickykeys.keyboardcore.haptics.HapticsManager
@@ -95,7 +97,7 @@ class StickyKeysIME :
 
     @Inject
     lateinit var emojiRepository:
-        com.uncoalesced.stickykeys.keyboardcore.emoji.EmojiRepository
+        Lazy<com.uncoalesced.stickykeys.keyboardcore.emoji.EmojiRepository>
 
     @Inject
     lateinit var usageLog: com.uncoalesced.stickykeys.keyboardcore.diagnostics.UsageRecorder
@@ -105,10 +107,10 @@ class StickyKeysIME :
         com.uncoalesced.stickykeys.keyboardcore.diagnostics.TypingStatsStore
 
     @Inject
-    lateinit var voiceDownloadBridge: Optional<VoiceDownloadBridge>
+    lateinit var voiceDownloadBridge: Lazy<Optional<VoiceDownloadBridge>>
 
     @Inject
-    lateinit var voiceModelStore: VoiceModelStore
+    lateinit var voiceModelStore: Lazy<VoiceModelStore>
 
     /**
      * Owns editor strategy selection, composing state, phantom space, caret prediction,
@@ -125,29 +127,16 @@ class StickyKeysIME :
     override val allowsAutoSpace: Boolean
         get() = inputConnectionController.allowsAutoSpace
 
-    private val _hasClipboardContent = MutableStateFlow(false)
-    private var primaryClipListener:
-        android.content.ClipboardManager.OnPrimaryClipChangedListener? = null
-
     override val hasSelection: StateFlow<Boolean>
         get() = inputConnectionController.hasSelection
 
     override val hasClipboardContent: StateFlow<Boolean>
-        get() = _hasClipboardContent.asStateFlow()
+        get() = clipboardHistoryManager.hasClipboardContent
 
     override fun refreshEditState() {
         inputConnectionController.refreshSelection(currentInputConnection)
-        _hasClipboardContent.value = readHasClipboardContent()
+        clipboardHistoryManager.refreshHasClipboardContent()
     }
-
-    private fun readHasClipboardContent(): Boolean =
-        runCatching {
-            val cm =
-                getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                    as? android.content.ClipboardManager
-            cm?.hasPrimaryClip() == true &&
-                (cm.primaryClipDescription?.mimeTypeCount ?: 0) > 0
-        }.getOrDefault(false)
 
     private val lifecycleRegistry = LifecycleRegistry(this)
     private val store = ViewModelStore()
@@ -159,7 +148,7 @@ class StickyKeysIME :
         get() = savedStateRegistryController.savedStateRegistry
 
     /** Sends a tapped sticker into the focused editor. Built on first use, after injection. */
-    private val stickerCommit by lazy { StickerCommit(fileManager, hapticsManager) }
+    private val stickerCommit by lazy { StickerCommit(fileManager.get(), hapticsManager) }
 
     private val viewModelFactory by lazy {
         ImeViewModelFactory(
@@ -171,14 +160,15 @@ class StickyKeysIME :
             incognitoState = incognitoState,
             usageLog = usageLog,
             typingStats = typingStats,
-            clipboardDao = clipboardDao,
-            repository = repository,
-            emojiRepository = emojiRepository,
+            clipboardDaoProvider = { clipboardDao.get() },
+            repositoryProvider = { repository.get() },
+            emojiRepositoryProvider = { emojiRepository.get() },
             clipChip = clipChipTracker,
         )
     }
 
     private var activeVariant: EnglishVariant = EnglishVariant.US
+    private var variantInitialized = false
     private var rustDecoderEngine: RustDecoderEngine? = null
     private var pendingVoiceAfterPermission = false
 
@@ -197,18 +187,6 @@ class StickyKeysIME :
         rustDecoderEngine = nativeEngine
         typingViewModel().attachNativeDecoderEngine(nativeEngine)
         clipboardHistoryManager.startListening()
-        _hasClipboardContent.value = readHasClipboardContent()
-        runCatching {
-            val cm =
-                getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                    as? android.content.ClipboardManager
-            val listener =
-                android.content.ClipboardManager.OnPrimaryClipChangedListener {
-                    _hasClipboardContent.value = readHasClipboardContent()
-                }
-            cm?.addPrimaryClipChangedListener(listener)
-            primaryClipListener = listener
-        }
         refreshEnglishVariant()
         lifecycleScope.launch {
             keyboardPreferences.englishVariantOverride.collect {
@@ -243,10 +221,9 @@ class StickyKeysIME :
                 config.locales,
                 keyboardPreferences.englishVariantOverride.value,
             )
+        if (variantInitialized && variant == activeVariant) return
+        variantInitialized = true
         activeVariant = variant
-        lifecycleScope.launch {
-            predictionEngine.setEnglishVariant(variant)
-        }
         typingViewModel().setEnglishVariant(variant)
     }
 
@@ -314,25 +291,25 @@ class StickyKeysIME :
                             this@StickyKeysIME,
                             viewModelFactory,
                         )[TypingViewModel::class.java]
-                    val clipboardViewModel =
-                        ViewModelProvider(
-                            this@StickyKeysIME,
-                            viewModelFactory,
-                        )[ClipboardIMEViewModel::class.java]
-                    val emojiPickerViewModel =
-                        ViewModelProvider(
-                            this@StickyKeysIME,
-                            viewModelFactory,
-                        )[EmojiPickerViewModel::class.java]
 
                     CompositionLocalProvider(LocalUsageRecorder provides usageLog) {
                         ProvideHapticIndication(hapticsManager) {
                             MainIMEView(
                                 keyboardController = this@StickyKeysIME,
                                 typingViewModel = typingViewModel,
-                                clipboardIMEViewModel = clipboardViewModel,
-                                emojiPickerViewModel = emojiPickerViewModel,
-                                fileManager = fileManager,
+                                clipboardIMEViewModelProvider = {
+                                    ViewModelProvider(
+                                        this@StickyKeysIME,
+                                        viewModelFactory,
+                                    )[ClipboardIMEViewModel::class.java]
+                                },
+                                emojiPickerViewModelProvider = {
+                                    ViewModelProvider(
+                                        this@StickyKeysIME,
+                                        viewModelFactory,
+                                    )[EmojiPickerViewModel::class.java]
+                                },
+                                fileManagerProvider = { fileManager.get() },
                                 onStickerClick = { stickerCommit.commit(this@StickyKeysIME, it) },
                                 voiceState = voiceState,
                                 onMicClick = ::onMicClick,
@@ -396,21 +373,25 @@ class StickyKeysIME :
         }
         clipboardHistoryManager.pruneExpiredIfDue()
         refreshEnglishVariant()
+        val profile = inputConnectionController.activeProfile
+        val literalFromProfile = !profile.supportsComposing && !profile.isSensitive
+        val noAutoCommitFromProfile = !profile.supportsAutoCorrect && !profile.isSensitive
         typingViewModel().onInputStarted(
             initialCapsMode = info?.initialCapsMode ?: 0,
             capsFlags = capsFlagsFor(info?.inputType ?: 0),
-            fieldKind = fieldKindFor(info?.inputType ?: 0),
-            noPersonalizedLearning = noPersonalizedLearning(info),
+            fieldKind = profile.fieldKind,
+            noPersonalizedLearning = profile.noPersonalizedLearning,
             enterIsNewline =
                 info != null && enterInsertsNewline(info.inputType, info.imeOptions),
             enterAction =
                 (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION,
-            literalField = isLiteralField(info?.inputType ?: 0),
+            literalField = literalFromProfile,
             numpadColumn =
                 numpadColumnFor(
                     info?.inputType ?: 0,
                     activeVariant.decimalSeparator,
                 ),
+            noAutoCommit = noAutoCommitFromProfile,
         )
         // A field can be focused with the caret already inside a word -- editing an existing
         // draft, or a search box being corrected. onInputStarted clears the word tracker, so
@@ -422,20 +403,6 @@ class StickyKeysIME :
 
     private fun typingViewModel(): TypingViewModel =
         ViewModelProvider(this, viewModelFactory)[TypingViewModel::class.java]
-
-    /**
-     * Whether the host asked not to be learned from.
-     *
-     * The sanctioned mechanism, and deliberately not joined by any app/package heuristic. It
-     * used to be the *only* trigger for incognito, which was the hole the password fix closed:
-     * the flag has to be set by the host app and Android's own `TextView` does not set it for
-     * password fields. The field's own type and the user's manual switch are now folded in
-     * beside it, in `TypingViewModel.publishPrivacy` -- one combination, in one place, rather
-     * than a second copy of the decision here.
-     */
-    private fun noPersonalizedLearning(info: EditorInfo?): Boolean =
-        info != null &&
-            (info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
@@ -543,6 +510,15 @@ class StickyKeysIME :
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         voiceControllerInstance?.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW &&
+            voiceUiState.value is VoiceSessionState.Idle
+        ) {
+            voicePersonalizerInstance = null
+            voiceControllerInstance?.shutdown()
+            voiceControllerInstance = null
+            voiceStateMirrorJob?.cancel()
+            voiceStateMirrorJob = null
+        }
     }
 
     override fun onDestroy() {
@@ -556,15 +532,6 @@ class StickyKeysIME :
         rustDecoderEngine = null
         predictionEngine.flushPendingSaves()
         clipboardHistoryManager.stopListening()
-        primaryClipListener?.let { listener ->
-            runCatching {
-                val cm =
-                    getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                        as? android.content.ClipboardManager
-                cm?.removePrimaryClipChangedListener(listener)
-            }
-            primaryClipListener = null
-        }
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         store.clear()
     }
@@ -607,7 +574,7 @@ class StickyKeysIME :
         val created =
             VoiceSessionController(
                 context = applicationContext,
-                store = voiceModelStore,
+                store = voiceModelStore.get(),
                 personalizer = personalizer,
                 onLatencyDemotion = { lower -> keyboardPreferences.setVoiceDemotedTier(lower) },
             )
@@ -666,7 +633,7 @@ class StickyKeysIME :
                     val (assessment, installed) =
                         withContext(Dispatchers.IO) {
                             DeviceVoiceProfile.probe(applicationContext) to
-                                voiceModelStore.installedModelIds(voiceManifest)
+                                voiceModelStore.get().installedModelIds(voiceManifest)
                         }
                     val pref =
                         VoiceQualityPreference.fromPref(
@@ -687,7 +654,7 @@ class StickyKeysIME :
                         )
                     val spec = voiceManifest.findModel(chosenId)
                     if (spec == null || chosenId !in installed) {
-                        val bridge = voiceDownloadBridge.orElse(null)
+                        val bridge = voiceDownloadBridge.get().orElse(null)
                         if (bridge != null) {
                             val targetId = spec?.id ?: assessment.recommendedModelId
                             val wifiOnly = keyboardPreferences.voiceWifiOnlyDownloads.value
@@ -714,7 +681,7 @@ class StickyKeysIME :
                                         } else {
                                             val nowInstalled =
                                                 withContext(Dispatchers.IO) {
-                                                    voiceModelStore.isModelInstalled(
+                                                    voiceModelStore.get().isModelInstalled(
                                                         voiceManifest,
                                                         targetId,
                                                     )
@@ -774,10 +741,9 @@ class StickyKeysIME :
     private fun onVoiceCancelClick() {
         voiceInitJob?.cancel()
         voiceDownloadJob?.cancel()
-        val bridge = voiceDownloadBridge.orElse(null)
         val state = voiceUiState.value
         if (state is VoiceSessionState.DownloadingRequired) {
-            bridge?.cancelDownload(state.modelId)
+            voiceDownloadBridge.get().orElse(null)?.cancelDownload(state.modelId)
         }
         finishComposingText()
         voiceControllerInstance?.stopListening(commitPending = false, commitTarget = null)
@@ -818,6 +784,8 @@ class StickyKeysIME :
 
     override fun textBeforeCursor(maxChars: Int): String = readTextBeforeCursor(maxChars) ?: ""
 
+    override fun readTextBeforeCursorOrNull(maxChars: Int): String? = readTextBeforeCursor(maxChars)
+
     /** Null when there is no connection or the host did not answer, which is not an empty field. */
     private fun readTextBeforeCursor(maxChars: Int): String? =
         inputConnectionController.readTextBeforeCursor(currentInputConnection, maxChars)
@@ -851,11 +819,11 @@ class StickyKeysIME :
             actionId == android.R.id.cut ||
             actionId == android.R.id.paste
         ) {
-            _hasClipboardContent.value = readHasClipboardContent()
+            clipboardHistoryManager.refreshHasClipboardContent()
             if (actionId == android.R.id.copy || actionId == android.R.id.cut) {
                 lifecycleScope.launch {
                     kotlinx.coroutines.delay(150L)
-                    _hasClipboardContent.value = readHasClipboardContent()
+                    clipboardHistoryManager.refreshHasClipboardContent()
                 }
             }
         }

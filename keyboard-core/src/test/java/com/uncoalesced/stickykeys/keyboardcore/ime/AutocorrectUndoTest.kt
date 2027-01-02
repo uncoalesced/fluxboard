@@ -181,9 +181,9 @@ class AutocorrectUndoTest {
                 UndoAction("alot", "a lot", suffix = " "),
                 viewModel.autocorrectToRevert(controller.text),
             )
-            coVerify(exactly = 0) { engine.learnWord("a lot") }
-            coVerify(exactly = 1) { engine.learnWord("a") }
-            coVerify(exactly = 1) { engine.learnWord("lot") }
+            coVerify(exactly = 0) { engine.learnWordAndBigram(any(), "a lot", any(), any()) }
+            coVerify(exactly = 1) { engine.learnWordAndBigram(any(), "a", any(), any()) }
+            coVerify(exactly = 1) { engine.learnWordAndBigram(any(), "lot", any(), any()) }
 
             pressKey("DEL", controller, this)
             advanceUntilIdle()
@@ -255,9 +255,9 @@ class AutocorrectUndoTest {
             advanceUntilIdle()
 
             assertEquals("Receive. ", controller.text)
-            coVerify(exactly = 0) { engine.learnWord("Recieve") }
-            coVerify(exactly = 0) { engine.learnWord("recieve") }
-            coVerify(exactly = 1) { engine.learnWord("Receive") }
+            coVerify(exactly = 0) { engine.learnWordAndBigram(any(), "Recieve", any(), any()) }
+            coVerify(exactly = 0) { engine.learnWordAndBigram(any(), "recieve", any(), any()) }
+            coVerify(exactly = 1) { engine.learnWordAndBigram(any(), "Receive", any(), any()) }
 
             val expectedUndo = UndoAction("Recieve", "Receive", suffix = ". ")
             assertEquals(expectedUndo, viewModel.autocorrectToRevert(controller.text))

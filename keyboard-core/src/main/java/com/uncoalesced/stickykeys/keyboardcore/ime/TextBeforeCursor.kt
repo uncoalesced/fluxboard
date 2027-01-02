@@ -112,6 +112,22 @@ internal fun precedingWord(textBeforeCursor: String): String? {
     return word.ifEmpty { null }?.lowercase()
 }
 
+/**
+ * The word two positions before the caret (before [precedingWord]), or null across a sentence
+ * boundary or when fewer than two completed words precede the caret.
+ */
+internal fun twoWordsBackOf(textBeforeCursor: String): String? {
+    val beforeCurrent = textBeforeCursor.dropLast(wordUnderCaret(textBeforeCursor).length)
+    val trimmedPrev = beforeCurrent.trimEnd { it == ' ' }
+    if (trimmedPrev.isEmpty()) return null
+    if (trimmedPrev.last() in SENTENCE_ENDINGS || trimmedPrev.last() == '\n') return null
+    val withoutTrailPunct = trimmedPrev.trimEnd { !it.isLetter() && it != '\'' }
+    val prevWord = wordUnderCaret(withoutTrailPunct)
+    if (prevWord.isEmpty()) return null
+    val beforePrev = withoutTrailPunct.dropLast(prevWord.length)
+    return precedingWord(beforePrev)
+}
+
 /** Marks that close a sentence, so the next letter is capitalized. */
 internal const val SENTENCE_ENDINGS = ".!?"
 

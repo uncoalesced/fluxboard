@@ -148,22 +148,35 @@ fun fieldKindFor(inputType: Int): FieldKind {
 }
 
 /**
- * A field whose text is meant letter for letter: a URL, an email address, or one that asked
- * for no suggestions (usernames, codes). Autocorrect there rewrites `acme` to `acne` inside an
- * address nobody re-reads, and learning stores identifiers. Kept out of [FieldKind] on purpose:
- * these are not secrets, so the incognito indicator must not light up for them.
+ * A field whose text is meant letter for letter: a URL, an email address, or a filter box.
+ * Autocorrect there rewrites `acme` to `acne` inside an address nobody re-reads, and learning
+ * stores identifiers. Kept out of [FieldKind] on purpose: these are not secrets, so the
+ * incognito indicator must not light up for them.
+ *
+ * Note: `TYPE_TEXT_FLAG_NO_SUGGESTIONS` on ordinary text fields is deliberately NOT treated as
+ * literal -- many apps (WebViews, chat/search inputs, React Native/Flutter fields) set it only
+ * to suppress Android's red spellcheck underlines. Those fields disable auto-commit via
+ * [isNoSuggestionsField] while keeping non-intrusive strip suggestions and next-word predictions.
  */
 fun isLiteralField(inputType: Int): Boolean {
     if (inputType and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT) return false
-    if (inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0) return true
     return when (inputType and InputType.TYPE_MASK_VARIATION) {
         InputType.TYPE_TEXT_VARIATION_URI,
         InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
         InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
+        InputType.TYPE_TEXT_VARIATION_FILTER,
         -> true
         else -> false
     }
 }
+
+/**
+ * Whether [inputType] set `TYPE_TEXT_FLAG_NO_SUGGESTIONS` on a text field.
+ * Disables automatic autocorrect commits on Space while preserving non-intrusive suggestion chips.
+ */
+fun isNoSuggestionsField(inputType: Int): Boolean =
+    (inputType and InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_TEXT &&
+        (inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
 
 /**
  * Whether [inputType] is `TYPE_NULL` (untyped raw input connection, common in games,
@@ -172,12 +185,11 @@ fun isLiteralField(inputType: Int): Boolean {
 fun isTypeNull(inputType: Int): Boolean = inputType == InputType.TYPE_NULL
 
 /**
- * Whether [inputType] represents a URI, email address, filter, or no-suggestions code-like
- * text field where composing spans and autocorrect should be suppressed.
+ * Whether [inputType] represents a URI, email address, or filter text field where composing
+ * spans and autocorrect should be suppressed.
  */
 fun isUriOrEmailOrCode(inputType: Int): Boolean {
     if (inputType and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT) return false
-    if (inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0) return true
     return when (inputType and InputType.TYPE_MASK_VARIATION) {
         InputType.TYPE_TEXT_VARIATION_URI,
         InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,

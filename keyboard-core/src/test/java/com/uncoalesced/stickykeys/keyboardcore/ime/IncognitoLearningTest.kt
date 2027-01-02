@@ -79,9 +79,9 @@ class IncognitoLearningTest {
             viewModel.onAutoCorrected("teh", "the")
             advanceUntilIdle()
 
-            coVerify(exactly = 1) { engine.learnWord("hi") }
-            coVerify(exactly = 1) { engine.learnWord("there") }
-            coVerify(exactly = 1) { engine.learnWord("the") }
+            coVerify(exactly = 1) { engine.learnWordAndBigram(any(), "hi", any(), any()) }
+            coVerify(exactly = 1) { engine.learnWordAndBigram(any(), "there", any(), any()) }
+            coVerify(exactly = 1) { engine.learnWordAndBigram(any(), "the", any(), any()) }
         }
 
     @Test
@@ -99,7 +99,7 @@ class IncognitoLearningTest {
             viewModel.onAutoCorrected("scret", "secret")
             advanceUntilIdle()
 
-            coVerify(exactly = 0) { engine.learnWord(any()) }
+            coVerify(exactly = 0) { engine.learnWordAndBigram(any(), any(), any(), any()) }
         }
 
     @Test
@@ -109,7 +109,7 @@ class IncognitoLearningTest {
             viewModel.onKeyPressed("a")
             viewModel.onWordFinished("a")
             advanceUntilIdle()
-            coVerify(exactly = 0) { engine.learnWord(any()) }
+            coVerify(exactly = 0) { engine.learnWordAndBigram(any(), any(), any(), any()) }
 
             // Next input session on a normal field.
             viewModel.onIncognitoChanged(false)
@@ -118,7 +118,7 @@ class IncognitoLearningTest {
             viewModel.onWordFinished("b")
             advanceUntilIdle()
 
-            coVerify(exactly = 1) { engine.learnWord("b") }
+            coVerify(exactly = 1) { engine.learnWordAndBigram(any(), "b", any(), any()) }
         }
 
     @Test
@@ -133,6 +133,6 @@ class IncognitoLearningTest {
 
             // Reading the dictionary is unaffected; only writing is suspended.
             assertTrue(viewModel.suggestions.value.contains("the"))
-            coVerify(exactly = 0) { engine.learnWord(any()) }
+            coVerify(exactly = 0) { engine.learnWordAndBigram(any(), any(), any(), any()) }
         }
 }

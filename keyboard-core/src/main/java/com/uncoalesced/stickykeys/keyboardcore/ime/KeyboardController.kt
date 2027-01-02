@@ -53,6 +53,13 @@ interface KeyboardController {
     fun textBeforeCursor(maxChars: Int): String
 
     /**
+     * Same bounded read as [textBeforeCursor], returning `null` when the host editor declined
+     * or timed out the `getTextBeforeCursor` IPC (distinguishing unanswered IPC from an empty
+     * field).
+     */
+    fun readTextBeforeCursorOrNull(maxChars: Int): String? = textBeforeCursor(maxChars)
+
+    /**
      * Atomically replaces [charCount] characters immediately before the cursor with
      * [replacement], in a single InputConnection round-trip. Preferred over looping
      * [sendDelete]: one IPC instead of two per character, and the host editor cannot
