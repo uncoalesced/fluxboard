@@ -15,6 +15,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.pow
 
 /** Full-scale amplitude for [VibrationEffect.createOneShot]. */
 internal const val MAX_AMPLITUDE = 255
@@ -43,6 +44,33 @@ internal const val DEFAULT_HAPTICS_PERCENT = 50
 internal fun amplitudeFor(sliderPercent: Int): Int {
     val percent = sliderPercent.coerceIn(0, 100)
     return Math.round(MAX_AMPLITUDE * (percent / 100f) * POWER_CAP)
+}
+
+/**
+ * Keyboard key-press primitive strength on API 30+ (0f..1.0f).
+ *
+ * Uses a steeper perceptual curve than the soft app UI controls so the 0-100% slider
+ * delivers a clearly noticeable, punchy dynamic range across Android vibration motors:
+ * 0 -> 0f (silent), 50 -> ~0.59f, 100 -> 1.0f.
+ */
+internal fun keyPressPrimitiveStrength(sliderPercent: Int): Float {
+    val percent = sliderPercent.coerceIn(0, 100)
+    if (percent == 0) return 0f
+    return (percent / 100f).pow(0.75f).coerceIn(0.18f, 1.0f)
+}
+
+/** Keyboard key-press fallback amplitude on pre-API-30 or devices without PRIMITIVE_CLICK. */
+internal fun keyPressAmplitudeFor(sliderPercent: Int): Int {
+    val strength = keyPressPrimitiveStrength(sliderPercent)
+    if (strength <= 0f) return 0
+    return Math.round(MAX_AMPLITUDE * strength).coerceIn(1, MAX_AMPLITUDE)
+}
+
+/** Short, crisp one-shot duration (10..18 ms) for keyboard key presses without mushy buzzing. */
+internal fun keyPressDurationMs(sliderPercent: Int): Long {
+    val percent = sliderPercent.coerceIn(0, 100)
+    if (percent == 0) return 0L
+    return 10L + (percent * 8L) / 100L
 }
 
 @Stable
@@ -94,14 +122,40 @@ class HapticsManager
             }
         }
 
-        /** One tap: a key on the keyboard, crisp hardware click on API 30+. */
-        fun performKeyPressHaptic() =
-            triggerPrimitiveOrFallback(
-                primitive = PrimitiveKind.CLICK,
-                primitiveScale = KEY_PRESS_PRIMITIVE_SCALE,
-                fallbackDurationMs = KEY_PRESS_MS,
-                fallbackSliderScale = 1.0f,
-            )
+        /** One tap: a key on the keyboard, crisp punchy hardware click on API 30+. */
+        fun performKeyPressHaptic() {
+            if (!canVibrate()) return
+            val sliderPercent = preferences.hapticsIntensity.value.coerceIn(0, 100)
+            if (sliderPercent <= 0) return
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val primitiveId = resolvePrimitive(PrimitiveKind.CLICK)
+                if (primitiveId != null) {
+                    val cacheKey =
+                        (PrimitiveKind.CLICK.ordinal.toLong() shl 40) or
+                            ((primitiveId.toLong() and 0xFFFFL) shl 16) or
+                            (sliderPercent.toLong() and 0xFFFFL)
+                    val effect =
+                        primitiveEffectCache.getOrPut(cacheKey) {
+                            VibrationEffect
+                                .startComposition()
+                                .addPrimitive(primitiveId, keyPressPrimitiveStrength(sliderPercent))
+                                .compose()
+                        }
+                    dispatchEffect(effect)
+                    return
+                }
+            }
+            val durationMillis = keyPressDurationMs(sliderPercent)
+            val amplitude = keyPressAmplitudeFor(sliderPercent)
+            if (durationMillis <= 0L || amplitude <= 0) return
+            val cacheKey = (durationMillis shl 16) or (amplitude.toLong() and 0xFFFFL)
+            val effect =
+                oneShotEffectCache.getOrPut(cacheKey) {
+                    VibrationEffect.createOneShot(durationMillis, amplitude)
+                }
+            dispatchEffect(effect)
+        }
 
         /** Light tap for toolbar, media capsule, emoji grid, and UI controls. */
         fun performSubtleTapHaptic() =

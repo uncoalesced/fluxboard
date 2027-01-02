@@ -231,10 +231,14 @@ fun TypingKeyboardView(
                     "textedit" -> keyboardController.switchMode(AppMode.TEXT_EDIT)
                     "private" ->
                         typingViewModel.setPrivateMode(!typingViewModel.privateMode.value)
+                    "onehanded" ->
+                        typingViewModel.setOneHandedMode(
+                            nextOneHandedMode(typingViewModel.oneHandedMode.value),
+                        )
                     "settings" -> openAppAt(context, ROUTE_KEYBOARD_SETTINGS)
                     "resize" -> typingViewModel.setResizeMode(true)
                 }
-                if (action.id != "private") quickExpanded = false
+                if (action.id != "private" && action.id != "onehanded") quickExpanded = false
             }
         }
     val onMediaAction =
@@ -502,6 +506,7 @@ fun TypingKeyboardView(
                     expanded = quickExpanded,
                     palette = StickyKeysTheme.colors,
                     privateMode = privateMode,
+                    oneHandedMode = oneHandedMode,
                     fieldKind = fieldKind,
                     volumeControlsOnLeft = volumeControlsOnLeft,
                     onAction = onQuickAction,

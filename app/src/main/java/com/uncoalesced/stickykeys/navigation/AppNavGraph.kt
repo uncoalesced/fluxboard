@@ -3,6 +3,8 @@ package com.uncoalesced.stickykeys.navigation
 
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -10,6 +12,8 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -239,13 +243,53 @@ fun AppNavGraph(
             ) {
                 NavHost(
                     navController = navController,
-                    // A short crossfade in place of the library's 700ms default, and no slide: the
-                    // dock order is not a spatial order a slide would be honest about, and a fade
-                    // cannot move anything under the user's thumb. Zero under reduced motion.
-                    enterTransition = { fadeIn(tween(screenFadeMs, easing = MotionEaseOut)) },
-                    exitTransition = { fadeOut(tween(screenFadeMs, easing = MotionEaseOut)) },
-                    popEnterTransition = { fadeIn(tween(screenFadeMs, easing = MotionEaseOut)) },
-                    popExitTransition = { fadeOut(tween(screenFadeMs, easing = MotionEaseOut)) },
+                    // Restrained transitions: top-level tabs crossfade cleanly; pushed detail
+                    // screens slide in subtly from the end and pop back toward the end. Strictly
+                    // instant (EnterTransition.None / ExitTransition.None) under reduced motion.
+                    enterTransition = {
+                        val targetTop =
+                            targetState.destination.route in TopLevelDestinations.dockOrder
+                        val initialTop =
+                            initialState.destination.route in TopLevelDestinations.dockOrder
+                        if (screenFadeMs == 0) {
+                            EnterTransition.None
+                        } else if (targetTop && initialTop) {
+                            fadeIn(tween(screenFadeMs, easing = MotionEaseOut))
+                        } else {
+                            slideInHorizontally(
+                                animationSpec = tween(screenFadeMs, easing = MotionEaseOut),
+                                initialOffsetX = { it / 12 },
+                            ) + fadeIn(tween(screenFadeMs, easing = MotionEaseOut))
+                        }
+                    },
+                    exitTransition = {
+                        if (screenFadeMs == 0) {
+                            ExitTransition.None
+                        } else {
+                            fadeOut(tween(screenFadeMs, easing = MotionEaseOut))
+                        }
+                    },
+                    popEnterTransition = {
+                        if (screenFadeMs == 0) {
+                            EnterTransition.None
+                        } else {
+                            fadeIn(tween(screenFadeMs, easing = MotionEaseOut))
+                        }
+                    },
+                    popExitTransition = {
+                        val initialTop =
+                            initialState.destination.route in TopLevelDestinations.dockOrder
+                        if (screenFadeMs == 0) {
+                            ExitTransition.None
+                        } else if (initialTop) {
+                            fadeOut(tween(screenFadeMs, easing = MotionEaseOut))
+                        } else {
+                            slideOutHorizontally(
+                                animationSpec = tween(screenFadeMs, easing = MotionEaseOut),
+                                targetOffsetX = { it / 12 },
+                            ) + fadeOut(tween(screenFadeMs, easing = MotionEaseOut))
+                        }
+                    },
                     // The keyboard, not the sticker library. The keyboard is the app's flagship and
                     // the reason almost every launch happens -- landing on Stickers meant the
                     // common case cost a tap and the first screen described the smaller half of

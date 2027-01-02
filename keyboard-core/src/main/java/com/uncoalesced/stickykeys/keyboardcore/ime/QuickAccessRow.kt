@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.uncoalesced.stickykeys.keyboardcore.R
+import com.uncoalesced.stickykeys.keyboardcore.data.local.OneHandedMode
 import com.uncoalesced.stickykeys.keyboardcore.haptics.LocalHapticsManager
 import com.uncoalesced.stickykeys.keyboardcore.theme.CHEVRON_TURN_MS
 import com.uncoalesced.stickykeys.keyboardcore.theme.FluxMono
@@ -109,11 +110,27 @@ internal val quickActions =
     listOf(
         QuickAction("grid", R.drawable.ic_quick_grid, "Stickers"),
         QuickAction("resize", R.drawable.ic_quick_resize, "Resize keyboard"),
+        QuickAction("onehanded", R.drawable.ic_quick_one_handed, "One-handed mode"),
         QuickAction("clipboard", R.drawable.ic_key_clipboard, "Clipboard history"),
         QuickAction("textedit", R.drawable.ic_quick_text_edit, "Text editing"),
         QuickAction("private", R.drawable.ic_quick_private, "Incognito mode"),
         QuickAction("settings", R.drawable.ic_quick_settings, "Keyboard settings"),
     )
+
+/** Cycles one-handed mode from the quick-access bar: Off -> Left -> Right -> Off. */
+internal fun nextOneHandedMode(current: OneHandedMode): OneHandedMode =
+    when (current) {
+        OneHandedMode.OFF -> OneHandedMode.LEFT
+        OneHandedMode.LEFT -> OneHandedMode.RIGHT
+        OneHandedMode.RIGHT -> OneHandedMode.OFF
+    }
+
+internal fun oneHandedStateLabel(mode: OneHandedMode): String =
+    when (mode) {
+        OneHandedMode.OFF -> "Off"
+        OneHandedMode.LEFT -> "Left-handed"
+        OneHandedMode.RIGHT -> "Right-handed"
+    }
 
 /** The disclosure chevron that sits at the left end of the suggestion strip. */
 @Composable
@@ -165,6 +182,7 @@ internal fun QuickAccessRow(
     expanded: Boolean,
     palette: StickyKeysColors,
     privateMode: Boolean,
+    oneHandedMode: OneHandedMode = OneHandedMode.OFF,
     fieldKind: FieldKind = FieldKind.NORMAL,
     volumeControlsOnLeft: Boolean = false,
     onAction: (QuickAction) -> Unit,
@@ -213,7 +231,9 @@ internal fun QuickAccessRow(
                         }
                     }
                 visibleActions.forEach { action ->
-                    val on = action.id == "private" && privateMode
+                    val on =
+                        (action.id == "private" && privateMode) ||
+                            (action.id == "onehanded" && oneHandedMode != OneHandedMode.OFF)
                     Box(
                         modifier =
                             Modifier
@@ -227,8 +247,10 @@ internal fun QuickAccessRow(
                                 .semantics {
                                     role = Role.Button
                                     contentDescription = action.label
-                                    if (action.id == "private") {
-                                        stateDescription = if (on) "On" else "Off"
+                                    when (action.id) {
+                                        "private" -> stateDescription = if (on) "On" else "Off"
+                                        "onehanded" ->
+                                            stateDescription = oneHandedStateLabel(oneHandedMode)
                                     }
                                 },
                         contentAlignment = Alignment.Center,
@@ -272,6 +294,7 @@ internal fun MediaRow(
     var activeVolumeHolds by remember { mutableIntStateOf(0) }
     var volumePercent by remember { mutableStateOf<Int?>(null) }
 
+    val scope = rememberCoroutineScope()
     val adjustVolumeFn: (Boolean) -> Int? =
         onAdjustVolume ?: { raise ->
             MediaTransport.adjustVolume(context, raise = raise, showSystemUi = false)
@@ -341,6 +364,10 @@ internal fun MediaRow(
                 onClick = {
                     onMedia(MediaTransport.Action.PLAY_PAUSE)
                     playing = !playing
+                    scope.launch {
+                        delay(150L)
+                        playing = withContext(Dispatchers.IO) { isMediaPlaying() }
+                    }
                 },
             ) {
                 AnimatedContent(

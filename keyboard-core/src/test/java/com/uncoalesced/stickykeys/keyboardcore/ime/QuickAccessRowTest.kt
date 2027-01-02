@@ -30,12 +30,12 @@ class QuickAccessRowTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun `quickActions match exact six icon order without globe`() {
+    fun `quickActions match exact seven icon order without globe`() {
         assertEquals(
-            listOf("grid", "resize", "clipboard", "textedit", "private", "settings"),
+            listOf("grid", "resize", "onehanded", "clipboard", "textedit", "private", "settings"),
             quickActions.map { it.id },
         )
-        assertEquals(6, quickActions.size)
+        assertEquals(7, quickActions.size)
         assertFalse(quickActions.any { it.id == "switchime" })
     }
 

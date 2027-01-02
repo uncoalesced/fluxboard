@@ -6,8 +6,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -743,6 +745,7 @@ private fun StatusPill(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DictationSettingsCard(
     wifiOnlyDownloads: Boolean,
@@ -823,6 +826,10 @@ private fun DictationSettingsCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                val sliderFraction = (currentStep.toFloat() / delaySteps.toFloat()).coerceIn(0f, 1f)
+                val activeTrackColor = StickyKeysTheme.colors.primary
+                val inactiveTrackColor = StickyKeysTheme.colors.outline
+                val sliderTrackShape = RoundedCornerShape(50)
                 Slider(
                     value = currentStep.toFloat(),
                     onValueChange = { raw ->
@@ -834,8 +841,26 @@ private fun DictationSettingsCard(
                         onAutoStopDelayChange(1000L + step * 250L)
                     },
                     valueRange = 0f..delaySteps.toFloat(),
-                    steps = delaySteps - 1,
+                    steps = 0,
                     colors = brandSliderColors(),
+                    track = {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .background(inactiveTrackColor, sliderTrackShape),
+                        ) {
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth(sliderFraction)
+                                        .height(6.dp)
+                                        .background(activeTrackColor, sliderTrackShape),
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                 )
             }
 

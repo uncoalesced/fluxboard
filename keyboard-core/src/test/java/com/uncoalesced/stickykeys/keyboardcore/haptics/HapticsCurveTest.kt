@@ -66,4 +66,38 @@ class HapticsCurveTest {
             all.zipWithNext().all { (a, b) -> b >= a },
         )
     }
+
+    @Test
+    fun `key press curve is silent at zero and monotonic to full scale`() {
+        assertEquals(0f, keyPressPrimitiveStrength(0), 0.0001f)
+        assertEquals(0, keyPressAmplitudeFor(0))
+        assertEquals(0L, keyPressDurationMs(0))
+
+        assertEquals(1.0f, keyPressPrimitiveStrength(100), 0.0001f)
+        assertEquals(MAX_AMPLITUDE, keyPressAmplitudeFor(100))
+        assertEquals(18L, keyPressDurationMs(100))
+
+        assertTrue(
+            "50% key press should be stronger than soft app curve",
+            keyPressAmplitudeFor(50) > amplitudeFor(50),
+        )
+
+        val strengths = (0..100).map { keyPressPrimitiveStrength(it) }
+        assertTrue(
+            "key press primitive strength must be monotonic",
+            strengths.zipWithNext().all { (a, b) -> b >= a },
+        )
+
+        val amplitudes = (0..100).map { keyPressAmplitudeFor(it) }
+        assertTrue(
+            "key press amplitude must be monotonic",
+            amplitudes.zipWithNext().all { (a, b) -> b >= a },
+        )
+
+        val durations = (0..100).map { keyPressDurationMs(it) }
+        assertTrue(
+            "key press duration must be monotonic",
+            durations.zipWithNext().all { (a, b) -> b >= a },
+        )
+    }
 }
