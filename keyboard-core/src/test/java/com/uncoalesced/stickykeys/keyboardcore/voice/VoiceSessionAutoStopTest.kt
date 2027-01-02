@@ -2,7 +2,6 @@
 package com.uncoalesced.stickykeys.keyboardcore.voice
 
 import android.content.Context
-import android.content.res.AssetManager
 import androidx.test.core.app.ApplicationProvider
 import com.uncoalesced.stickykeys.keyboardcore.ime.EnglishVariant
 import org.junit.Assert.assertEquals
@@ -52,7 +51,7 @@ class VoiceSessionAutoStopTest {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         val root = tempFolder.newFolder("voice_autostop")
         val store = VoiceModelStore(root)
-        val payload = "tiny-model-bytes".toByteArray()
+        val payload = "tinyasr-model-bytes".toByteArray()
         val digest =
             MessageDigest
                 .getInstance("SHA-256")
@@ -60,42 +59,36 @@ class VoiceSessionAutoStopTest {
                 .joinToString("") { "%02x".format(it) }
         val spec =
             VoiceModelSpec(
-                id = VoiceModelManifest.MODEL_ID_BASE,
-                displayName = "Base",
-                tier = ChipClass.CLASS_B,
-                architecture = VoiceModelArchitecture.MOONSHINE_V2,
+                id = VoiceModelManifest.MODEL_ID_TINYASR_EN,
+                displayName = "TinyASR English",
+                tier = ChipClass.CLASS_A,
+                architecture = VoiceModelArchitecture.TINYASR,
                 languageTag = "en",
                 diskBytes = payload.size.toLong(),
-                estimatedRuntimeRamMb = 290,
+                estimatedRuntimeRamMb = 95,
                 supportsDialects = setOf("en-US"),
-                license = "MIT",
-                deviceVerified = false,
+                license = "Apache-2.0",
+                deviceVerified = true,
                 files =
                     listOf(
                         ModelFileSpec(
-                            "encoder_model.ort",
-                            "base.ort",
-                            payload.size.toLong(),
-                            digest,
+                            localName = "en-ru-uk.tzf",
+                            releaseAssetName = "en-ru-uk.tzf.gz",
+                            sizeBytes = payload.size.toLong(),
+                            sha256 = digest,
                         ),
                     ),
+                supportedLanguages = listOf("en", "ru", "uk"),
+                hasEou = true,
             )
         val manifest =
             VoiceModelManifest(
                 schemaVersion = 1,
-                baseUrl = VoiceModelManifest.ALLOWED_MODELS_BASE_URL,
-                vad =
-                    VoiceVadSpec(
-                        id = "silero-vad-v5",
-                        assetPath = "voice/silero_vad_v5.onnx",
-                        sizeBytes = 1,
-                        sha256 = "0".repeat(64),
-                        license = "MIT",
-                    ),
+                baseUrl = TinyAsrManifest.ALLOWED_TINYASR_BASE_URL,
                 models = listOf(spec),
             )
         val stage = tempFolder.newFolder("stage")
-        File(stage, "encoder_model.ort").writeBytes(payload)
+        File(stage, "en-ru-uk.tzf").writeBytes(payload)
         assertTrue(store.promoteFromStaging(spec, stage).isSuccess)
 
         val autoStoppedLatch = CountDownLatch(1)
@@ -107,45 +100,36 @@ class VoiceSessionAutoStopTest {
                     modelDir: File,
                     threads: Int,
                 ): SpeechRecognizerBackend =
-                    object : SpeechRecognizerBackend {
+                    object : StreamingSpeechRecognizerBackend {
+                        private var fed = 0
+
+                        override fun startStream(
+                            langCode: String,
+                            beamWidth: Int,
+                        ): Long = 1L
+
+                        override fun feedStream(
+                            sessionHandle: Long,
+                            samples: FloatArray,
+                            length: Int,
+                        ): StreamingAsrUpdate {
+                            fed++
+                            return if (fed == 2) {
+                                StreamingAsrUpdate(partialText = "hello world", hasPartial = true)
+                            } else {
+                                StreamingAsrUpdate.EMPTY
+                            }
+                        }
+
+                        override fun finishStream(sessionHandle: Long): StreamingAsrUpdate =
+                            StreamingAsrUpdate(committedText = "hello world", hasCommit = true)
+
+                        override fun destroyStream(sessionHandle: Long) = Unit
+
                         override fun transcribe(
                             samples: FloatArray,
                             sampleRate: Int,
                         ): String = "hello world"
-
-                        override fun close() = Unit
-                    }
-
-                override fun createVad(
-                    assets: AssetManager,
-                    vadAssetPath: String,
-                ): VadBackend =
-                    object : VadBackend {
-                        private var fed = 0
-                        private var popped = false
-
-                        override fun acceptWaveform(samples: FloatArray) {
-                            fed++
-                        }
-
-                        override fun isSpeechDetected(): Boolean = fed <= 3
-
-                        override fun hasSegment(): Boolean = fed == 3 && !popped
-
-                        override fun popSegment(): FloatArray =
-                            if (!popped) {
-                                popped = true
-                                FloatArray(3200) { 0.1f }
-                            } else {
-                                FloatArray(0)
-                            }
-
-                        override fun flush() = Unit
-
-                        override fun reset() {
-                            fed = 0
-                            popped = false
-                        }
 
                         override fun close() = Unit
                     }
@@ -162,7 +146,7 @@ class VoiceSessionAutoStopTest {
                 override fun readChunk(dest: ShortArray): Int {
                     if (!open) return -1
                     reads++
-                    Thread.sleep(20)
+                    Thread.sleep(15)
                     val amp: Short = if (reads <= 3) 2200 else 10
                     dest.fill(amp)
                     return dest.size
@@ -207,6 +191,11 @@ class VoiceSessionAutoStopTest {
             autoStoppedLatch.await(5, TimeUnit.SECONDS),
         )
         assertTrue(autoStopFired.get())
+        // Wait briefly for second-pass finishStream commit after auto-stop.
+        val deadline = System.currentTimeMillis() + 2_000L
+        while (committed.isEmpty() && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20)
+        }
         assertEquals(listOf("hello world"), committed.toList())
         controller.invalidateAndStopNow()
         controller.releaseLoadedModelsBlocking()

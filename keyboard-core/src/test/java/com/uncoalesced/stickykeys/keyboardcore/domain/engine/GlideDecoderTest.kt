@@ -15,9 +15,9 @@ import java.nio.ByteBuffer
  * If this test ever needs an Android runner, the seam has been lost.
  */
 class GlideDecoderTest {
-    /** The shipped dictionary. Unit tests run with the module directory as working directory. */
+    /** Test-only legacy dictionary fixture (excluded from shipped APKs). */
     private val dictionary: ByteBuffer =
-        ByteBuffer.wrap(File("src/main/assets/base_dict.bin").readBytes())
+        ByteBuffer.wrap(File("src/test/assets/base_dict.bin").readBytes())
 
     private val decoder = GlideDecoder({ dictionary.duplicate() }, FakeLanguageModel())
 

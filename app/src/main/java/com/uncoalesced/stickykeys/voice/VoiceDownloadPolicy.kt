@@ -2,7 +2,6 @@
 package com.uncoalesced.stickykeys.voice
 
 import com.uncoalesced.stickykeys.keyboardcore.voice.TinyAsrManifest
-import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceModelManifest
 import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceModelSpec
 import java.net.URI
 
@@ -50,8 +49,7 @@ object VoiceDownloadPolicy {
 
     fun isAllowedUrl(downloadUrl: String): Boolean {
         val allowedPrefix =
-            downloadUrl.startsWith(VoiceModelManifest.ALLOWED_MODELS_BASE_URL) ||
-                downloadUrl.startsWith(TinyAsrManifest.ALLOWED_TINYASR_BASE_URL) ||
+            downloadUrl.startsWith(TinyAsrManifest.ALLOWED_TINYASR_BASE_URL) ||
                 downloadUrl.startsWith(TinyAsrManifest.ALLOWED_TINYASR_FALLBACK_BASE_URL)
         return allowedPrefix &&
             !downloadUrl.contains("..") &&

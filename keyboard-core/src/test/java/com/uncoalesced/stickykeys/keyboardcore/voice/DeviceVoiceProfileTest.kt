@@ -35,7 +35,7 @@ class DeviceVoiceProfileTest {
     }
 
     @Test
-    fun `redmiNote11 snapdragon 680 classifies as class A tiny`() {
+    fun `redmiNote11 snapdragon 680 classifies as class A tinyasr`() {
         val assessment =
             DeviceVoiceProfile.assessFromSignals(
                 totalRamMb = 3800,
@@ -48,11 +48,10 @@ class DeviceVoiceProfileTest {
             )
         assertEquals(ChipClass.CLASS_A, assessment.initialClass)
         assertEquals(VoiceModelManifest.MODEL_ID_TINYASR_EN, assessment.recommendedModelId)
-        assertFalse(assessment.parakeetEligible)
     }
 
     @Test
-    fun `sixGb with dotprod classifies as class B base and 8gb i8mm as class D candidate`() {
+    fun `sixGb with dotprod is class B and 8gb i8mm is class D recommending tinyasr`() {
         val classB =
             DeviceVoiceProfile.assessFromSignals(
                 totalRamMb = 5800,
@@ -89,15 +88,11 @@ class DeviceVoiceProfileTest {
                 socModel = "SM8650",
             )
         assertEquals(ChipClass.CLASS_D, classD.initialClass)
-        assertTrue(classD.parakeetEligible)
         assertEquals(VoiceModelManifest.MODEL_ID_TINYASR_EN, classD.recommendedModelId)
     }
 
     @Test
-    fun `parakeet 15s projection and thermal demotion enforce 500ms budget`() {
-        assertTrue(DeviceVoiceProfile.isParakeetPassingBenchmark(150))
-        assertFalse(DeviceVoiceProfile.isParakeetPassingBenchmark(180))
-
+    fun `chooseActiveModelId honors installed manual override and falls back to tinyasr`() {
         val flagship =
             DeviceVoiceProfile.assessFromSignals(
                 totalRamMb = 11900,
@@ -108,75 +103,37 @@ class DeviceVoiceProfileTest {
                 abi = "arm64-v8a",
                 socModel = "SM8650",
             )
-        val installedAll =
-            setOf(
-                VoiceModelManifest.MODEL_ID_TINY,
-                VoiceModelManifest.MODEL_ID_BASE,
-                VoiceModelManifest.MODEL_ID_PARAKEET,
-            )
+        val installed = setOf(VoiceModelManifest.MODEL_ID_TINYASR_EN, "fr-de")
 
-        // Tiny passing benchmark must NOT auto-promote to Parakeet (#7)
         assertEquals(
-            VoiceModelManifest.MODEL_ID_BASE,
+            "fr-de",
             DeviceVoiceProfile.chooseActiveModelId(
                 assessment = flagship,
                 preference = VoiceQualityPreference.AUTO,
-                manualOverrideModelId = null,
-                demotedTierModelId = null,
-                benchmarkLatency5sMs = 150,
-                thermalStatus = 0,
-                installedModelIds = installedAll,
-                benchmarkModelId = VoiceModelManifest.MODEL_ID_TINY,
-            ),
-        )
-
-        // Passing Parakeet benchmark promotes Parakeet
-        assertEquals(
-            VoiceModelManifest.MODEL_ID_PARAKEET,
-            DeviceVoiceProfile.chooseActiveModelId(
-                assessment = flagship,
-                preference = VoiceQualityPreference.AUTO,
-                manualOverrideModelId = null,
-                demotedTierModelId = null,
-                benchmarkLatency5sMs = 150,
-                thermalStatus = 0,
-                installedModelIds = installedAll,
-                benchmarkModelId = VoiceModelManifest.MODEL_ID_PARAKEET,
-            ),
-        )
-
-        // Thermal severe demotes Parakeet -> Base
-        assertEquals(
-            VoiceModelManifest.MODEL_ID_BASE,
-            DeviceVoiceProfile.chooseActiveModelId(
-                assessment = flagship,
-                preference = VoiceQualityPreference.AUTO,
-                manualOverrideModelId = null,
-                demotedTierModelId = null,
-                benchmarkLatency5sMs = 150,
-                thermalStatus = 3,
-                installedModelIds = installedAll,
-                benchmarkModelId = VoiceModelManifest.MODEL_ID_PARAKEET,
-            ),
-        )
-
-        // When Tiny is preferred and absent, fallback prefers Base before Parakeet
-        assertEquals(
-            VoiceModelManifest.MODEL_ID_BASE,
-            DeviceVoiceProfile.chooseActiveModelId(
-                assessment = flagship,
-                preference = VoiceQualityPreference.TINY,
-                manualOverrideModelId = null,
+                manualOverrideModelId = "fr-de",
                 demotedTierModelId = null,
                 benchmarkLatency5sMs = 0L,
                 thermalStatus = 0,
-                installedModelIds =
-                    setOf(
-                        VoiceModelManifest.MODEL_ID_PARAKEET,
-                        VoiceModelManifest.MODEL_ID_BASE,
-                    ),
-                benchmarkModelId = null,
+                installedModelIds = installed,
             ),
         )
+
+        assertEquals(
+            VoiceModelManifest.MODEL_ID_TINYASR_EN,
+            DeviceVoiceProfile.chooseActiveModelId(
+                assessment = flagship,
+                preference = VoiceQualityPreference.AUTO,
+                manualOverrideModelId = "not-installed",
+                demotedTierModelId = null,
+                benchmarkLatency5sMs = 0L,
+                thermalStatus = 0,
+                installedModelIds = installed,
+            ),
+        )
+
+        // Legacy saved preferences map cleanly to AUTO without crashing.
+        assertEquals(VoiceQualityPreference.AUTO, VoiceQualityPreference.fromPref("parakeet"))
+        assertEquals(VoiceQualityPreference.AUTO, VoiceQualityPreference.fromPref("base"))
+        assertEquals(VoiceQualityPreference.TINYASR, VoiceQualityPreference.fromPref("tinyasr"))
     }
 }

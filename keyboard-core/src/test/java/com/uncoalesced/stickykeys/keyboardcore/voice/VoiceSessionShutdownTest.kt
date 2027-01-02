@@ -3,7 +3,6 @@ package com.uncoalesced.stickykeys.keyboardcore.voice
 
 import android.content.ComponentCallbacks2
 import android.content.Context
-import android.content.res.AssetManager
 import androidx.test.core.app.ApplicationProvider
 import com.uncoalesced.stickykeys.keyboardcore.ime.EnglishVariant
 import org.junit.Assert.assertEquals
@@ -21,7 +20,6 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -29,12 +27,9 @@ class VoiceSessionShutdownTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
 
-    @Test
-    fun `field invalidation drops stale commits trims memory and demotes slow decodes`() {
-        val ctx = ApplicationProvider.getApplicationContext<Context>()
-        val root = tempFolder.newFolder("voice_models")
-        val store = VoiceModelStore(root)
-        val payload = "tiny-model-bytes".toByteArray()
+    private fun buildTestSpecAndManifest(
+        payload: ByteArray,
+    ): Pair<VoiceModelSpec, VoiceModelManifest> {
         val digest =
             MessageDigest
                 .getInstance("SHA-256")
@@ -42,48 +37,50 @@ class VoiceSessionShutdownTest {
                 .joinToString("") { "%02x".format(it) }
         val spec =
             VoiceModelSpec(
-                id = VoiceModelManifest.MODEL_ID_BASE,
-                displayName = "Base",
-                tier = ChipClass.CLASS_B,
-                architecture = VoiceModelArchitecture.MOONSHINE_V2,
+                id = VoiceModelManifest.MODEL_ID_TINYASR_EN,
+                displayName = "TinyASR English",
+                tier = ChipClass.CLASS_A,
+                architecture = VoiceModelArchitecture.TINYASR,
                 languageTag = "en",
                 diskBytes = payload.size.toLong(),
-                estimatedRuntimeRamMb = 290,
-                supportsDialects = setOf("en-US"),
-                license = "MIT",
-                deviceVerified = false,
+                estimatedRuntimeRamMb = 95,
+                supportsDialects = setOf("en-US", "en-GB"),
+                license = "Apache-2.0",
+                deviceVerified = true,
                 files =
                     listOf(
                         ModelFileSpec(
-                            "encoder_model.ort",
-                            "base.ort",
-                            payload.size.toLong(),
-                            digest,
+                            localName = "en-ru-uk.tzf",
+                            releaseAssetName = "en-ru-uk.tzf.gz",
+                            sizeBytes = payload.size.toLong(),
+                            sha256 = digest,
                         ),
                     ),
+                supportedLanguages = listOf("en", "ru", "uk"),
+                hasEou = true,
             )
         val manifest =
             VoiceModelManifest(
                 schemaVersion = 1,
-                baseUrl = VoiceModelManifest.ALLOWED_MODELS_BASE_URL,
-                vad =
-                    VoiceVadSpec(
-                        "silero-vad-v5",
-                        "voice/silero_vad_v5.onnx",
-                        1,
-                        "0".repeat(64),
-                        "MIT",
-                    ),
+                baseUrl = TinyAsrManifest.ALLOWED_TINYASR_BASE_URL,
                 models = listOf(spec),
             )
+        return spec to manifest
+    }
+
+    @Test
+    fun `field invalidation drops stale commits and trims memory immediately`() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val root = tempFolder.newFolder("voice_models")
+        val store = VoiceModelStore(root)
+        val payload = "tinyasr-model-bytes".toByteArray()
+        val (spec, manifest) = buildTestSpecAndManifest(payload)
         val stage = tempFolder.newFolder("stage")
-        File(stage, "encoder_model.ort").writeBytes(payload)
+        File(stage, "en-ru-uk.tzf").writeBytes(payload)
         assertTrue(store.promoteFromStaging(spec, stage).isSuccess)
 
         val committed = CopyOnWriteArrayList<String>()
-        val demoted = AtomicReference<String?>(null)
         val firstChunkRead = CountDownLatch(1)
-        val decodeDelayMs = 560L
 
         val fakeAudio =
             object : PcmAudioSource {
@@ -116,38 +113,33 @@ class VoiceSessionShutdownTest {
                     modelDir: File,
                     threads: Int,
                 ): SpeechRecognizerBackend =
-                    object : SpeechRecognizerBackend {
+                    object : StreamingSpeechRecognizerBackend {
+                        override fun startStream(
+                            langCode: String,
+                            beamWidth: Int,
+                        ): Long = 1L
+
+                        override fun feedStream(
+                            sessionHandle: Long,
+                            samples: FloatArray,
+                            length: Int,
+                        ): StreamingAsrUpdate {
+                            Thread.sleep(300)
+                            return StreamingAsrUpdate(
+                                committedText = "color test",
+                                hasCommit = true,
+                            )
+                        }
+
+                        override fun finishStream(sessionHandle: Long): StreamingAsrUpdate =
+                            StreamingAsrUpdate(committedText = "color test", hasCommit = true)
+
+                        override fun destroyStream(sessionHandle: Long) = Unit
+
                         override fun transcribe(
                             samples: FloatArray,
                             sampleRate: Int,
-                        ): String {
-                            Thread.sleep(decodeDelayMs)
-                            return "color test"
-                        }
-
-                        override fun close() = Unit
-                    }
-
-                override fun createVad(
-                    assets: AssetManager,
-                    vadAssetPath: String,
-                ): VadBackend =
-                    object : VadBackend {
-                        private var emitted = 0
-
-                        override fun acceptWaveform(samples: FloatArray) {
-                            emitted++
-                        }
-
-                        override fun isSpeechDetected(): Boolean = true
-
-                        override fun hasSegment(): Boolean = emitted == 1
-
-                        override fun popSegment(): FloatArray = FloatArray(512) { 0.1f }
-
-                        override fun flush() = Unit
-
-                        override fun reset() = Unit
+                        ): String = "color test"
 
                         override fun close() = Unit
                     }
@@ -166,7 +158,6 @@ class VoiceSessionShutdownTest {
                 backendFactory = fakeFactory,
                 audioSourceFactory = { fakeAudio },
                 commitDispatcher = { it() },
-                onLatencyDemotion = { demoted.set(it) },
             )
 
         controller.startSession(
@@ -177,11 +168,11 @@ class VoiceSessionShutdownTest {
             commitTarget = VoiceCommitTarget({ committed.add(it) }, {}),
         )
         assertTrue(firstChunkRead.await(2, TimeUnit.SECONDS))
-        Thread.sleep(150)
+        Thread.sleep(80)
 
         // Switching fields mid-decode invalidates the token; stale transcript must NOT commit
         controller.invalidateAndStopNow()
-        Thread.sleep(700)
+        Thread.sleep(450)
         assertTrue(committed.isEmpty())
         assertEquals(VoiceSessionState.Idle, controller.state.value)
 
@@ -192,205 +183,23 @@ class VoiceSessionShutdownTest {
             Thread.sleep(20)
         }
         assertFalse(controller.isModelLoaded)
-    }
-
-    @Test
-    fun `two consecutive decodes exceeding 500ms trigger lower-tier latency demotion`() {
-        val ctx = ApplicationProvider.getApplicationContext<Context>()
-        val root = tempFolder.newFolder("voice_models_demote")
-        val store = VoiceModelStore(root)
-        val payload = "base-model-bytes".toByteArray()
-        val digest =
-            MessageDigest
-                .getInstance("SHA-256")
-                .digest(payload)
-                .joinToString("") { "%02x".format(it) }
-        val spec =
-            VoiceModelSpec(
-                id = VoiceModelManifest.MODEL_ID_BASE,
-                displayName = "Base",
-                tier = ChipClass.CLASS_B,
-                architecture = VoiceModelArchitecture.MOONSHINE_V2,
-                languageTag = "en",
-                diskBytes = payload.size.toLong(),
-                estimatedRuntimeRamMb = 290,
-                supportsDialects = setOf("en-US"),
-                license = "MIT",
-                deviceVerified = false,
-                files =
-                    listOf(
-                        ModelFileSpec(
-                            "encoder_model.ort",
-                            "base.ort",
-                            payload.size.toLong(),
-                            digest,
-                        ),
-                    ),
-            )
-        val manifest =
-            VoiceModelManifest(
-                schemaVersion = 1,
-                baseUrl = VoiceModelManifest.ALLOWED_MODELS_BASE_URL,
-                vad =
-                    VoiceVadSpec(
-                        "silero-vad-v5",
-                        "voice/silero_vad_v5.onnx",
-                        1,
-                        "0".repeat(64),
-                        "MIT",
-                    ),
-                models = listOf(spec),
-            )
-        val stage = tempFolder.newFolder("stage_demote")
-        File(stage, "encoder_model.ort").writeBytes(payload)
-        assertTrue(store.promoteFromStaging(spec, stage).isSuccess)
-
-        val demotedLatch = CountDownLatch(1)
-        val demoted = AtomicReference<String?>(null)
-        val fakeAudio =
-            object : PcmAudioSource {
-                @Volatile
-                private var open = true
-
-                override fun start(): Boolean = true
-
-                override fun readChunk(dest: ShortArray): Int {
-                    if (!open) return -1
-                    dest.fill(1200)
-                    Thread.sleep(10)
-                    return dest.size
-                }
-
-                override fun stop() {
-                    open = false
-                }
-
-                override fun close() {
-                    open = false
-                }
-            }
-        val slowFactory =
-            object : VoiceBackendFactory {
-                override fun createRecognizer(
-                    spec: VoiceModelSpec,
-                    modelDir: File,
-                    threads: Int,
-                ): SpeechRecognizerBackend =
-                    object : SpeechRecognizerBackend {
-                        override fun transcribe(
-                            samples: FloatArray,
-                            sampleRate: Int,
-                        ): String {
-                            Thread.sleep(530)
-                            return "slow transcript"
-                        }
-
-                        override fun close() = Unit
-                    }
-
-                override fun createVad(
-                    assets: AssetManager,
-                    vadAssetPath: String,
-                ): VadBackend =
-                    object : VadBackend {
-                        private var count = 0
-
-                        override fun acceptWaveform(samples: FloatArray) {
-                            count++
-                        }
-
-                        override fun isSpeechDetected(): Boolean = true
-
-                        override fun hasSegment(): Boolean = count == 1 || count == 2
-
-                        override fun popSegment(): FloatArray = FloatArray(512) { 0.2f }
-
-                        override fun flush() = Unit
-
-                        override fun reset() = Unit
-
-                        override fun close() = Unit
-                    }
-            }
-        val controller =
-            VoiceSessionController(
-                context = ctx,
-                store = store,
-                personalizer = VoicePersonalizer(emptyMap()),
-                backendFactory = slowFactory,
-                audioSourceFactory = { fakeAudio },
-                commitDispatcher = { it() },
-                onLatencyDemotion = { lower ->
-                    demoted.set(lower)
-                    demotedLatch.countDown()
-                },
-            )
-        controller.startSession(
-            manifest = manifest,
-            spec = spec,
-            englishVariant = EnglishVariant.US,
-            isIncognitoOrSensitive = false,
-            commitTarget = VoiceCommitTarget({}, {}),
-        )
-        assertTrue(demotedLatch.await(5, TimeUnit.SECONDS))
-        assertEquals(VoiceModelManifest.MODEL_ID_TINY, demoted.get())
         controller.shutdown()
     }
 
     @Test
-    fun `stopListening commitPending flushes tail and closes composing span`() {
+    fun `stopListening commitPending runs second pass and closes composing span`() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         val root = tempFolder.newFolder("voice_models_flush")
         val store = VoiceModelStore(root)
-        val payload = "tiny-flush".toByteArray()
-        val digest =
-            MessageDigest
-                .getInstance("SHA-256")
-                .digest(payload)
-                .joinToString("") { "%02x".format(it) }
-        val spec =
-            VoiceModelSpec(
-                id = VoiceModelManifest.MODEL_ID_TINY,
-                displayName = "Tiny",
-                tier = ChipClass.CLASS_A,
-                architecture = VoiceModelArchitecture.MOONSHINE_V2,
-                languageTag = "en",
-                diskBytes = payload.size.toLong(),
-                estimatedRuntimeRamMb = 140,
-                supportsDialects = setOf("en-US"),
-                license = "MIT",
-                deviceVerified = false,
-                files =
-                    listOf(
-                        ModelFileSpec(
-                            "encoder_model.ort",
-                            "tiny.ort",
-                            payload.size.toLong(),
-                            digest,
-                        ),
-                    ),
-            )
-        val manifest =
-            VoiceModelManifest(
-                schemaVersion = 1,
-                baseUrl = VoiceModelManifest.ALLOWED_MODELS_BASE_URL,
-                vad =
-                    VoiceVadSpec(
-                        "silero-vad-v5",
-                        "voice/silero_vad_v5.onnx",
-                        1,
-                        "0".repeat(64),
-                        "MIT",
-                    ),
-                models = listOf(spec),
-            )
+        val payload = "tinyasr-flush".toByteArray()
+        val (spec, manifest) = buildTestSpecAndManifest(payload)
         val stage = tempFolder.newFolder("stage_flush")
-        File(stage, "encoder_model.ort").writeBytes(payload)
+        File(stage, "en-ru-uk.tzf").writeBytes(payload)
         assertTrue(store.promoteFromStaging(spec, stage).isSuccess)
 
         val finishCalls = AtomicInteger(0)
         val idleLatch = CountDownLatch(1)
-        val flushedOnce = AtomicInteger(0)
+        val finishStreamCalls = AtomicInteger(0)
         val firstRead = CountDownLatch(1)
         val fakeAudio =
             object : PcmAudioSource {
@@ -422,40 +231,33 @@ class VoiceSessionShutdownTest {
                     modelDir: File,
                     threads: Int,
                 ): SpeechRecognizerBackend =
-                    object : SpeechRecognizerBackend {
+                    object : StreamingSpeechRecognizerBackend {
+                        override fun startStream(
+                            langCode: String,
+                            beamWidth: Int,
+                        ): Long = 7L
+
+                        override fun feedStream(
+                            sessionHandle: Long,
+                            samples: FloatArray,
+                            length: Int,
+                        ): StreamingAsrUpdate =
+                            StreamingAsrUpdate(partialText = "flushed", hasPartial = true)
+
+                        override fun finishStream(sessionHandle: Long): StreamingAsrUpdate {
+                            finishStreamCalls.incrementAndGet()
+                            return StreamingAsrUpdate(
+                                committedText = "flushed text",
+                                hasCommit = true,
+                            )
+                        }
+
+                        override fun destroyStream(sessionHandle: Long) = Unit
+
                         override fun transcribe(
                             samples: FloatArray,
                             sampleRate: Int,
                         ): String = "flushed text"
-
-                        override fun close() = Unit
-                    }
-
-                override fun createVad(
-                    assets: AssetManager,
-                    vadAssetPath: String,
-                ): VadBackend =
-                    object : VadBackend {
-                        private var pendingFlush = false
-
-                        override fun acceptWaveform(samples: FloatArray) = Unit
-
-                        override fun isSpeechDetected(): Boolean = true
-
-                        override fun hasSegment(): Boolean = pendingFlush
-
-                        override fun popSegment(): FloatArray? {
-                            if (!pendingFlush) return null
-                            pendingFlush = false
-                            return FloatArray(512) { 0.1f }
-                        }
-
-                        override fun flush() {
-                            flushedOnce.incrementAndGet()
-                            pendingFlush = true
-                        }
-
-                        override fun reset() = Unit
 
                         override fun close() = Unit
                     }
@@ -488,155 +290,9 @@ class VoiceSessionShutdownTest {
         Thread.sleep(80)
         controller.stopListening(commitPending = true)
         assertTrue(idleLatch.await(3, TimeUnit.SECONDS))
-        assertTrue(flushedOnce.get() >= 1)
+        assertTrue(finishStreamCalls.get() >= 1)
         assertTrue(finishCalls.get() >= 1)
         assertTrue(committed.any { it.contains("flushed text") })
-        controller.shutdown()
-    }
-
-    @Test
-    fun `single false-positive vad frame resets after silence instead of decoding silence`() {
-        val ctx = ApplicationProvider.getApplicationContext<Context>()
-        val root = tempFolder.newFolder("voice_models_silence")
-        val store = VoiceModelStore(root)
-        val payload = "tiny-silence".toByteArray()
-        val digest =
-            MessageDigest
-                .getInstance("SHA-256")
-                .digest(payload)
-                .joinToString("") { "%02x".format(it) }
-        val spec =
-            VoiceModelSpec(
-                id = VoiceModelManifest.MODEL_ID_TINY,
-                displayName = "Tiny",
-                tier = ChipClass.CLASS_A,
-                architecture = VoiceModelArchitecture.MOONSHINE_V2,
-                languageTag = "en",
-                diskBytes = payload.size.toLong(),
-                estimatedRuntimeRamMb = 140,
-                supportsDialects = setOf("en-US"),
-                license = "MIT",
-                deviceVerified = false,
-                files =
-                    listOf(
-                        ModelFileSpec(
-                            "encoder_model.ort",
-                            "tiny.ort",
-                            payload.size.toLong(),
-                            digest,
-                        ),
-                    ),
-            )
-        val manifest =
-            VoiceModelManifest(
-                schemaVersion = 1,
-                baseUrl = VoiceModelManifest.ALLOWED_MODELS_BASE_URL,
-                vad =
-                    VoiceVadSpec(
-                        "silero-vad-v5",
-                        "voice/silero_vad_v5.onnx",
-                        1,
-                        "0".repeat(64),
-                        "MIT",
-                    ),
-                models = listOf(spec),
-            )
-        val stage = tempFolder.newFolder("stage_silence")
-        File(stage, "encoder_model.ort").writeBytes(payload)
-        assertTrue(store.promoteFromStaging(spec, stage).isSuccess)
-
-        val transcribeCalls = AtomicInteger(0)
-        val fedSilenceLatch = CountDownLatch(1)
-        val finishLatch = CountDownLatch(1)
-        var chunkCounter = 0
-        val audio =
-            object : PcmAudioSource {
-                @Volatile
-                private var open = true
-
-                override fun start(): Boolean = true
-
-                override fun readChunk(dest: ShortArray): Int {
-                    if (!open) return -1
-                    dest.fill(0)
-                    chunkCounter++
-                    return dest.size
-                }
-
-                override fun stop() {
-                    open = false
-                }
-
-                override fun close() {
-                    open = false
-                }
-            }
-        val factory =
-            object : VoiceBackendFactory {
-                override fun createRecognizer(
-                    spec: VoiceModelSpec,
-                    modelDir: File,
-                    threads: Int,
-                ): SpeechRecognizerBackend =
-                    object : SpeechRecognizerBackend {
-                        override fun transcribe(
-                            samples: FloatArray,
-                            sampleRate: Int,
-                        ): String {
-                            transcribeCalls.incrementAndGet()
-                            return "spurious"
-                        }
-
-                        override fun close() = Unit
-                    }
-
-                override fun createVad(
-                    assets: AssetManager,
-                    vadAssetPath: String,
-                ): VadBackend =
-                    object : VadBackend {
-                        private var frames = 0
-
-                        override fun acceptWaveform(samples: FloatArray) {
-                            frames++
-                            if (frames >= 35) {
-                                fedSilenceLatch.countDown()
-                            }
-                        }
-
-                        override fun isSpeechDetected(): Boolean = frames == 1
-
-                        override fun hasSegment(): Boolean = false
-
-                        override fun popSegment(): FloatArray? = null
-
-                        override fun flush() = Unit
-
-                        override fun reset() = Unit
-
-                        override fun close() = Unit
-                    }
-            }
-        val controller =
-            VoiceSessionController(
-                context = ctx,
-                store = store,
-                personalizer = VoicePersonalizer(emptyMap()),
-                backendFactory = factory,
-                audioSourceFactory = { audio },
-                commitDispatcher = { it() },
-            )
-        controller.startSession(
-            manifest = manifest,
-            spec = spec,
-            englishVariant = EnglishVariant.US,
-            isIncognitoOrSensitive = false,
-            commitTarget = VoiceCommitTarget({}, { finishLatch.countDown() }),
-        )
-        assertTrue(fedSilenceLatch.await(3, TimeUnit.SECONDS))
-        controller.stopListening(commitPending = true)
-        assertTrue(finishLatch.await(3, TimeUnit.SECONDS))
-        assertEquals(0, transcribeCalls.get())
         controller.shutdown()
     }
 }

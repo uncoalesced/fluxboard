@@ -33,6 +33,11 @@ android {
             isIncludeAndroidResources = true
         }
     }
+    sourceSets {
+        getByName("test") {
+            assets.directories.add("src/test/assets")
+        }
+    }
 }
 
 kotlin {
@@ -72,13 +77,11 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)
     implementation(libs.androidx.ui.graphics)
-    implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
     // Incognito indicator icon (Icons.Default.Lock); version from Compose BOM
     implementation("androidx.compose.material:material-icons-core")
     implementation(project(":native-core"))
     implementation(project(":sticker-core"))
-    implementation(project(":sherpa-onnx"))
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
 

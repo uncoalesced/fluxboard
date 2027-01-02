@@ -56,8 +56,8 @@ android {
 
     packaging {
         jniLibs {
-            // sherpa-onnx ships libonnxruntime.so inside jni/x86; exclude unused x86 ABIs
-            // so mergeDebugNativeLibs/mergeReleaseNativeLibs does not collide with onnxruntime-android.
+            // Only ARM splits (arm64-v8a, armeabi-v7a) are packaged; strip unused x86 ABIs
+            // carried by onnxruntime-android.
             excludes += listOf("lib/x86/**", "lib/x86_64/**")
         }
     }
@@ -370,15 +370,13 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)
     implementation(libs.androidx.ui.graphics)
-    implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
     // Icons.Default.Delete + Icons.AutoMirrored.Filled.ArrowBack (version from Compose BOM)
     implementation("androidx.compose.material:material-icons-core")
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.hilt.navigation.compose)
 
-    implementation("io.github.g0dkar:qrcode-kotlin-android:4.5.0")
-    // ZXing for QR scanning: Apache-2.0 and Play-Services-free. Both Quickie variants,
+    // ZXing for QR scanning & encoding: Apache-2.0 and Play-Services-free. Both Quickie variants,
     // bundled included, resolve to play-services-mlkit-barcode-scanning and therefore to
     // com.google.android.datatransport, so neither can be used here.
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")

@@ -3,7 +3,6 @@ package com.uncoalesced.stickykeys.keyboardcore.voice
 
 import android.content.ContentResolver
 import android.content.Context
-import android.content.res.AssetManager
 import android.database.MatrixCursor
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -184,15 +183,7 @@ class TinyAsrManifestAndStoreTest {
         val manifest =
             VoiceModelManifest(
                 schemaVersion = 1,
-                baseUrl = VoiceModelManifest.ALLOWED_MODELS_BASE_URL,
-                vad =
-                    VoiceVadSpec(
-                        id = "silero-vad-v5",
-                        assetPath = "voice/silero_vad_v5.onnx",
-                        sizeBytes = 1,
-                        sha256 = "0".repeat(64),
-                        license = "MIT",
-                    ),
+                baseUrl = TinyAsrManifest.ALLOWED_TINYASR_BASE_URL,
                 models = listOf(spec),
             )
         val stage = tempFolder.newFolder("stage_tinyasr")
@@ -287,11 +278,6 @@ class TinyAsrManifestAndStoreTest {
 
                         override fun close() = Unit
                     }
-
-                override fun createVad(
-                    assets: AssetManager,
-                    vadAssetPath: String,
-                ): VadBackend = error("TinyASR streaming path must not initialize Sherpa VAD")
             }
 
         val controller =
@@ -369,15 +355,7 @@ class TinyAsrManifestAndStoreTest {
         val manifest =
             VoiceModelManifest(
                 schemaVersion = 1,
-                baseUrl = VoiceModelManifest.ALLOWED_MODELS_BASE_URL,
-                vad =
-                    VoiceVadSpec(
-                        id = vadAsset.id,
-                        assetPath = vadAsset.filenameRaw,
-                        sizeBytes = vadAsset.rawBytes,
-                        sha256 = vadAsset.rawSha256,
-                        license = vadAsset.license,
-                    ),
+                baseUrl = TinyAsrManifest.ALLOWED_TINYASR_BASE_URL,
                 models = listOf(spec),
                 tinyAsrManifest = tinyManifest,
             )

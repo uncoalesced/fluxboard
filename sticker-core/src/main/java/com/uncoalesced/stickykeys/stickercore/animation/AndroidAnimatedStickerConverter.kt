@@ -42,27 +42,6 @@ class AndroidAnimatedStickerConverter
             startMs: Long,
             endMs: Long,
             targetFormat: String,
-            quality: ConversionQuality,
-            onProgress: (Float) -> Unit,
-        ): Result<ByteArray> =
-            convertVideoToAnimatedSticker(
-                context = context,
-                videoUri = videoUri,
-                startMs = startMs,
-                endMs = endMs,
-                targetFormat = targetFormat,
-                maxDimensionPx = quality.maxDimensionPx,
-                fps = quality.fps,
-                loopForever = true,
-                onProgress = onProgress,
-            )
-
-        override suspend fun convertVideoToAnimatedSticker(
-            context: Context,
-            videoUri: Uri,
-            startMs: Long,
-            endMs: Long,
-            targetFormat: String,
             maxDimensionPx: Int,
             fps: Int,
             loopForever: Boolean,

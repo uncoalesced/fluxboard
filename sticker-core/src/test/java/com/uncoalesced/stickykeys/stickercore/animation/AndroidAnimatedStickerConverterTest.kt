@@ -16,27 +16,6 @@ import java.io.ByteArrayOutputStream
 
 class AndroidAnimatedStickerConverterTest {
     @Test
-    fun `converter handles missing file gracefully`() =
-        runBlocking {
-            val converter = AndroidAnimatedStickerConverter()
-            val context = mock(Context::class.java)
-            val uri = mock(Uri::class.java)
-
-            val result =
-                converter.convertVideoToAnimatedSticker(
-                    context = context,
-                    videoUri = uri,
-                    startMs = 0,
-                    endMs = 1000,
-                    targetFormat = "image/gif",
-                    quality = ConversionQuality.HIGH,
-                    onProgress = {},
-                )
-
-            assertTrue(result.isFailure)
-        }
-
-    @Test
     fun `explicit gif overload handles missing file gracefully`() =
         runBlocking {
             val converter = AndroidAnimatedStickerConverter()

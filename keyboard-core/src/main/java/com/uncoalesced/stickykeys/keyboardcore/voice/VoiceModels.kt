@@ -2,8 +2,6 @@
 package com.uncoalesced.stickykeys.keyboardcore.voice
 
 import android.content.res.AssetManager
-import org.json.JSONObject
-import java.io.InputStream
 
 enum class ChipClass {
     CLASS_A,
@@ -14,8 +12,6 @@ enum class ChipClass {
 
 enum class VoiceModelArchitecture {
     TINYASR,
-    MOONSHINE_V2,
-    TRANSDUCER,
 }
 
 enum class VoiceQualityPreference(
@@ -24,11 +20,6 @@ enum class VoiceQualityPreference(
 ) {
     AUTO("auto", "Auto (Recommended for this device)"),
     TINYASR("tinyasr", "TinyASR (Streaming + Second-Pass)"),
-    TINY("tiny", "Fastest (Moonshine Tiny EN)"),
-    BASE("base", "Balanced (Moonshine Base EN)"),
-    PARAKEET_110M("parakeet_110m", "Mid-Tier + Hotwords (Parakeet TDT 110M)"),
-    PARAKEET_REDUX("parakeet_redux", "High Accuracy (Parakeet TDT 0.6B Redux)"),
-    PARAKEET("parakeet", "Best Accuracy (Parakeet TDT 0.6B v2)"),
     ;
 
     companion object {
@@ -64,18 +55,9 @@ data class VoiceModelSpec(
     val hasEou: Boolean = false,
 )
 
-data class VoiceVadSpec(
-    val id: String,
-    val assetPath: String,
-    val sizeBytes: Long,
-    val sha256: String,
-    val license: String,
-)
-
 data class VoiceModelManifest(
     val schemaVersion: Int,
     val baseUrl: String,
-    val vad: VoiceVadSpec,
     val models: List<VoiceModelSpec>,
     val tinyAsrManifest: TinyAsrManifest? = null,
 ) {
@@ -87,8 +69,7 @@ data class VoiceModelManifest(
         val explicit = file.downloadUrl
         if (!explicit.isNullOrBlank()) {
             val allowed =
-                explicit.startsWith(ALLOWED_MODELS_BASE_URL) ||
-                    explicit.startsWith(TinyAsrManifest.ALLOWED_TINYASR_BASE_URL) ||
+                explicit.startsWith(TinyAsrManifest.ALLOWED_TINYASR_BASE_URL) ||
                     explicit.startsWith(TinyAsrManifest.ALLOWED_TINYASR_FALLBACK_BASE_URL)
             val isSafeUrl =
                 allowed &&
@@ -101,7 +82,10 @@ data class VoiceModelManifest(
             return explicit
         }
         val base = if (baseUrl.endsWith('/')) baseUrl else "$baseUrl/"
-        require(base == ALLOWED_MODELS_BASE_URL) {
+        require(
+            base == TinyAsrManifest.ALLOWED_TINYASR_BASE_URL ||
+                base == TinyAsrManifest.ALLOWED_TINYASR_FALLBACK_BASE_URL,
+        ) {
             "Disallowed model download base URL: $base"
         }
         require(!file.releaseAssetName.contains('/') && !file.releaseAssetName.contains("..")) {
@@ -111,23 +95,10 @@ data class VoiceModelManifest(
     }
 
     companion object {
-        const val ALLOWED_MODELS_BASE_URL =
-            "https://github.com/uncoalesced/fluxboard/releases/download/models-v1/"
-
         const val MODEL_ID_TINYASR_EN = TinyAsrManifest.DEFAULT_PACK_ID
-        const val MODEL_ID_TINY = "moonshine-tiny-en"
-        const val MODEL_ID_BASE = "moonshine-base-en"
-        const val MODEL_ID_PARAKEET_110M = "parakeet-tdt-110m-en-int8"
-        const val MODEL_ID_PARAKEET_REDUX = "parakeet-tdt-0.6b-redux-int8"
-        const val MODEL_ID_PARAKEET = "parakeet-tdt-0.6b-v2-int8"
 
         val TIER_DESCENDING_ORDER =
             listOf(
-                MODEL_ID_PARAKEET,
-                MODEL_ID_PARAKEET_REDUX,
-                MODEL_ID_PARAKEET_110M,
-                MODEL_ID_BASE,
-                MODEL_ID_TINY,
                 MODEL_ID_TINYASR_EN,
             )
     }
@@ -153,7 +124,6 @@ data class HardwareVoiceAssessment(
     val abi: String,
     val initialClass: ChipClass,
     val recommendedModelId: String,
-    val parakeetEligible: Boolean,
     val notes: String,
 )
 
@@ -187,100 +157,18 @@ sealed interface VoiceSessionState {
 }
 
 object VoiceManifestLoader {
-    private const val MANIFEST_ASSET_PATH = "voice/model_manifest.json"
-
     fun loadFromAssets(
         assets: AssetManager,
         supportedUiLanguages: Set<String> = TinyAsrManifest.DEFAULT_UI_LANGUAGES,
     ): VoiceModelManifest {
-        val legacy = assets.open(MANIFEST_ASSET_PATH).use(::parse)
-        val tinyAsr =
-            runCatching { TinyAsrManifestLoader.loadFromAssets(assets) }.getOrNull()
-                ?: return legacy
+        val tinyAsr = TinyAsrManifestLoader.loadFromAssets(assets)
         val tinyAsrModels =
             tinyAsr.uiVisiblePacks(supportedUiLanguages).map { tinyAsr.toVoiceModelSpec(it) }
-        return legacy.copy(
-            models = tinyAsrModels + legacy.models,
-            tinyAsrManifest = tinyAsr,
-        )
-    }
-
-    fun parse(input: InputStream): VoiceModelManifest {
-        val text = input.bufferedReader(Charsets.UTF_8).readText()
-        return parse(text)
-    }
-
-    fun parse(jsonText: String): VoiceModelManifest {
-        val root = JSONObject(jsonText)
-        val schemaVersion = root.getInt("schemaVersion")
-        val baseUrl = root.getString("baseUrl")
-        require(baseUrl == VoiceModelManifest.ALLOWED_MODELS_BASE_URL) {
-            "Manifest baseUrl must match pinned models-v1 URL: $baseUrl"
-        }
-
-        val vadObj = root.getJSONObject("vad")
-        val vad =
-            VoiceVadSpec(
-                id = vadObj.getString("id"),
-                assetPath = vadObj.getString("assetPath"),
-                sizeBytes = vadObj.getLong("sizeBytes"),
-                sha256 = vadObj.getString("sha256"),
-                license = vadObj.getString("license"),
-            )
-
-        val modelsArr = root.getJSONArray("models")
-        val models =
-            buildList(modelsArr.length()) {
-                for (i in 0 until modelsArr.length()) {
-                    val obj = modelsArr.getJSONObject(i)
-                    val dialectsArr = obj.getJSONArray("supportsDialects")
-                    val dialects =
-                        buildSet {
-                            for (j in 0 until dialectsArr.length()) {
-                                add(dialectsArr.getString(j))
-                            }
-                        }
-                    val filesArr = obj.getJSONArray("files")
-                    val files =
-                        buildList(filesArr.length()) {
-                            for (k in 0 until filesArr.length()) {
-                                val f = filesArr.getJSONObject(k)
-                                add(
-                                    ModelFileSpec(
-                                        localName = f.getString("localName"),
-                                        releaseAssetName = f.getString("releaseAssetName"),
-                                        sizeBytes = f.getLong("sizeBytes"),
-                                        sha256 = f.getString("sha256"),
-                                    ),
-                                )
-                            }
-                        }
-                    add(
-                        VoiceModelSpec(
-                            id = obj.getString("id"),
-                            displayName = obj.getString("displayName"),
-                            tier = ChipClass.valueOf(obj.getString("tier")),
-                            architecture =
-                                VoiceModelArchitecture.valueOf(
-                                    obj.getString("architecture"),
-                                ),
-                            languageTag = obj.getString("languageTag"),
-                            diskBytes = obj.getLong("diskBytes"),
-                            estimatedRuntimeRamMb = obj.getInt("estimatedRuntimeRamMb"),
-                            supportsDialects = dialects,
-                            license = obj.getString("license"),
-                            deviceVerified = obj.optBoolean("deviceVerified", false),
-                            files = files,
-                        ),
-                    )
-                }
-            }
-
         return VoiceModelManifest(
-            schemaVersion = schemaVersion,
-            baseUrl = baseUrl,
-            vad = vad,
-            models = models,
+            schemaVersion = tinyAsr.schemaVersion,
+            baseUrl = TinyAsrManifest.ALLOWED_TINYASR_BASE_URL,
+            models = tinyAsrModels,
+            tinyAsrManifest = tinyAsr,
         )
     }
 }

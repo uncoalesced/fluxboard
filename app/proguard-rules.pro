@@ -60,8 +60,5 @@
     <init>();
 }
 
-# sherpa-onnx JNI classes are called back by native C++ code.
--keep class com.k2fsa.sherpa.onnx.** { *; }
-
 # ONNX Runtime JNI classes are invoked reflectively by libonnxruntime4j_jni.so.
 -keep class ai.onnxruntime.** { *; }

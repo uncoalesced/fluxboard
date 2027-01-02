@@ -89,21 +89,18 @@ class VoicePersonalizerTest {
     }
 
     @Test
-    fun `real model_manifest asset parses cleanly with pinned github release URL`() {
-        val manifestFile = File("src/main/assets/voice/model_manifest.json")
+    fun `real tinyasr manifest asset parses cleanly with pinned github release URL`() {
+        val manifestFile = File("src/main/assets/voice/tinyasr-manifest.json")
         val resolved =
             if (manifestFile.isFile) {
                 manifestFile
             } else {
-                File("keyboard-core/src/main/assets/voice/model_manifest.json")
+                File("keyboard-core/src/main/assets/voice/tinyasr-manifest.json")
             }
-        val manifest = VoiceManifestLoader.parse(resolved.readText())
-        assertEquals(5, manifest.models.size)
-        for (model in manifest.models) {
-            for (fileSpec in model.files) {
-                val url = manifest.assetUrlFor(fileSpec)
-                assertTrue(url.startsWith(VoiceModelManifest.ALLOWED_MODELS_BASE_URL))
-            }
+        val manifest = TinyAsrManifestLoader.parse(resolved.readText())
+        assertTrue(manifest.packs.isNotEmpty())
+        for (pack in manifest.packs) {
+            assertTrue(pack.url.startsWith(TinyAsrManifest.ALLOWED_TINYASR_BASE_URL))
         }
     }
 }

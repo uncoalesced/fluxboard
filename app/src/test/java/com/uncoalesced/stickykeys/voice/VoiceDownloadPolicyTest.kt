@@ -3,51 +3,51 @@ package com.uncoalesced.stickykeys.voice
 
 import com.uncoalesced.stickykeys.keyboardcore.voice.ChipClass
 import com.uncoalesced.stickykeys.keyboardcore.voice.ModelFileSpec
+import com.uncoalesced.stickykeys.keyboardcore.voice.TinyAsrManifest
 import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceModelArchitecture
 import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceModelManifest
 import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceModelSpec
-import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceVadSpec
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceDownloadPolicyTest {
-    private val tinySpec =
+    private val smallSpec =
         VoiceModelSpec(
-            id = VoiceModelManifest.MODEL_ID_TINY,
-            displayName = "Tiny",
+            id = VoiceModelManifest.MODEL_ID_TINYASR_EN,
+            displayName = "TinyASR English",
             tier = ChipClass.CLASS_A,
-            architecture = VoiceModelArchitecture.MOONSHINE_V2,
+            architecture = VoiceModelArchitecture.TINYASR,
             languageTag = "en",
             diskBytes = 44L * 1024 * 1024,
-            estimatedRuntimeRamMb = 140,
+            estimatedRuntimeRamMb = 95,
             supportsDialects = setOf("en-US"),
-            license = "MIT",
-            deviceVerified = false,
+            license = "Apache-2.0",
+            deviceVerified = true,
             files =
                 listOf(
                     ModelFileSpec(
-                        "encoder_model.ort",
-                        "tiny.ort",
-                        44L * 1024 * 1024,
-                        "a".repeat(64),
+                        localName = "en-ru-uk.tzf",
+                        releaseAssetName = "en-ru-uk.tzf.gz",
+                        sizeBytes = 44L * 1024 * 1024,
+                        sha256 = "a".repeat(64),
+                        downloadUrl = "${TinyAsrManifest.ALLOWED_TINYASR_BASE_URL}en-ru-uk.tzf.gz",
                     ),
                 ),
         )
 
-    private val baseSpec =
-        tinySpec.copy(
-            id = VoiceModelManifest.MODEL_ID_BASE,
-            tier = ChipClass.CLASS_B,
+    private val largeSpec =
+        smallSpec.copy(
+            id = "large-pack",
             diskBytes = 141L * 1024 * 1024,
         )
 
     @Test
-    fun `rejects non-models-v1 URLs enforces 2x disk headroom metered guard and retry limit`() {
+    fun `rejects disallowed URLs enforces 2x disk headroom metered guard and retry limit`() {
         val badUrl =
             VoiceDownloadPolicy.checkPreconditions(
-                spec = tinySpec,
-                downloadUrl = "https://huggingface.co/model.ort",
+                spec = smallSpec,
+                downloadUrl = "https://huggingface.co/random/model.tzf.gz",
                 availableDiskBytes = 10_000_000_000L,
                 isMeteredNetwork = false,
                 allowMetered = false,
@@ -57,8 +57,8 @@ class VoiceDownloadPolicyTest {
 
         val traversalUrl =
             VoiceDownloadPolicy.checkPreconditions(
-                spec = tinySpec,
-                downloadUrl = "${VoiceModelManifest.ALLOWED_MODELS_BASE_URL}../tiny.ort?x=1",
+                spec = smallSpec,
+                downloadUrl = "${TinyAsrManifest.ALLOWED_TINYASR_BASE_URL}../en-ru-uk.tzf.gz?x=1",
                 availableDiskBytes = 10_000_000_000L,
                 isMeteredNetwork = false,
                 allowMetered = false,
@@ -66,12 +66,12 @@ class VoiceDownloadPolicyTest {
             )
         assertTrue(traversalUrl is DownloadPreconditionResult.DisallowedUrl)
 
-        val validUrl = "${VoiceModelManifest.ALLOWED_MODELS_BASE_URL}tiny.ort"
+        val validUrl = "${TinyAsrManifest.ALLOWED_TINYASR_BASE_URL}en-ru-uk.tzf.gz"
         val lowDisk =
             VoiceDownloadPolicy.checkPreconditions(
-                spec = tinySpec,
+                spec = smallSpec,
                 downloadUrl = validUrl,
-                availableDiskBytes = tinySpec.diskBytes + 1024L,
+                availableDiskBytes = smallSpec.diskBytes + 1024L,
                 isMeteredNetwork = false,
                 allowMetered = false,
                 runAttemptCount = 0,
@@ -80,7 +80,7 @@ class VoiceDownloadPolicyTest {
 
         val retries =
             VoiceDownloadPolicy.checkPreconditions(
-                spec = tinySpec,
+                spec = smallSpec,
                 downloadUrl = validUrl,
                 availableDiskBytes = 10_000_000_000L,
                 isMeteredNetwork = false,
@@ -91,7 +91,7 @@ class VoiceDownloadPolicyTest {
 
         val meteredBlocked =
             VoiceDownloadPolicy.checkPreconditions(
-                spec = baseSpec,
+                spec = largeSpec,
                 downloadUrl = validUrl,
                 availableDiskBytes = 10_000_000_000L,
                 isMeteredNetwork = true,
@@ -102,7 +102,7 @@ class VoiceDownloadPolicyTest {
 
         val meteredExplicitOk =
             VoiceDownloadPolicy.checkPreconditions(
-                spec = baseSpec,
+                spec = largeSpec,
                 downloadUrl = validUrl,
                 availableDiskBytes = 10_000_000_000L,
                 isMeteredNetwork = true,
@@ -113,66 +113,38 @@ class VoiceDownloadPolicyTest {
     }
 
     @Test
-    fun `isAllowedUrl validates every file URL in a multi-file model spec`() {
-        val multiFileManifest =
+    fun `isAllowedUrl validates TinyASR primary and HuggingFace fallback URLs`() {
+        val manifest =
             VoiceModelManifest(
                 schemaVersion = 1,
-                baseUrl = VoiceModelManifest.ALLOWED_MODELS_BASE_URL,
-                vad =
-                    VoiceVadSpec(
-                        id = "silero-vad",
-                        assetPath = "vad/silero_vad.onnx",
-                        sizeBytes = 1024L,
-                        sha256 = "0".repeat(64),
-                        license = "MIT",
-                    ),
-                models =
-                    listOf(
-                        tinySpec.copy(
-                            files =
-                                listOf(
-                                    ModelFileSpec(
-                                        "encoder_model.ort",
-                                        "tiny_encoder.ort",
-                                        1024L,
-                                        "a".repeat(64),
-                                    ),
-                                    ModelFileSpec(
-                                        "decoder_model.ort",
-                                        "tiny_decoder.ort",
-                                        1024L,
-                                        "b".repeat(64),
-                                    ),
-                                    ModelFileSpec(
-                                        "tokens.txt",
-                                        "tiny_tokens.txt",
-                                        128L,
-                                        "c".repeat(64),
-                                    ),
-                                ),
-                        ),
-                    ),
+                baseUrl = TinyAsrManifest.ALLOWED_TINYASR_BASE_URL,
+                models = listOf(smallSpec),
             )
 
-        val spec = multiFileManifest.models.first()
-        val validUrls = spec.files.map { multiFileManifest.assetUrlFor(it) }
+        val spec = manifest.models.first()
+        val validUrls = spec.files.map { manifest.assetUrlFor(it) }
         assertTrue(validUrls.all { VoiceDownloadPolicy.isAllowedUrl(it) })
-
-        val tamperedUrls =
-            listOf(
-                validUrls[0],
-                "${VoiceModelManifest.ALLOWED_MODELS_BASE_URL}../evil_decoder.ort",
-                "${VoiceModelManifest.ALLOWED_MODELS_BASE_URL}tiny_tokens.txt?cache=0",
-            )
-        assertTrue(VoiceDownloadPolicy.isAllowedUrl(tamperedUrls[0]))
-        assertFalse(VoiceDownloadPolicy.isAllowedUrl(tamperedUrls[1]))
-        assertFalse(VoiceDownloadPolicy.isAllowedUrl(tamperedUrls[2]))
-        assertFalse(
+        assertTrue(
             VoiceDownloadPolicy.isAllowedUrl(
-                "${VoiceModelManifest.ALLOWED_MODELS_BASE_URL}tokens.txt#frag",
+                "${TinyAsrManifest.ALLOWED_TINYASR_FALLBACK_BASE_URL}en-ru-uk.tzf.gz",
             ),
         )
-        assertFalse(VoiceDownloadPolicy.isAllowedUrl("https://evil.example/tokens.txt"))
-        assertFalse(tamperedUrls.all { VoiceDownloadPolicy.isAllowedUrl(it) })
+
+        assertFalse(
+            VoiceDownloadPolicy.isAllowedUrl(
+                "${TinyAsrManifest.ALLOWED_TINYASR_BASE_URL}../evil.tzf.gz",
+            ),
+        )
+        assertFalse(
+            VoiceDownloadPolicy.isAllowedUrl(
+                "${TinyAsrManifest.ALLOWED_TINYASR_BASE_URL}en-ru-uk.tzf.gz?cache=0",
+            ),
+        )
+        assertFalse(
+            VoiceDownloadPolicy.isAllowedUrl(
+                "${TinyAsrManifest.ALLOWED_TINYASR_BASE_URL}en-ru-uk.tzf.gz#frag",
+            ),
+        )
+        assertFalse(VoiceDownloadPolicy.isAllowedUrl("https://evil.example/en-ru-uk.tzf.gz"))
     }
 }

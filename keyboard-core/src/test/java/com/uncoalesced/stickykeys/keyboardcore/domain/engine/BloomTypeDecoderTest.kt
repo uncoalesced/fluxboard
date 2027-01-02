@@ -9,10 +9,10 @@ import java.nio.ByteBuffer
 
 class BloomTypeDecoderTest {
     private val dictionary: ByteBuffer =
-        ByteBuffer.wrap(File("src/main/assets/base_dict.bin").readBytes())
+        ByteBuffer.wrap(File("src/test/assets/base_dict.bin").readBytes())
 
     private val namesDictionary: ByteBuffer? =
-        File("src/main/assets/names_dict.bin").let {
+        File("src/test/assets/names_dict.bin").let {
             if (it.exists()) ByteBuffer.wrap(it.readBytes()) else null
         }
 

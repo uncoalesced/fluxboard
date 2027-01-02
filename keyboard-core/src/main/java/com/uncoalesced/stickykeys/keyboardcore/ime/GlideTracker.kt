@@ -12,10 +12,6 @@ import com.uncoalesced.stickykeys.keyboardcore.domain.engine.GlidePoint
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.GlideStroke
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.buildBloomTrajectory
 import com.uncoalesced.stickykeys.keyboardcore.domain.engine.buildGlideStroke
-import com.uncoalesced.stickykeys.keyboardcore.ime.input.InputHistory
-import com.uncoalesced.stickykeys.keyboardcore.ime.input.LayoutId
-import com.uncoalesced.stickykeys.keyboardcore.ime.input.TouchSample
-import com.uncoalesced.stickykeys.keyboardcore.ime.input.Vec2
 
 /**
  * Raw gesture data captured on the main thread so [buildBloomTrajectory] and the fallback
@@ -139,14 +135,6 @@ internal class GlideTracker {
     /** Points collected so far, in root coordinates. */
     private val points = mutableListOf<Offset>()
 
-    /** Pre-allocated ring buffer capturing real timestamps alongside thinned gesture samples. */
-    val inputHistory =
-        InputHistory(
-            maxSamples = InputHistory.DEFAULT_MAX_SAMPLES,
-            minIntervalMs = InputHistory.DEFAULT_MIN_INTERVAL_MS,
-            minDistanceSqPx = MIN_SAMPLE_DISTANCE_PX * MIN_SAMPLE_DISTANCE_PX,
-        )
-
     private val tapTimestamps = LongArray(CADENCE_WINDOW_SIZE)
     private var tapCount = 0
     private val activeTapPointers = HashSet<Long>(4)
@@ -258,17 +246,6 @@ internal class GlideTracker {
         points.add(at)
         trailPoints.clear()
         trailPoints.add(at)
-        val width = keyWidthPx.coerceAtLeast(1f)
-        inputHistory.beginGesture(
-            layoutId = LayoutId("active"),
-            sample =
-                TouchSample(
-                    pointerId = 0,
-                    rawPx = Vec2(at.x, at.y),
-                    layoutNorm = Vec2(at.x / width, at.y / width),
-                    uptimeMs = uptimeMs,
-                ),
-        )
         isGliding.value = true
     }
 
@@ -284,16 +261,16 @@ internal class GlideTracker {
         if (!force && last != null && (last - to).getDistance() < MIN_SAMPLE_DISTANCE_PX) return
         points.add(to)
         trailPoints.add(to)
+    }
+
+    fun normalizedCentroids(): Map<Char, Pair<Float, Float>> {
+        if (keyRects.isEmpty()) return emptyMap()
         val width = keyWidthPx.coerceAtLeast(1f)
-        inputHistory.append(
-            pointerId = 0,
-            rawPxX = to.x,
-            rawPxY = to.y,
-            layoutNormX = to.x / width,
-            layoutNormY = to.y / width,
-            uptimeMs = uptimeMs,
-            force = force,
-        )
+        val out = HashMap<Char, Pair<Float, Float>>(keyRects.size)
+        for ((k, rect) in keyRects) {
+            out[k] = Pair(rect.center.x / width, rect.center.y / width)
+        }
+        return out
     }
 
     /**
@@ -348,7 +325,6 @@ internal class GlideTracker {
     fun cancel() {
         points.clear()
         trailPoints.clear()
-        inputHistory.clear()
         isGliding.value = false
     }
 

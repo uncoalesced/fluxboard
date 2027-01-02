@@ -32,9 +32,7 @@ class GlideTrackerTest {
         // Center of E is (250, 150) -> normalized (2.5, 1.5)
         assertEquals(2.5f, centroidE!!.first, 0.01f)
         assertEquals(1.5f, centroidE.second, 0.01f)
-        assertEquals(2, tracker.inputHistory.size)
-        assertEquals(100L, tracker.inputHistory.getTimestampMs(0))
-        assertEquals(120L, tracker.inputHistory.getTimestampMs(1))
+        assertEquals(2, tracker.normalizedCentroids().size)
         PendingGlideStore.takeRaw(handle)
     }
 
@@ -96,12 +94,11 @@ class GlideTrackerTest {
         tracker.move(Offset(150f, 50f), uptimeMs = 30L)
         // Within MIN_SAMPLE_DISTANCE_PX (2px away), dropped unless force = true.
         tracker.move(Offset(152f, 50f), uptimeMs = 35L, force = false)
-        assertEquals(2, tracker.inputHistory.size)
+        assertEquals(2, tracker.trailPoints.size)
 
         tracker.move(Offset(152f, 50f), uptimeMs = 40L, force = true)
-        assertEquals(3, tracker.inputHistory.size)
-        assertEquals(152f, tracker.inputHistory.getRawX(2), 0.01f)
-        assertEquals(40L, tracker.inputHistory.getTimestampMs(2))
+        assertEquals(3, tracker.trailPoints.size)
+        assertEquals(152f, tracker.trailPoints[2].x, 0.01f)
 
         val handle = tracker.finishDeferred()
         assertNotNull(handle)

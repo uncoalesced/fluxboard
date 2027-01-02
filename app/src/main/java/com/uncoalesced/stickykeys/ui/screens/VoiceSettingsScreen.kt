@@ -121,11 +121,6 @@ internal fun shortVoiceLicense(license: String): String =
 internal fun voiceQualityPreferenceForModelId(modelId: String): VoiceQualityPreference? =
     when (modelId) {
         VoiceModelManifest.MODEL_ID_TINYASR_EN -> VoiceQualityPreference.TINYASR
-        VoiceModelManifest.MODEL_ID_TINY -> VoiceQualityPreference.TINY
-        VoiceModelManifest.MODEL_ID_BASE -> VoiceQualityPreference.BASE
-        VoiceModelManifest.MODEL_ID_PARAKEET_110M -> VoiceQualityPreference.PARAKEET_110M
-        VoiceModelManifest.MODEL_ID_PARAKEET_REDUX -> VoiceQualityPreference.PARAKEET_REDUX
-        VoiceModelManifest.MODEL_ID_PARAKEET -> VoiceQualityPreference.PARAKEET
         else -> null
     }
 
@@ -353,7 +348,7 @@ fun VoiceSettingsScreen(
                                     else -> {
                                         val prefForActive =
                                             voiceQualityPreferenceForModelId(activeId)
-                                                ?: VoiceQualityPreference.BASE
+                                                ?: VoiceQualityPreference.TINYASR
                                         viewModel.setQualityPreference(prefForActive)
                                     }
                                 }
@@ -936,12 +931,11 @@ private fun NoticesAccordionCard(
                     HorizontalDivider(color = StickyKeysTheme.colors.outline)
                     Text(
                         text =
-                            "All audio is processed 100% on device by sherpa-onnx (Apache-2.0) " +
-                                "and Silero VAD v5 (MIT). Nothing leaves your phone. Voice " +
+                            "All audio is processed 100% on device by TinyASR (Apache-2.0) " +
+                                "and Silero VAD (MIT). Nothing leaves your phone. Voice " +
                                 "input is disabled in incognito, private mode, password, and " +
                                 "PIN fields.\n" +
-                                "• Moonshine Tiny / Base EN: MIT License (Useful Sensors)\n" +
-                                "• NVIDIA Parakeet 110M / Redux / 0.6B: CC-BY-4.0 / Apache-2.0\n" +
+                                "• TinyASR models: Apache-2.0 (Telegram)\n" +
                                 "• VarCon dialect table: MIT/BSD-like copyright Kevin Atkinson",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

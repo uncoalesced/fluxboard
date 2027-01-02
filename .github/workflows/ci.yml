@@ -79,24 +79,6 @@ jobs:
     - name: Check Source Rules (no emoji, watermark, no prefs listeners)
       run: bash scripts/check-source-rules.sh
 
-    - name: Cache sherpa-onnx static AAR
-      id: cache-sherpa-aar
-      uses: actions/cache@v4
-      with:
-        path: sherpa-onnx/libs/sherpa-onnx-static-link-onnxruntime-2.0.4.aar
-        key: sherpa-onnx-2.0.4-0a8a733a
-
-    - name: Download and verify sherpa-onnx static AAR
-      run: |
-        set -euo pipefail
-        mkdir -p sherpa-onnx/libs
-        AAR="sherpa-onnx/libs/sherpa-onnx-static-link-onnxruntime-2.0.4.aar"
-        if [ ! -f "$AAR" ]; then
-          curl -fsSL -o "$AAR" \
-            "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-static-link-onnxruntime-2.0.4.aar"
-        fi
-        echo "0a8a733aeec4da28f0a22375606ee1c7d8b9c7125babd707a9a0d4e3a3975087  $AAR" | sha256sum -c -
-
     - name: Check Code Style (ktlint)
       run: ./gradlew ktlintCheck
 

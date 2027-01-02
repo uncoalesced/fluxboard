@@ -13,7 +13,7 @@ import java.nio.ByteBuffer
 
 class CleanRoomEngineUpgradesTest {
     private val dictionary: ByteBuffer =
-        ByteBuffer.wrap(File("src/main/assets/base_dict.bin").readBytes())
+        ByteBuffer.wrap(File("src/test/assets/base_dict.bin").readBytes())
 
     private val qwertyCentroids: Map<Char, Pair<Float, Float>> =
         mapOf(

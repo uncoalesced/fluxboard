@@ -385,11 +385,11 @@ class ModelDownloadWorkerTest {
 
         val progress =
             bridge.mapWorkInfosToProgress(
-                modelId = VoiceModelManifest.MODEL_ID_TINY,
+                modelId = VoiceModelManifest.MODEL_ID_TINYASR_EN,
                 infos = listOf(staleInfo),
             )
 
-        assertEquals(VoiceModelManifest.MODEL_ID_TINY, progress.modelId)
+        assertEquals(VoiceModelManifest.MODEL_ID_TINYASR_EN, progress.modelId)
         assertFalse(progress.isRunning)
         assertEquals(0, progress.progressPercent)
         assertNull(progress.errorMessage)

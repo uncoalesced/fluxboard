@@ -720,14 +720,13 @@ private fun ThirdPartyNoticesDialog(onDismiss: () -> Unit) {
                 Text(
                     text =
                         "Native & runtime libraries:\n" +
-                            "- TinyASR (Apache-2.0, on-device voice dictation)\n" +
-                            "- sherpa-onnx v2.0.4 + Silero VAD v5 (Apache-2.0)\n" +
+                            "- TinyASR + Silero VAD (Apache-2.0 / MIT, offline voice)\n" +
                             "- onnxruntime-android v1.23.0 (MIT)\n" +
                             "- Rust :native-core: jni 0.21, libc 0.2 " +
                             "(MIT / Apache-2.0)\n" +
                             "- AbsentMotion (Apache-2.0, GIF89a encoder & UX)\n" +
                             "- gifq (MIT, GIF size estimation reference)\n" +
-                            "- qrcode-kotlin 4.5.0, ZXing 4.3.0 (Apache-2.0)\n" +
+                            "- ZXing 4.3.0 (Apache-2.0)\n" +
                             "- ImageToolbox patterns (Apache-2.0, T8RIN)",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -54,6 +54,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.google.zxing.BarcodeFormat
+import com.journeyapps.barcodescanner.BarcodeEncoder
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanIntentResult
 import com.journeyapps.barcodescanner.ScanOptions
@@ -63,14 +65,12 @@ import com.uncoalesced.stickykeys.transfer.migration.MigrationClient
 import com.uncoalesced.stickykeys.transfer.migration.MigrationClientState
 import com.uncoalesced.stickykeys.transfer.migration.MigrationServer
 import com.uncoalesced.stickykeys.transfer.migration.MigrationServerState
-import com.uncoalesced.stickykeys.transfer.pairing.PairingManager
 import com.uncoalesced.stickykeys.ui.components.brandCheckboxColors
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import qrcode.QRCode
 import javax.inject.Inject
 
 /** Which camera-permission explanation, if any, is on screen. */
@@ -95,7 +95,6 @@ sealed interface DevicePairingUiState {
 class DevicePairingViewModel
     @Inject
     constructor(
-        private val pairingManager: PairingManager,
         val migrationServer: MigrationServer,
         val migrationClient: MigrationClient,
     ) : ViewModel() {
@@ -115,11 +114,12 @@ class DevicePairingViewModel
         ) {
             try {
                 val bitmap =
-                    QRCode
-                        .ofSquares()
-                        .build(token)
-                        .render()
-                        .nativeImage() as Bitmap
+                    BarcodeEncoder().encodeBitmap(
+                        token,
+                        BarcodeFormat.QR_CODE,
+                        512,
+                        512,
+                    )
                 _uiState.value = DevicePairingUiState.Generating(bitmap, includeClipboard)
             } catch (e: Exception) {
                 // Error handled by server state usually

@@ -8,7 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.uncoalesced.stickykeys.keyboardcore.data.local.KeyboardPreferences
 import com.uncoalesced.stickykeys.keyboardcore.voice.DeviceVoiceProfile
 import com.uncoalesced.stickykeys.keyboardcore.voice.HardwareVoiceAssessment
-import com.uncoalesced.stickykeys.keyboardcore.voice.SherpaVoiceBackendFactory
+import com.uncoalesced.stickykeys.keyboardcore.voice.TinyAsrVoiceBackendFactory
 import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceBenchmarkResult
 import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceBenchmarkRunner
 import com.uncoalesced.stickykeys.keyboardcore.voice.VoiceDownloadBridge
@@ -205,7 +205,7 @@ class VoiceSettingsViewModel
                             runCatching {
                                 VoiceBenchmarkRunner.run5sBenchmark(
                                     assets = appContext.assets,
-                                    factory = SherpaVoiceBackendFactory,
+                                    factory = TinyAsrVoiceBackendFactory,
                                     spec = spec,
                                     modelDir = store.modelDir(spec.id),
                                     threads = threads,
@@ -218,26 +218,15 @@ class VoiceSettingsViewModel
                         onSuccess = { result ->
                             _lastBenchmark.value = result
                             preferences.recordVoiceBenchmark(result.modelId, result.elapsedMs)
-                            val isParakeet =
-                                result.modelId == VoiceModelManifest.MODEL_ID_PARAKEET
-                            val passed =
-                                if (isParakeet) {
-                                    result.parakeetProjectedOk
-                                } else {
-                                    result.passes500MsCap
-                                }
+                            val passed = result.passes500MsCap
                             if (passed) {
                                 preferences.setVoiceDemotedTier(null)
                             }
                             val verdict =
                                 if (passed) {
-                                    if (isParakeet) {
-                                        "Pass (15s projected <= 500 ms cap)"
-                                    } else {
-                                        "Pass (<= 500 ms cap)"
-                                    }
+                                    "Pass (<= 500 ms cap)"
                                 } else {
-                                    "Slow (> 500 ms cap); lower tier recommended"
+                                    "Slow (> 500 ms cap)"
                                 }
                             _statusMessage.value =
                                 "${spec.displayName}: ${result.elapsedMs} ms -- $verdict"

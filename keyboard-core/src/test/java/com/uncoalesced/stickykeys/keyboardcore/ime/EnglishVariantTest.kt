@@ -125,9 +125,9 @@ class EnglishVariantTest {
     @Test
     fun `base_dict_en_IN loads as valid FLCT trie with British spellings and Indian words`() {
         val asset =
-            File("src/main/assets/${EnglishVariant.IN.dictAsset}")
+            File("src/test/assets/${EnglishVariant.IN.dictAsset}")
                 .takeIf { it.exists() }
-                ?: File("keyboard-core/src/main/assets/${EnglishVariant.IN.dictAsset}")
+                ?: File("keyboard-core/src/test/assets/${EnglishVariant.IN.dictAsset}")
         assertTrue("missing ${asset.path}", asset.exists())
 
         val bytes = asset.readBytes()
