@@ -385,6 +385,27 @@ class TypingViewModel
         /** Whether the optional bottom navigation arrow row is drawn below the spacebar row. */
         val showArrowRow: StateFlow<Boolean> = keyboardPreferences.showArrowRow
 
+        /** Developer Mode master toggle and terminal/diagnostics sub-toggles. */
+        val developerModeEnabled: StateFlow<Boolean> =
+            safeBooleanFlow(keyboardPreferences.developerModeEnabled, default = false)
+        val termuxCliRowEnabled: StateFlow<Boolean> =
+            safeBooleanFlow(keyboardPreferences.termuxCliRowEnabled, default = true)
+        val termuxCliRowAllApps: StateFlow<Boolean> =
+            safeBooleanFlow(keyboardPreferences.termuxCliRowAllApps, default = false)
+        val devShowDiagnosticsOverlay: StateFlow<Boolean> =
+            safeBooleanFlow(keyboardPreferences.devShowDiagnosticsOverlay, default = false)
+
+        private fun safeBooleanFlow(
+            flow: StateFlow<Boolean>,
+            default: Boolean,
+        ): StateFlow<Boolean> {
+            val raw: StateFlow<Any?> = flow
+            return if (raw.value is Boolean) flow else MutableStateFlow(default)
+        }
+
+        private val _editorPackageName = MutableStateFlow<String?>(null)
+        val editorPackageName: StateFlow<String?> = _editorPackageName.asStateFlow()
+
         /** Current one-handed docking mode (`OFF`, `LEFT`, or `RIGHT`). */
         val oneHandedMode:
             StateFlow<com.uncoalesced.stickykeys.keyboardcore.data.local.OneHandedMode> =
@@ -685,8 +706,10 @@ class TypingViewModel
             literalField: Boolean = false,
             numpadColumn: List<String>? = null,
             noAutoCommit: Boolean = false,
+            editorPackageName: String? = null,
         ) {
             _resizeMode.value = false
+            _editorPackageName.value = editorPackageName
             _numpadColumn.value = numpadColumn
             this.literalField = literalField
             this.noAutoCommitField = noAutoCommit || literalField
@@ -762,6 +785,7 @@ class TypingViewModel
          */
         fun onInputFinished() {
             detectedFieldKind = FieldKind.NORMAL
+            _editorPackageName.value = null
             hostNoLearning = false
             literalField = false
             noAutoCommitField = false

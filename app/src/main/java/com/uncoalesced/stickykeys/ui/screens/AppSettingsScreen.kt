@@ -4,6 +4,7 @@ package com.uncoalesced.stickykeys.ui.screens
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -13,6 +14,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +28,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -44,7 +47,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -70,6 +76,8 @@ import com.uncoalesced.stickykeys.BuildConfig
 import com.uncoalesced.stickykeys.R
 import com.uncoalesced.stickykeys.data.local.AppPreferences
 import com.uncoalesced.stickykeys.data.local.ThemeMode
+import com.uncoalesced.stickykeys.keyboardcore.data.local.KeyboardPreferences
+import com.uncoalesced.stickykeys.keyboardcore.domain.engine.BloomMemoryVault
 import com.uncoalesced.stickykeys.keyboardcore.layout.LayoutManager
 import com.uncoalesced.stickykeys.keyboardcore.theme.FluxMono
 import com.uncoalesced.stickykeys.keyboardcore.theme.Graphite
@@ -111,6 +119,7 @@ class AppSettingsViewModel
     constructor(
         @ApplicationContext private val context: Context,
         private val appPreferences: AppPreferences,
+        private val keyboardPreferences: KeyboardPreferences,
         private val segmentationStore: SegmentationModelStore,
         private val segmenter: OnnxSubjectSegmenter,
         private val segmentationDownloadBridge: SegmentationDownloadBridge,
@@ -119,6 +128,36 @@ class AppSettingsViewModel
     ) : ViewModel() {
         private val _uiState = MutableStateFlow<AppSettingsUiState>(AppSettingsUiState.Success)
         val uiState: StateFlow<AppSettingsUiState> = _uiState.asStateFlow()
+
+        val developerModeEnabled: StateFlow<Boolean> = keyboardPreferences.developerModeEnabled
+        val termuxCliRowEnabled: StateFlow<Boolean> = keyboardPreferences.termuxCliRowEnabled
+        val termuxCliRowAllApps: StateFlow<Boolean> = keyboardPreferences.termuxCliRowAllApps
+        val devShowDiagnosticsOverlay: StateFlow<Boolean> =
+            keyboardPreferences.devShowDiagnosticsOverlay
+        val devForceSuggestionsInNoSuggestions: StateFlow<Boolean> =
+            keyboardPreferences.devForceSuggestionsInNoSuggestions
+        val devLongPressDelayMs: StateFlow<Int> = keyboardPreferences.devLongPressDelayMs
+
+        fun setDeveloperModeEnabled(enabled: Boolean) =
+            keyboardPreferences.setDeveloperModeEnabled(enabled)
+
+        fun setTermuxCliRowEnabled(enabled: Boolean) =
+            keyboardPreferences.setTermuxCliRowEnabled(enabled)
+
+        fun setTermuxCliRowAllApps(enabled: Boolean) =
+            keyboardPreferences.setTermuxCliRowAllApps(enabled)
+
+        fun setDevShowDiagnosticsOverlay(enabled: Boolean) =
+            keyboardPreferences.setDevShowDiagnosticsOverlay(enabled)
+
+        fun setDevForceSuggestionsInNoSuggestions(enabled: Boolean) =
+            keyboardPreferences.setDevForceSuggestionsInNoSuggestions(enabled)
+
+        fun setDevLongPressDelayMs(delayMs: Int) =
+            keyboardPreferences.setDevLongPressDelayMs(delayMs)
+
+        fun inspectBloomVaultFormat(): String =
+            BloomMemoryVault.inspectDefaultVaultFormat(context.filesDir)
 
         val defaultExportFormat = appPreferences.defaultExportFormat
 
@@ -629,6 +668,11 @@ fun AppSettingsScreen(
                         onDismiss = { showThirdPartyNoticesDialog = false },
                     )
                 }
+
+                // Developer mode toggle at the bottom of Settings: unlocks Termux CLI keys,
+                // engine tuning, and local diagnostics without cluttering the standard UI.
+                DeveloperModeSection(viewModel = viewModel)
+
                 Text(
                     text = "${stringResource(R.string.app_name)} ${BuildConfig.VERSION_NAME}",
                     style = MaterialTheme.typography.bodySmall,
@@ -956,5 +1000,224 @@ private fun CutoutModelTierSection(viewModel: AppSettingsViewModel) {
         modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp),
     ) {
         Text(stringResource(R.string.settings_cutout_sideload))
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DeveloperModeSection(viewModel: AppSettingsViewModel) {
+    val devEnabled by viewModel.developerModeEnabled.collectAsStateWithLifecycle()
+    val termuxRow by viewModel.termuxCliRowEnabled.collectAsStateWithLifecycle()
+    val termuxAllApps by viewModel.termuxCliRowAllApps.collectAsStateWithLifecycle()
+    val diagnosticsOverlay by viewModel.devShowDiagnosticsOverlay.collectAsStateWithLifecycle()
+    val forceSuggestions by
+        viewModel.devForceSuggestionsInNoSuggestions.collectAsStateWithLifecycle()
+    val longPressMs by viewModel.devLongPressDelayMs.collectAsStateWithLifecycle()
+    val vaultFormat = remember(devEnabled) { viewModel.inspectBloomVaultFormat() }
+
+    SettingsGroup(
+        title = "Developer mode",
+        icon = Icons.Outlined.Build,
+    ) {
+        DeveloperToggleRow(
+            title = "Developer mode",
+            summary = "Expose Termux CLI keys, engine tuning, and local diagnostics",
+            checked = devEnabled,
+            onCheckedChange = viewModel::setDeveloperModeEnabled,
+        )
+
+        AnimatedVisibility(visible = devEnabled) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                HorizontalDivider(
+                    color = StickyKeysTheme.colors.outline,
+                    modifier = Modifier.padding(vertical = 6.dp),
+                )
+
+                DeveloperToggleRow(
+                    title = "Termux CLI key row",
+                    summary =
+                        "Show ESC, TAB, CTRL, ALT, arrows, and CLI symbols in Termux (com.termux)",
+                    checked = termuxRow,
+                    onCheckedChange = viewModel::setTermuxCliRowEnabled,
+                )
+
+                DeveloperToggleRow(
+                    title = "Show CLI row in all apps",
+                    summary = "Keep the CLI key row visible in SSH clients and code editors too",
+                    checked = termuxAllApps,
+                    enabled = termuxRow,
+                    onCheckedChange = viewModel::setTermuxCliRowAllApps,
+                )
+
+                DeveloperToggleRow(
+                    title = "Live IME diagnostics strip",
+                    summary = "Show active package, field kind, and Bloom vault status above keys",
+                    checked = diagnosticsOverlay,
+                    onCheckedChange = viewModel::setDevShowDiagnosticsOverlay,
+                )
+
+                DeveloperToggleRow(
+                    title = "Override NO_SUGGESTIONS fields",
+                    summary =
+                        "Offer predictions in fields that suppress them (never passwords/incognito)",
+                    checked = forceSuggestions,
+                    onCheckedChange = viewModel::setDevForceSuggestionsInNoSuggestions,
+                )
+
+                HorizontalDivider(
+                    color = StickyKeysTheme.colors.outline,
+                    modifier = Modifier.padding(vertical = 6.dp),
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Long-press delay",
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            text = "Fine-tune symbol and alternate key hold threshold",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Text(
+                        text = "$longPressMs ms",
+                        fontFamily = FluxMono,
+                        fontSize = 12.sp,
+                        color = StickyKeysTheme.colors.accentText,
+                    )
+                }
+
+                val minDelay = KeyboardPreferences.MIN_DEV_LONG_PRESS_DELAY_MS.toFloat()
+                val maxDelay = KeyboardPreferences.MAX_DEV_LONG_PRESS_DELAY_MS.toFloat()
+                Slider(
+                    value = longPressMs.toFloat(),
+                    onValueChange = { raw ->
+                        val snapped = ((raw / 25f).toInt() * 25)
+                        viewModel.setDevLongPressDelayMs(snapped)
+                    },
+                    valueRange = minDelay..maxDelay,
+                    colors =
+                        SliderDefaults.colors(
+                            thumbColor = StickyKeysTheme.colors.primary,
+                            activeTrackColor = StickyKeysTheme.colors.primary,
+                            inactiveTrackColor = StickyKeysTheme.colors.outline,
+                        ),
+                    track = { sliderState ->
+                        val span =
+                            sliderState.valueRange.endInclusive - sliderState.valueRange.start
+                        val fraction =
+                            ((sliderState.value - sliderState.valueRange.start) / span)
+                                .coerceIn(0f, 1f)
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(4.dp)
+                                    .background(
+                                        StickyKeysTheme.colors.outline,
+                                        RoundedCornerShape(2.dp),
+                                    ),
+                        ) {
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth(fraction)
+                                        .height(4.dp)
+                                        .background(
+                                            StickyKeysTheme.colors.primary,
+                                            RoundedCornerShape(2.dp),
+                                        ),
+                            )
+                        }
+                    },
+                )
+
+                Surface(
+                    shape = StickyKeysTheme.shapes.small,
+                    color = StickyKeysTheme.colors.background,
+                    border = BorderStroke(1.dp, StickyKeysTheme.colors.outline),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Text(
+                            text = "LOCAL DIAGNOSTICS",
+                            fontFamily = FluxMono,
+                            fontSize = 11.sp,
+                            color = StickyKeysTheme.colors.accentText,
+                        )
+                        Text(
+                            text = "Bloom vault: $vaultFormat",
+                            fontFamily = FluxMono,
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text =
+                                "Build: ${BuildConfig.VERSION_NAME} " +
+                                    "(${BuildConfig.VERSION_CODE}) · API ${Build.VERSION.SDK_INT}",
+                            fontFamily = FluxMono,
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = "ABIs: ${Build.SUPPORTED_ABIS.joinToString(", ")}",
+                            fontFamily = FluxMono,
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeveloperToggleRow(
+    title: String,
+    summary: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(enabled = enabled, role = Role.Switch) {
+                    onCheckedChange(!checked)
+                }.padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color =
+                    if (enabled) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+            )
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+        )
     }
 }

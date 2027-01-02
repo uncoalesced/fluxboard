@@ -246,6 +246,36 @@ class KeyboardPreferences
             )
         val englishVariantOverride: StateFlow<String> = _englishVariantOverride.asStateFlow()
 
+        private val _developerModeEnabled =
+            MutableStateFlow(prefs.getBoolean(KEY_DEVELOPER_MODE, false))
+        val developerModeEnabled: StateFlow<Boolean> = _developerModeEnabled.asStateFlow()
+
+        private val _termuxCliRowEnabled =
+            MutableStateFlow(prefs.getBoolean(KEY_TERMUX_CLI_ROW, true))
+        val termuxCliRowEnabled: StateFlow<Boolean> = _termuxCliRowEnabled.asStateFlow()
+
+        private val _termuxCliRowAllApps =
+            MutableStateFlow(prefs.getBoolean(KEY_TERMUX_CLI_ROW_ALL_APPS, false))
+        val termuxCliRowAllApps: StateFlow<Boolean> = _termuxCliRowAllApps.asStateFlow()
+
+        private val _devShowDiagnosticsOverlay =
+            MutableStateFlow(prefs.getBoolean(KEY_DEV_DIAGNOSTICS_OVERLAY, false))
+        val devShowDiagnosticsOverlay: StateFlow<Boolean> =
+            _devShowDiagnosticsOverlay.asStateFlow()
+
+        private val _devForceSuggestionsInNoSuggestions =
+            MutableStateFlow(prefs.getBoolean(KEY_DEV_FORCE_SUGGESTIONS, false))
+        val devForceSuggestionsInNoSuggestions: StateFlow<Boolean> =
+            _devForceSuggestionsInNoSuggestions.asStateFlow()
+
+        private val _devLongPressDelayMs =
+            MutableStateFlow(
+                prefs
+                    .getInt(KEY_DEV_LONG_PRESS_DELAY_MS, DEFAULT_DEV_LONG_PRESS_DELAY_MS)
+                    .coerceIn(MIN_DEV_LONG_PRESS_DELAY_MS, MAX_DEV_LONG_PRESS_DELAY_MS),
+            )
+        val devLongPressDelayMs: StateFlow<Int> = _devLongPressDelayMs.asStateFlow()
+
         // The "media_metadata" key is deliberately not read or written any more. It backed a
         // v0.1.6-BETA opt-in for showing the playing track, which needed a
         // NotificationListenerService -- and Play Protect blocks the install of any sideloaded
@@ -635,6 +665,38 @@ class KeyboardPreferences
             _voiceAutoStopDelayMs.value = clamped
         }
 
+        fun setDeveloperModeEnabled(enabled: Boolean) {
+            prefs.edit().putBoolean(KEY_DEVELOPER_MODE, enabled).apply()
+            _developerModeEnabled.value = enabled
+        }
+
+        fun setTermuxCliRowEnabled(enabled: Boolean) {
+            prefs.edit().putBoolean(KEY_TERMUX_CLI_ROW, enabled).apply()
+            _termuxCliRowEnabled.value = enabled
+        }
+
+        fun setTermuxCliRowAllApps(enabled: Boolean) {
+            prefs.edit().putBoolean(KEY_TERMUX_CLI_ROW_ALL_APPS, enabled).apply()
+            _termuxCliRowAllApps.value = enabled
+        }
+
+        fun setDevShowDiagnosticsOverlay(enabled: Boolean) {
+            prefs.edit().putBoolean(KEY_DEV_DIAGNOSTICS_OVERLAY, enabled).apply()
+            _devShowDiagnosticsOverlay.value = enabled
+        }
+
+        fun setDevForceSuggestionsInNoSuggestions(enabled: Boolean) {
+            prefs.edit().putBoolean(KEY_DEV_FORCE_SUGGESTIONS, enabled).apply()
+            _devForceSuggestionsInNoSuggestions.value = enabled
+        }
+
+        fun setDevLongPressDelayMs(delayMs: Int) {
+            val clamped =
+                delayMs.coerceIn(MIN_DEV_LONG_PRESS_DELAY_MS, MAX_DEV_LONG_PRESS_DELAY_MS)
+            prefs.edit().putInt(KEY_DEV_LONG_PRESS_DELAY_MS, clamped).apply()
+            _devLongPressDelayMs.value = clamped
+        }
+
         companion object {
             /** One screenful of the picker grid; beyond that the tab stops being "recent". */
             const val MAX_RECENT_EMOJI = 32
@@ -688,5 +750,16 @@ class KeyboardPreferences
             const val DEFAULT_VOICE_AUTO_STOP_DELAY_MS = 1_800L
             const val MIN_VOICE_AUTO_STOP_DELAY_MS = 1_000L
             const val MAX_VOICE_AUTO_STOP_DELAY_MS = 4_000L
+
+            private const val KEY_DEVELOPER_MODE = "developer_mode_enabled"
+            private const val KEY_TERMUX_CLI_ROW = "dev_termux_cli_row"
+            private const val KEY_TERMUX_CLI_ROW_ALL_APPS = "dev_termux_cli_row_all_apps"
+            private const val KEY_DEV_DIAGNOSTICS_OVERLAY = "dev_show_diagnostics_overlay"
+            private const val KEY_DEV_FORCE_SUGGESTIONS = "dev_force_suggestions_no_suggestions"
+            private const val KEY_DEV_LONG_PRESS_DELAY_MS = "dev_long_press_delay_ms"
+
+            const val DEFAULT_DEV_LONG_PRESS_DELAY_MS = 300
+            const val MIN_DEV_LONG_PRESS_DELAY_MS = 150
+            const val MAX_DEV_LONG_PRESS_DELAY_MS = 600
         }
     }

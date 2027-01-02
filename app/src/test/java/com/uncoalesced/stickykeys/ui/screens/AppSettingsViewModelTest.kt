@@ -3,6 +3,7 @@ package com.uncoalesced.stickykeys.ui.screens
 
 import android.content.Context
 import com.uncoalesced.stickykeys.data.local.AppPreferences
+import com.uncoalesced.stickykeys.keyboardcore.data.local.KeyboardPreferences
 import com.uncoalesced.stickykeys.keyboardcore.layout.LayoutManager
 import com.uncoalesced.stickykeys.keyboardcore.theme.ThemeManager
 import com.uncoalesced.stickykeys.stickercore.segmentation.OnnxSubjectSegmenter
@@ -48,6 +49,7 @@ class AppSettingsViewModelTest {
                 AppSettingsViewModel(
                     context = mockk<Context>(relaxed = true),
                     appPreferences = mockk<AppPreferences>(relaxed = true),
+                    keyboardPreferences = mockk<KeyboardPreferences>(relaxed = true),
                     segmentationStore = mockk<SegmentationModelStore>(relaxed = true),
                     segmenter = segmenter,
                     segmentationDownloadBridge = mockk<SegmentationDownloadBridge>(relaxed = true),

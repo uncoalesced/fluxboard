@@ -84,6 +84,16 @@ interface KeyboardController {
 
     fun sendEnter()
 
+    /**
+     * Dispatches a hardware-style Android [android.view.KeyEvent] (down + up) to the active
+     * InputConnection. Used exclusively by the Developer Mode Termux CLI key row for terminal
+     * keys (`ESC`, `TAB`, `DPAD_*`, `MOVE_HOME`, `MOVE_END`, and modified key combinations).
+     */
+    fun sendRawKeyEvent(
+        keyCode: Int,
+        metaState: Int = 0,
+    ) {}
+
     fun switchMode(mode: AppMode)
 
     /**

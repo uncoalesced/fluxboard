@@ -374,7 +374,13 @@ class StickyKeysIME :
         clipboardHistoryManager.pruneExpiredIfDue()
         refreshEnglishVariant()
         val profile = inputConnectionController.activeProfile
-        val literalFromProfile = !profile.supportsComposing && !profile.isSensitive
+        val forceSuggestions =
+            keyboardPreferences.developerModeEnabled.value &&
+                keyboardPreferences.devForceSuggestionsInNoSuggestions.value &&
+                !profile.isSensitive &&
+                profile.fieldKind != FieldKind.PIN
+        val literalFromProfile =
+            if (forceSuggestions) false else !profile.supportsComposing && !profile.isSensitive
         val noAutoCommitFromProfile = !profile.supportsAutoCorrect && !profile.isSensitive
         typingViewModel().onInputStarted(
             initialCapsMode = info?.initialCapsMode ?: 0,
@@ -392,6 +398,7 @@ class StickyKeysIME :
                     activeVariant.decimalSeparator,
                 ),
             noAutoCommit = noAutoCommitFromProfile,
+            editorPackageName = info?.packageName,
         )
         // A field can be focused with the caret already inside a word -- editing an existing
         // draft, or a search box being corrected. onInputStarted clears the word tracker, so
@@ -792,6 +799,34 @@ class StickyKeysIME :
 
     override fun sendEnter() {
         inputConnectionController.sendEnter(currentInputConnection, currentInputEditorInfo)
+    }
+
+    override fun sendRawKeyEvent(
+        keyCode: Int,
+        metaState: Int,
+    ) {
+        val ic = currentInputConnection ?: return
+        val now = android.os.SystemClock.uptimeMillis()
+        ic.sendKeyEvent(
+            android.view.KeyEvent(
+                now,
+                now,
+                android.view.KeyEvent.ACTION_DOWN,
+                keyCode,
+                0,
+                metaState,
+            ),
+        )
+        ic.sendKeyEvent(
+            android.view.KeyEvent(
+                now,
+                now,
+                android.view.KeyEvent.ACTION_UP,
+                keyCode,
+                0,
+                metaState,
+            ),
+        )
     }
 
     override fun switchMode(mode: AppMode) {

@@ -287,6 +287,50 @@ fun TypingKeyboardView(
     val hasDownHaptics =
         com.uncoalesced.stickykeys.keyboardcore.haptics.LocalHapticsManager.current != null
 
+    val developerModeEnabled by typingViewModel.developerModeEnabled.collectAsState()
+    val termuxCliRowEnabled by typingViewModel.termuxCliRowEnabled.collectAsState()
+    val termuxCliRowAllApps by typingViewModel.termuxCliRowAllApps.collectAsState()
+    val devShowDiagnosticsOverlay by typingViewModel.devShowDiagnosticsOverlay.collectAsState()
+    val editorPackageName by typingViewModel.editorPackageName.collectAsState()
+    val showTermuxCliRow =
+        shouldShowTermuxCliRow(
+            developerModeEnabled = developerModeEnabled,
+            termuxCliRowEnabled = termuxCliRowEnabled,
+            termuxCliRowAllApps = termuxCliRowAllApps,
+            editorPackageName = editorPackageName,
+            isEmojiSearchKeyboard = isEmojiSearchKeyboard,
+            fieldKind = fieldKind,
+        )
+    val ctrlArmedState = remember { mutableStateOf(false) }
+    val altArmedState = remember { mutableStateOf(false) }
+    LaunchedEffect(showTermuxCliRow, editorPackageName) {
+        if (!showTermuxCliRow) {
+            ctrlArmedState.value = false
+            altArmedState.value = false
+        }
+    }
+
+    val dispatchCliModifiedKey =
+        remember(keyboardController, typingViewModel, hasDownHaptics) {
+            { key: String ->
+                val modified =
+                    when {
+                        ctrlArmedState.value -> ctrlControlCharFor(key)
+                        altArmedState.value -> altEscapeSequenceFor(key)
+                        else -> null
+                    }
+                if (modified != null) {
+                    if (!hasDownHaptics) typingViewModel.performKeyPressHaptic()
+                    keyboardController.commitText(modified)
+                    ctrlArmedState.value = false
+                    altArmedState.value = false
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+
     val onKeyPress =
         remember(
             keyboardController,
@@ -295,6 +339,7 @@ fun TypingKeyboardView(
             modeState,
             hasDownHaptics,
             isEmojiSearchKeyboard,
+            dispatchCliModifiedKey,
         ) {
             if (isEmojiSearchKeyboard) {
                 { key: String ->
@@ -309,15 +354,17 @@ fun TypingKeyboardView(
                 }
             } else {
                 { key: String ->
-                    handleKeyPress(
-                        keyLabel = key,
-                        controller = keyboardController,
-                        currentMode = modeState.value,
-                        viewModel = typingViewModel,
-                        coroutineScope = coroutineScope,
-                        fireHaptic = !hasDownHaptics,
-                        phantomSpace = keyboardController.phantomSpace,
-                    ) { newMode -> modeState.value = newMode }
+                    if (!dispatchCliModifiedKey(key)) {
+                        handleKeyPress(
+                            keyLabel = key,
+                            controller = keyboardController,
+                            currentMode = modeState.value,
+                            viewModel = typingViewModel,
+                            coroutineScope = coroutineScope,
+                            fireHaptic = !hasDownHaptics,
+                            phantomSpace = keyboardController.phantomSpace,
+                        ) { newMode -> modeState.value = newMode }
+                    }
                 }
             }
         }
@@ -330,21 +377,24 @@ fun TypingKeyboardView(
             modeState,
             hasDownHaptics,
             isEmojiSearchKeyboard,
+            dispatchCliModifiedKey,
         ) {
             if (isEmojiSearchKeyboard) {
                 null
             } else {
                 { key: String, touch: TouchPoint ->
-                    handleKeyPress(
-                        keyLabel = key,
-                        controller = keyboardController,
-                        currentMode = modeState.value,
-                        viewModel = typingViewModel,
-                        coroutineScope = coroutineScope,
-                        touchPoint = touch,
-                        fireHaptic = !hasDownHaptics,
-                        phantomSpace = keyboardController.phantomSpace,
-                    ) { newMode -> modeState.value = newMode }
+                    if (!dispatchCliModifiedKey(key)) {
+                        handleKeyPress(
+                            keyLabel = key,
+                            controller = keyboardController,
+                            currentMode = modeState.value,
+                            viewModel = typingViewModel,
+                            coroutineScope = coroutineScope,
+                            touchPoint = touch,
+                            fireHaptic = !hasDownHaptics,
+                            phantomSpace = keyboardController.phantomSpace,
+                        ) { newMode -> modeState.value = newMode }
+                    }
                 }
             }
         }
@@ -573,6 +623,41 @@ fun TypingKeyboardView(
                             .then(panelBackgroundModifier)
                             .padding(vertical = contentPadding),
                 ) {
+                    if (
+                        !isEmojiSearchKeyboard &&
+                        developerModeEnabled &&
+                        devShowDiagnosticsOverlay
+                    ) {
+                        val pkgLabel = editorPackageName ?: "unknown"
+                        val vaultStatus =
+                            remember(context) {
+                                com.uncoalesced.stickykeys.keyboardcore.domain.engine
+                                    .BloomMemoryVault
+                                    .inspectVaultFormat(
+                                        java.io.File(
+                                            context.filesDir,
+                                            com.uncoalesced.stickykeys.keyboardcore.domain.engine
+                                                .BloomStateFiles.USER_MEMORY,
+                                        ),
+                                    )
+                            }
+                        Text(
+                            text = "DEV · $pkgLabel · ${fieldKind.name} · $vaultStatus",
+                            fontFamily = com.uncoalesced.stickykeys.keyboardcore.theme.FluxMono,
+                            fontSize =
+                                androidx.compose.ui.unit.TextUnit(
+                                    10f,
+                                    androidx.compose.ui.unit.TextUnitType.Sp,
+                                ),
+                            color = StickyKeysTheme.colors.accentText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = contentPadding + 4.dp, vertical = 2.dp),
+                        )
+                    }
                     if (!isEmojiSearchKeyboard) {
                         val stripShape = RoundedCornerShape(10.dp)
                         Row(
@@ -635,6 +720,50 @@ fun TypingKeyboardView(
                                 modifier = Modifier.weight(1f),
                             )
                         }
+                    }
+
+                    if (showTermuxCliRow) {
+                        TerminalCliRow(
+                            ctrlArmed = ctrlArmedState.value,
+                            altArmed = altArmedState.value,
+                            onToggleCtrl = {
+                                typingViewModel.performKeyPressHaptic()
+                                ctrlArmedState.value = !ctrlArmedState.value
+                                if (ctrlArmedState.value) altArmedState.value = false
+                            },
+                            onToggleAlt = {
+                                typingViewModel.performKeyPressHaptic()
+                                altArmedState.value = !altArmedState.value
+                                if (altArmedState.value) ctrlArmedState.value = false
+                            },
+                            onKeyCode = { code ->
+                                typingViewModel.performKeyPressHaptic()
+                                val meta =
+                                    (
+                                        if (ctrlArmedState.value) {
+                                            android.view.KeyEvent.META_CTRL_ON
+                                        } else {
+                                            0
+                                        }
+                                    ) or (
+                                        if (altArmedState.value) {
+                                            android.view.KeyEvent.META_ALT_ON
+                                        } else {
+                                            0
+                                        }
+                                    )
+                                keyboardController.sendRawKeyEvent(code, meta)
+                                ctrlArmedState.value = false
+                                altArmedState.value = false
+                            },
+                            onText = { symbol ->
+                                typingViewModel.performKeyPressHaptic()
+                                if (!dispatchCliModifiedKey(symbol)) {
+                                    keyboardController.commitText(symbol)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
 
                     val numpad = mode == KeyboardMode.NUMPAD
